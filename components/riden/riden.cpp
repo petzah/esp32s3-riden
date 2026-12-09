@@ -1,0 +1,606 @@
+#include "riden.h"
+
+#include <algorithm>
+#include <cinttypes>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+#include "esphome/core/hal.h"
+#include "esphome/core/helpers.h"
+#include "esphome/core/log.h"
+
+namespace esphome {
+namespace riden {
+
+static const char *const TAG = "riden";
+
+// Consecutive failed transactions before the PSU is considered offline.
+static const uint8_t MAX_FAILURES = 3;
+// Attempts for a write before it is dropped.
+static const uint8_t MAX_WRITE_ATTEMPTS = 3;
+// Upper bound for queued requests; protects memory if the PSU stalls.
+static const size_t MAX_QUEUE = 16;
+// Longest valid response is 5 + 2 * 20 bytes; anything beyond is noise.
+static const size_t MAX_RX = 64;
+
+void Riden::setup() {
+  this->yaml_address_ = this->address_;
+  this->yaml_baud_rate_ = this->parent_->get_baud_rate();
+  this->link_pref_ = global_preferences->make_preference<LinkSettings>(fnv1_hash("riden_link_v1"));
+  LinkSettings saved{};
+  if (this->link_pref_.load(&saved) && saved.address >= 1 && saved.address <= 247 && saved.baud_rate >= 1200 &&
+      saved.baud_rate <= 1000000) {
+    ESP_LOGI(TAG, "Using stored link settings: address %u, %" PRIu32 " baud", saved.address, saved.baud_rate);
+    this->apply_link_(saved.address, saved.baud_rate);
+    this->link_overridden_ = saved.address != this->yaml_address_ || saved.baud_rate != this->yaml_baud_rate_;
+  }
+#ifdef USE_TIME
+  if (this->time_ != nullptr) {
+    this->time_->add_on_time_sync_callback([this]() { this->clock_sync_pending_ = true; });
+  }
+#endif
+  if (this->connected_ != nullptr)
+    this->connected_->publish_initial_state(false);
+}
+
+void Riden::dump_config() {
+  ESP_LOGCONFIG(TAG,
+                "Riden RD60xx power supply:\n"
+                "  Modbus address: %u\n"
+                "  Baud rate: %" PRIu32 "%s\n"
+                "  Response timeout: %" PRIu32 " ms\n"
+                "  Turnaround time: %" PRIu32 " ms\n"
+                "  Settings polled every %u updates",
+                this->address_, this->parent_->get_baud_rate(), this->link_overridden_ ? " (set via web UI)" : "",
+                this->response_timeout_, this->turnaround_time_, this->config_poll_divider_);
+  LOG_UPDATE_INTERVAL(this);
+#ifdef USE_TIME
+  ESP_LOGCONFIG(TAG, "  Clock sync: %s", this->time_ != nullptr ? "enabled" : "disabled");
+#endif
+  if (this->model_detected_)
+    ESP_LOGCONFIG(TAG, "  Detected model: %s (id %u)", this->model_.name, this->regs_[reg::MODEL_ID]);
+  LOG_SENSOR("  ", "Output Voltage", this->output_voltage_);
+  LOG_SENSOR("  ", "Output Current", this->output_current_);
+  LOG_SENSOR("  ", "Output Power", this->output_power_);
+  LOG_SENSOR("  ", "Input Voltage", this->input_voltage_);
+  LOG_SENSOR("  ", "Temperature", this->temperature_);
+  LOG_SENSOR("  ", "Probe Temperature", this->probe_temperature_);
+  LOG_SENSOR("  ", "Battery Voltage", this->battery_voltage_);
+  LOG_SENSOR("  ", "Charge", this->charge_);
+  LOG_SENSOR("  ", "Energy", this->energy_);
+  LOG_BINARY_SENSOR("  ", "Connected", this->connected_);
+  LOG_BINARY_SENSOR("  ", "Constant Current", this->constant_current_);
+  LOG_BINARY_SENSOR("  ", "OVP Tripped", this->ovp_tripped_);
+  LOG_BINARY_SENSOR("  ", "OCP Tripped", this->ocp_tripped_);
+  LOG_BINARY_SENSOR("  ", "Keypad Locked", this->keypad_locked_);
+  LOG_BINARY_SENSOR("  ", "Battery Mode", this->battery_mode_);
+  LOG_TEXT_SENSOR("  ", "Model", this->model_text_);
+  LOG_TEXT_SENSOR("  ", "Firmware Version", this->firmware_version_);
+  LOG_TEXT_SENSOR("  ", "Serial Number", this->serial_number_);
+  LOG_TEXT_SENSOR("  ", "Status", this->status_);
+}
+
+// ---------------------------------------------------------------------------
+// Scheduling
+// ---------------------------------------------------------------------------
+
+void Riden::update() {
+  if (!this->model_detected_) {
+    // Nothing else is meaningful until we know the scaling.
+    this->enqueue_poll_(RequestKind::INFO);
+    return;
+  }
+  this->enqueue_poll_(RequestKind::STATUS);
+  this->enqueue_poll_(RequestKind::BATTERY);
+  if (this->update_count_ % this->config_poll_divider_ == 0) {
+    this->enqueue_poll_(RequestKind::CONFIG);
+    if (this->poll_presets_) {
+      this->enqueue_poll_(RequestKind::PRESET_A);
+      this->enqueue_poll_(RequestKind::PRESET_B);
+    }
+  }
+  this->update_count_++;
+
+  if (this->clock_sync_pending_)
+    this->sync_clock();
+}
+
+void Riden::enqueue_poll_(RequestKind kind) {
+  for (auto &r : this->queue_) {
+    if (r.kind == kind)
+      return;  // already pending; don't build a backlog on a slow PSU
+  }
+  if (this->queue_.size() >= MAX_QUEUE) {
+    ESP_LOGW(TAG, "Request queue full, skipping poll");
+    return;
+  }
+  Request r{kind, FC_READ_HOLDING, 0, 0, {}};
+  switch (kind) {
+    case RequestKind::INFO:
+      r.start = BLOCK_INFO_START;
+      r.count = BLOCK_INFO_COUNT;
+      break;
+    case RequestKind::STATUS:
+      r.start = BLOCK_STATUS_START;
+      r.count = BLOCK_STATUS_COUNT;
+      break;
+    case RequestKind::BATTERY:
+      r.start = BLOCK_BATTERY_START;
+      r.count = BLOCK_BATTERY_COUNT;
+      break;
+    case RequestKind::CONFIG:
+      r.start = BLOCK_CONFIG_START;
+      r.count = BLOCK_CONFIG_COUNT;
+      break;
+    case RequestKind::PRESET_A:
+      r.start = BLOCK_PRESET_A_START;
+      r.count = BLOCK_PRESET_A_COUNT;
+      break;
+    case RequestKind::PRESET_B:
+      r.start = BLOCK_PRESET_B_START;
+      r.count = BLOCK_PRESET_B_COUNT;
+      break;
+    default:
+      return;
+  }
+  this->queue_.push_back(std::move(r));
+}
+
+void Riden::enqueue_write_(uint16_t start, std::vector<uint16_t> values) {
+  if (!this->online_) {
+    ESP_LOGW(TAG, "Power supply is not connected, dropping write to register %u", start);
+    return;
+  }
+  uint8_t fc = values.size() == 1 ? FC_WRITE_SINGLE : FC_WRITE_MULTIPLE;
+  // The front request may be in flight; never touch it while busy.
+  size_t first = this->busy_ ? 1 : 0;
+  // Coalesce with a pending, identical-shape write (e.g. a dragged slider).
+  for (size_t i = first; i < this->queue_.size(); i++) {
+    auto &r = this->queue_[i];
+    if (r.kind == RequestKind::WRITE && r.start == start && r.values.size() == values.size()) {
+      r.values = std::move(values);
+      r.attempts = 0;
+      return;
+    }
+  }
+  if (this->queue_.size() >= MAX_QUEUE) {
+    ESP_LOGW(TAG, "Request queue full, dropping write to register %u", start);
+    return;
+  }
+  // Insert after other writes (keeps their order) but ahead of all polls.
+  size_t pos = first;
+  while (pos < this->queue_.size() && this->queue_[pos].kind == RequestKind::WRITE)
+    pos++;
+  Request r{RequestKind::WRITE, fc, start, uint16_t(values.size()), std::move(values)};
+  this->queue_.insert(this->queue_.begin() + pos, std::move(r));
+}
+
+void Riden::write_register(uint16_t reg, uint16_t value) { this->enqueue_write_(reg, {value}); }
+
+void Riden::write_registers(uint16_t start, const std::vector<uint16_t> &values) {
+  if (values.empty())
+    return;
+  this->enqueue_write_(start, values);
+}
+
+bool Riden::write_scaled(uint16_t reg, Scale scale, float value) {
+  uint16_t raw;
+  if (!this->encode(scale, value, raw)) {
+    ESP_LOGW(TAG, "Model not detected yet, cannot write register %u", reg);
+    return false;
+  }
+  ESP_LOGD(TAG, "Setting register %u to %.4f (raw %u)", reg, value, raw);
+  this->write_register(reg, raw);
+  return true;
+}
+
+void Riden::sync_clock() {
+#ifdef USE_TIME
+  if (this->time_ == nullptr) {
+    ESP_LOGW(TAG, "Clock sync requested but no time_id is configured");
+    return;
+  }
+  if (!this->online_ || !this->model_detected_) {
+    this->clock_sync_pending_ = true;  // retry once connected
+    return;
+  }
+  ESPTime now = this->time_->now();
+  if (!now.is_valid()) {
+    this->clock_sync_pending_ = true;
+    return;
+  }
+  this->clock_sync_pending_ = false;
+  ESP_LOGI(TAG, "Setting PSU clock to %04u-%02u-%02u %02u:%02u:%02u", now.year, now.month, now.day_of_month, now.hour,
+           now.minute, now.second);
+  this->write_registers(reg::YEAR, {now.year, now.month, now.day_of_month, now.hour, now.minute, now.second});
+#else
+  ESP_LOGW(TAG, "Clock sync requested but no time component is configured");
+#endif
+}
+
+// ---------------------------------------------------------------------------
+// Transport
+// ---------------------------------------------------------------------------
+
+void Riden::send_(Request &request) {
+  // Drop anything stale (late replies, noise) before a new transaction.
+  uint8_t discard;
+  while (this->available())
+    this->read_byte(&discard);
+
+  std::vector<uint8_t> frame;
+  if (request.function == FC_READ_HOLDING) {
+    frame = build_read(this->address_, request.start, request.count);
+  } else if (request.function == FC_WRITE_SINGLE) {
+    frame = build_write_single(this->address_, request.start, request.values[0]);
+  } else {
+    frame = build_write_multiple(this->address_, request.start, request.values);
+  }
+#if ESPHOME_LOG_LEVEL >= ESPHOME_LOG_LEVEL_VERY_VERBOSE
+  char hex[format_hex_pretty_size(MAX_RX)];
+  ESP_LOGVV(TAG, "TX: %s", format_hex_pretty_to(hex, frame.data(), std::min(frame.size(), MAX_RX)));
+#endif
+  this->write_array(frame);
+  this->flush();
+
+  request.attempts++;
+  this->rx_.clear();
+  this->busy_ = true;
+  this->sent_at_ = millis();
+}
+
+void Riden::loop() {
+  const uint32_t now = millis();
+
+  if (!this->busy_) {
+    if (!this->queue_.empty() && now - this->last_done_ >= this->turnaround_time_)
+      this->send_(this->queue_.front());
+    return;
+  }
+
+  // Waiting for a response.
+  while (this->available()) {
+    uint8_t byte;
+    this->read_byte(&byte);
+    if (this->rx_.size() < MAX_RX)
+      this->rx_.push_back(byte);
+  }
+
+  const Request &request = this->queue_.front();
+  uint8_t exception = 0;
+  ParseResult result = parse_response(this->rx_, this->address_, request.function, request.start, request.count,
+                                      this->rx_values_, exception);
+  switch (result) {
+    case ParseResult::OK:
+#if ESPHOME_LOG_LEVEL >= ESPHOME_LOG_LEVEL_VERY_VERBOSE
+    {
+      char hex[format_hex_pretty_size(MAX_RX)];
+      ESP_LOGVV(TAG, "RX: %s", format_hex_pretty_to(hex, this->rx_.data(), this->rx_.size()));
+    }
+#endif
+      this->finish_success_(this->rx_values_);
+      break;
+    case ParseResult::INCOMPLETE:
+      if (now - this->sent_at_ >= this->response_timeout_)
+        this->finish_failure_(this->rx_.empty() ? "no response" : "incomplete response");
+      break;
+    case ParseResult::EXCEPTION: {
+      ESP_LOGW(TAG, "Modbus exception 0x%02X for register %u", exception, request.start);
+      this->finish_failure_("exception");
+      break;
+    }
+    case ParseResult::BAD_CRC:
+      this->finish_failure_("CRC error");
+      break;
+    case ParseResult::MISMATCH:
+      this->finish_failure_("unexpected response");
+      break;
+  }
+}
+
+void Riden::finish_success_(const std::vector<uint16_t> &values) {
+  this->busy_ = false;
+  this->last_done_ = millis();
+  this->consecutive_failures_ = 0;
+  Request done = std::move(this->queue_.front());
+  this->queue_.pop_front();
+
+  {
+    LockGuard guard(this->state_mutex_);
+    this->requests_ok_++;
+    // For a write the PSU accepted, reflect the written values right away.
+    const std::vector<uint16_t> &data = done.kind == RequestKind::WRITE ? done.values : values;
+    for (size_t i = 0; i < data.size(); i++) {
+      uint16_t reg = done.start + i;
+      if (reg < REGISTER_CACHE_SIZE) {
+        this->regs_[reg] = data[i];
+        this->valid_[reg] = true;
+      }
+    }
+  }
+
+  if (done.kind == RequestKind::WRITE) {
+    this->notify_listeners_();
+    // Values like output current/CV-CC change as a consequence: refresh soon.
+    this->enqueue_poll_(RequestKind::STATUS);
+    if (done.start >= BLOCK_CONFIG_START)
+      this->enqueue_poll_(RequestKind::CONFIG);
+    if (this->poll_presets_ && done.start + done.values.size() > BLOCK_PRESET_A_START) {
+      this->enqueue_poll_(RequestKind::PRESET_A);
+      this->enqueue_poll_(RequestKind::PRESET_B);
+    }
+    return;
+  }
+
+  this->set_online_(true);
+
+  switch (done.kind) {
+    case RequestKind::INFO:
+      this->handle_info_();
+      break;
+    case RequestKind::STATUS:
+      this->handle_status_();
+      break;
+    case RequestKind::BATTERY:
+      this->handle_battery_();
+      break;
+    default:
+      break;
+  }
+  this->notify_listeners_();
+}
+
+void Riden::finish_failure_(const char *reason) {
+  this->busy_ = false;
+  this->last_done_ = millis();
+  {
+    LockGuard guard(this->state_mutex_);
+    this->requests_failed_++;
+  }
+  Request &request = this->queue_.front();
+  if (this->rx_.empty()) {
+    ESP_LOGD(TAG, "Request for register %u failed: %s", request.start, reason);
+  } else {
+    char hex[format_hex_pretty_size(MAX_RX)];
+    ESP_LOGD(TAG, "Request for register %u failed: %s (RX: %s)", request.start, reason,
+             format_hex_pretty_to(hex, this->rx_.data(), this->rx_.size()));
+  }
+
+  if (request.kind == RequestKind::WRITE && request.attempts < MAX_WRITE_ATTEMPTS) {
+    // Leave it at the front of the queue to be retried.
+  } else {
+    if (request.kind == RequestKind::WRITE)
+      ESP_LOGW(TAG, "Write to register %u failed after %u attempts: %s", request.start, request.attempts, reason);
+    this->queue_.pop_front();
+  }
+
+  if (this->consecutive_failures_ < 255)
+    this->consecutive_failures_++;
+  // Fires once per outage, including when the PSU never answered since boot.
+  if (this->consecutive_failures_ == MAX_FAILURES) {
+    ESP_LOGW(TAG, "Power supply not responding (check wiring, baud rate, address and that the PSU interface is TTL)");
+    this->set_online_(false);
+  }
+}
+
+void Riden::set_online_(bool online) {
+  if (online) {
+    if (this->online_)
+      return;
+    LockGuard guard(this->state_mutex_);
+    this->online_ = true;
+    ESP_LOGI(TAG, "Power supply connected");
+  } else {
+    {
+      LockGuard guard(this->state_mutex_);
+      this->online_ = false;
+      // Forget everything: the PSU may have been reconfigured or swapped.
+      this->model_detected_ = false;
+      for (bool &v : this->valid_)
+        v = false;
+    }
+    this->queue_.clear();
+    this->publish_unavailable_();
+  }
+  if (this->connected_ != nullptr)
+    this->connected_->publish_state(online);
+}
+
+void Riden::publish_unavailable_() {
+  for (auto *s : {this->output_voltage_, this->output_current_, this->output_power_, this->input_voltage_,
+                  this->temperature_, this->probe_temperature_, this->battery_voltage_, this->charge_, this->energy_}) {
+    if (s != nullptr)
+      s->publish_state(NAN);
+  }
+  if (this->status_ != nullptr)
+    this->status_->publish_state("Disconnected");
+}
+
+// ---------------------------------------------------------------------------
+// Decoding
+// ---------------------------------------------------------------------------
+
+float Riden::decode(Scale scale, uint16_t raw) const {
+  switch (scale) {
+    case Scale::VOLTAGE:
+      return raw / this->model_.v_div;
+    case Scale::CURRENT:
+      return raw / current_divisor(this->model_, this->regs_[reg::CURRENT_RANGE]);
+    default:
+      return raw;
+  }
+}
+
+bool Riden::encode(Scale scale, float value, uint16_t &raw) const {
+  switch (scale) {
+    case Scale::VOLTAGE:
+      if (!this->model_detected_)
+        return false;
+      raw = encode_scaled(value, this->model_.v_div);
+      return true;
+    case Scale::CURRENT:
+      if (!this->model_detected_)
+        return false;
+      raw = encode_scaled(value, current_divisor(this->model_, this->regs_[reg::CURRENT_RANGE]));
+      return true;
+    default:
+      raw = encode_scaled(value, 1.0f);
+      return true;
+  }
+}
+
+void Riden::handle_info_() {
+  const uint16_t id = this->regs_[reg::MODEL_ID];
+  {
+    LockGuard guard(this->state_mutex_);
+    this->model_ = model_from_id(id);
+    this->model_detected_ = true;
+  }
+  this->update_count_ = 0;
+  if (this->model_.known) {
+    ESP_LOGI(TAG, "Detected %s (id %u)", this->model_.name, id);
+  } else {
+    ESP_LOGW(TAG, "Unknown model id %u, assuming 0.01 V / 0.01 A resolution", id);
+  }
+
+  char buf[24];
+  if (this->model_text_ != nullptr) {
+    if (this->model_.known) {
+      this->model_text_->publish_state(this->model_.name);
+    } else {
+      snprintf(buf, sizeof(buf), "Unknown (%u)", id);
+      this->model_text_->publish_state(buf);
+    }
+  }
+  if (this->firmware_version_ != nullptr) {
+    const uint16_t fw = this->regs_[reg::FIRMWARE];
+    snprintf(buf, sizeof(buf), "%u.%02u", fw / 100, fw % 100);
+    this->firmware_version_->publish_state(buf);
+  }
+  if (this->serial_number_ != nullptr) {
+    const uint32_t serial = combine32(this->regs_[reg::SERIAL_HI], this->regs_[reg::SERIAL_LO]);
+    snprintf(buf, sizeof(buf), "%08" PRIu32, serial);
+    this->serial_number_->publish_state(buf);
+  }
+
+  // Fetch everything else immediately instead of waiting for the next update.
+  this->enqueue_poll_(RequestKind::STATUS);
+  this->enqueue_poll_(RequestKind::BATTERY);
+  this->enqueue_poll_(RequestKind::CONFIG);
+#ifdef USE_TIME
+  // (Re)connected: set the PSU clock (deferred until the time source is valid).
+  if (this->time_ != nullptr)
+    this->sync_clock();
+#endif
+}
+
+void Riden::handle_status_() {
+  const auto &r = this->regs_;
+  const bool output_on = r[reg::OUTPUT] != 0;
+  const uint16_t protection = r[reg::PROTECTION];
+  const bool cc = r[reg::CV_CC] == 1;
+
+  if (this->output_voltage_ != nullptr)
+    this->output_voltage_->publish_state(this->decode(Scale::VOLTAGE, r[reg::V_OUT]));
+  if (this->output_current_ != nullptr)
+    this->output_current_->publish_state(this->decode(Scale::CURRENT, r[reg::I_OUT]));
+  if (this->output_power_ != nullptr)
+    this->output_power_->publish_state(combine32(r[reg::P_OUT_HI], r[reg::P_OUT_LO]) / this->model_.p_div);
+  if (this->input_voltage_ != nullptr)
+    this->input_voltage_->publish_state(r[reg::V_IN] / this->model_.v_in_div);
+  if (this->temperature_ != nullptr)
+    this->temperature_->publish_state(decode_temperature(r[reg::TEMP_INT_SIGN], r[reg::TEMP_INT_VALUE]));
+
+  if (this->constant_current_ != nullptr)
+    this->constant_current_->publish_state(output_on && cc);
+  if (this->ovp_tripped_ != nullptr)
+    this->ovp_tripped_->publish_state(protection == 1);
+  if (this->ocp_tripped_ != nullptr)
+    this->ocp_tripped_->publish_state(protection == 2);
+  if (this->keypad_locked_ != nullptr)
+    this->keypad_locked_->publish_state(r[reg::KEYPAD_LOCK] != 0);
+
+  if (this->status_ != nullptr) {
+    const char *status;
+    if (protection == 1) {
+      status = "OVP";
+    } else if (protection == 2) {
+      status = "OCP";
+    } else if (!output_on) {
+      status = "Off";
+    } else {
+      status = cc ? "CC" : "CV";
+    }
+    if (!this->status_->has_state() || this->status_->state != status)
+      this->status_->publish_state(status);
+  }
+}
+
+void Riden::handle_battery_() {
+  const auto &r = this->regs_;
+  if (this->battery_mode_ != nullptr)
+    this->battery_mode_->publish_state(r[reg::BATTERY_MODE] != 0);
+  if (this->battery_voltage_ != nullptr)
+    this->battery_voltage_->publish_state(this->decode(Scale::VOLTAGE, r[reg::V_BAT]));
+  if (this->probe_temperature_ != nullptr)
+    this->probe_temperature_->publish_state(decode_temperature(r[reg::TEMP_EXT_SIGN], r[reg::TEMP_EXT_VALUE]));
+  if (this->charge_ != nullptr)
+    this->charge_->publish_state(combine32(r[reg::AH_HI], r[reg::AH_LO]) / 1000.0f);
+  if (this->energy_ != nullptr)
+    this->energy_->publish_state(combine32(r[reg::WH_HI], r[reg::WH_LO]) / 1000.0f);
+}
+
+void Riden::snapshot(Snapshot &out) {
+  LockGuard guard(this->state_mutex_);
+  out.online = this->online_;
+  out.model_detected = this->model_detected_;
+  out.model = this->model_;
+  memcpy(out.regs, this->regs_, sizeof(out.regs));
+  memcpy(out.valid, this->valid_, sizeof(out.valid));
+  out.address = this->address_;
+  out.baud_rate = this->parent_->get_baud_rate();
+  out.link_overridden = this->link_overridden_;
+  out.update_interval_ms = this->get_update_interval();
+  out.requests_ok = this->requests_ok_;
+  out.requests_failed = this->requests_failed_;
+}
+
+void Riden::apply_link_(uint8_t address, uint32_t baud_rate) {
+  {
+    LockGuard guard(this->state_mutex_);
+    this->address_ = address;
+    this->parent_->set_baud_rate(baud_rate);
+  }
+#if defined(USE_ESP32) || defined(USE_ESP8266)
+  this->parent_->load_settings(false);
+#endif
+}
+
+void Riden::set_link_settings(uint8_t address, uint32_t baud_rate) {
+  ESP_LOGI(TAG, "Changing link to address %u, %" PRIu32 " baud", address, baud_rate);
+  // Abandon any transaction in flight; it was addressed with the old settings.
+  this->busy_ = false;
+  this->queue_.clear();
+  this->apply_link_(address, baud_rate);
+  LinkSettings settings{address, baud_rate};
+  this->link_pref_.save(&settings);
+  global_preferences->sync();
+  {
+    LockGuard guard(this->state_mutex_);
+    this->link_overridden_ = address != this->yaml_address_ || baud_rate != this->yaml_baud_rate_;
+  }
+  // Start over: detect the model with the new settings.
+  this->consecutive_failures_ = 0;
+  this->set_online_(false);
+}
+
+void Riden::reset_link_settings() { this->set_link_settings(this->yaml_address_, this->yaml_baud_rate_); }
+
+void Riden::notify_listeners_() {
+  for (auto *l : this->listeners_)
+    l->on_riden_update();
+}
+
+}  // namespace riden
+}  // namespace esphome

@@ -1,0 +1,194 @@
+#pragma once
+
+#include <deque>
+#include <vector>
+
+#include "esphome/core/component.h"
+#include "esphome/core/defines.h"
+#include "esphome/core/helpers.h"
+#include "esphome/core/preferences.h"
+#include "esphome/components/uart/uart.h"
+#include "esphome/components/sensor/sensor.h"
+#include "esphome/components/binary_sensor/binary_sensor.h"
+#include "esphome/components/text_sensor/text_sensor.h"
+#ifdef USE_TIME
+#include "esphome/components/time/real_time_clock.h"
+#endif
+
+#include "riden_protocol.h"
+
+namespace esphome {
+namespace riden {
+
+// How a register value maps to a physical value.
+enum class Scale : uint8_t {
+  RAW = 0,      // value as-is
+  VOLTAGE = 1,  // model voltage divisor
+  CURRENT = 2,  // model current divisor (range-aware)
+};
+
+// Implemented by the number/switch/select entities; called after register
+// values change so they can publish fresh state.
+class RidenListener {
+ public:
+  virtual void on_riden_update() = 0;
+};
+
+class Riden : public PollingComponent, public uart::UARTDevice {
+ public:
+  void setup() override;
+  void loop() override;
+  void update() override;
+  void dump_config() override;
+  float get_setup_priority() const override { return setup_priority::DATA; }
+
+  // ---- configuration ----
+  void set_address(uint8_t address) { this->address_ = address; }
+  void set_response_timeout(uint32_t ms) { this->response_timeout_ = ms; }
+  void set_turnaround_time(uint32_t ms) { this->turnaround_time_ = ms; }
+  void set_config_poll_divider(uint16_t n) { this->config_poll_divider_ = n ? n : 1; }
+  // Also poll the stored presets M1..M9 (used by the web UI).
+  void set_poll_presets(bool poll) { this->poll_presets_ = poll; }
+#ifdef USE_TIME
+  void set_time(time::RealTimeClock *time) { this->time_ = time; }
+#endif
+  void add_listener(RidenListener *listener) { this->listeners_.push_back(listener); }
+
+  // Sensors
+  void set_output_voltage_sensor(sensor::Sensor *s) { this->output_voltage_ = s; }
+  void set_output_current_sensor(sensor::Sensor *s) { this->output_current_ = s; }
+  void set_output_power_sensor(sensor::Sensor *s) { this->output_power_ = s; }
+  void set_input_voltage_sensor(sensor::Sensor *s) { this->input_voltage_ = s; }
+  void set_temperature_sensor(sensor::Sensor *s) { this->temperature_ = s; }
+  void set_probe_temperature_sensor(sensor::Sensor *s) { this->probe_temperature_ = s; }
+  void set_battery_voltage_sensor(sensor::Sensor *s) { this->battery_voltage_ = s; }
+  void set_charge_sensor(sensor::Sensor *s) { this->charge_ = s; }
+  void set_energy_sensor(sensor::Sensor *s) { this->energy_ = s; }
+  // Binary sensors
+  void set_connected_binary_sensor(binary_sensor::BinarySensor *s) { this->connected_ = s; }
+  void set_constant_current_binary_sensor(binary_sensor::BinarySensor *s) { this->constant_current_ = s; }
+  void set_over_voltage_protection_binary_sensor(binary_sensor::BinarySensor *s) { this->ovp_tripped_ = s; }
+  void set_over_current_protection_binary_sensor(binary_sensor::BinarySensor *s) { this->ocp_tripped_ = s; }
+  void set_keypad_locked_binary_sensor(binary_sensor::BinarySensor *s) { this->keypad_locked_ = s; }
+  void set_battery_mode_binary_sensor(binary_sensor::BinarySensor *s) { this->battery_mode_ = s; }
+  // Text sensors
+  void set_model_text_sensor(text_sensor::TextSensor *s) { this->model_text_ = s; }
+  void set_firmware_version_text_sensor(text_sensor::TextSensor *s) { this->firmware_version_ = s; }
+  void set_serial_number_text_sensor(text_sensor::TextSensor *s) { this->serial_number_ = s; }
+  void set_status_text_sensor(text_sensor::TextSensor *s) { this->status_ = s; }
+
+  // ---- API used by entities ----
+  bool is_online() const { return this->online_; }
+  bool is_model_detected() const { return this->model_detected_; }
+  const ModelInfo &get_model() const { return this->model_; }
+  // True once the register has been read from (or written to) the PSU.
+  bool has_register(uint16_t reg) const { return reg < REGISTER_CACHE_SIZE && this->valid_[reg]; }
+  uint16_t get_register(uint16_t reg) const { return reg < REGISTER_CACHE_SIZE ? this->regs_[reg] : 0; }
+  float decode(Scale scale, uint16_t raw) const;
+  bool encode(Scale scale, float value, uint16_t &raw) const;
+
+  // Queue a register write. Writes are sent before any pending poll.
+  void write_register(uint16_t reg, uint16_t value);
+  void write_registers(uint16_t start, const std::vector<uint16_t> &values);
+  // Write a physical value (V, A, raw) using the detected model scaling.
+  bool write_scaled(uint16_t reg, Scale scale, float value);
+  // Push the current time to the PSU clock (requires a time source).
+  void sync_clock();
+
+  // Thread-safe copy of the current state (for the web UI, which runs in the HTTP task).
+  void snapshot(Snapshot &out);
+
+  // Change the Modbus address / baud rate at runtime (stored across reboots).
+  void set_link_settings(uint8_t address, uint32_t baud_rate);
+  // Forget stored link settings and return to the YAML values.
+  void reset_link_settings();
+
+ protected:
+  enum class RequestKind : uint8_t { INFO, STATUS, BATTERY, CONFIG, PRESET_A, PRESET_B, WRITE };
+  struct LinkSettings {
+    uint8_t address;
+    uint32_t baud_rate;
+  };
+  struct Request {
+    RequestKind kind;
+    uint8_t function;
+    uint16_t start;
+    uint16_t count;
+    std::vector<uint16_t> values;  // for writes
+    uint8_t attempts{0};
+  };
+
+  void enqueue_poll_(RequestKind kind);
+  void enqueue_write_(uint16_t start, std::vector<uint16_t> values);
+  void send_(Request &request);
+  void finish_success_(const std::vector<uint16_t> &values);
+  void finish_failure_(const char *reason);
+  void set_online_(bool online);
+  void handle_info_();
+  void handle_status_();
+  void handle_battery_();
+  void notify_listeners_();
+  void publish_unavailable_();
+  void apply_link_(uint8_t address, uint32_t baud_rate);
+
+  // config
+  uint8_t address_{1};
+  uint32_t response_timeout_{500};
+  uint32_t turnaround_time_{20};
+  uint16_t config_poll_divider_{10};
+  bool poll_presets_{false};
+  uint8_t yaml_address_{1};
+  uint32_t yaml_baud_rate_{0};
+  bool link_overridden_{false};
+  ESPPreferenceObject link_pref_;
+#ifdef USE_TIME
+  time::RealTimeClock *time_{nullptr};
+#endif
+
+  // transport state
+  std::deque<Request> queue_;
+  bool busy_{false};
+  uint32_t sent_at_{0};
+  uint32_t last_done_{0};
+  std::vector<uint8_t> rx_;
+  std::vector<uint16_t> rx_values_;
+  uint8_t consecutive_failures_{0};
+  uint32_t update_count_{0};
+  uint32_t requests_ok_{0};
+  uint32_t requests_failed_{0};
+  // Guards the state below against concurrent snapshot() calls from the HTTP task.
+  Mutex state_mutex_;
+
+  // device state
+  bool online_{false};
+  bool model_detected_{false};
+  bool clock_sync_pending_{false};
+  ModelInfo model_{model_from_id(0)};
+  uint16_t regs_[REGISTER_CACHE_SIZE]{};
+  bool valid_[REGISTER_CACHE_SIZE]{};
+
+  std::vector<RidenListener *> listeners_;
+
+  sensor::Sensor *output_voltage_{nullptr};
+  sensor::Sensor *output_current_{nullptr};
+  sensor::Sensor *output_power_{nullptr};
+  sensor::Sensor *input_voltage_{nullptr};
+  sensor::Sensor *temperature_{nullptr};
+  sensor::Sensor *probe_temperature_{nullptr};
+  sensor::Sensor *battery_voltage_{nullptr};
+  sensor::Sensor *charge_{nullptr};
+  sensor::Sensor *energy_{nullptr};
+  binary_sensor::BinarySensor *connected_{nullptr};
+  binary_sensor::BinarySensor *constant_current_{nullptr};
+  binary_sensor::BinarySensor *ovp_tripped_{nullptr};
+  binary_sensor::BinarySensor *ocp_tripped_{nullptr};
+  binary_sensor::BinarySensor *keypad_locked_{nullptr};
+  binary_sensor::BinarySensor *battery_mode_{nullptr};
+  text_sensor::TextSensor *model_text_{nullptr};
+  text_sensor::TextSensor *firmware_version_{nullptr};
+  text_sensor::TextSensor *serial_number_{nullptr};
+  text_sensor::TextSensor *status_{nullptr};
+};
+
+}  // namespace riden
+}  // namespace esphome

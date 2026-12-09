@@ -1,0 +1,89 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include "esphome/core/component.h"
+#include "esphome/core/defines.h"
+#include "esphome/core/helpers.h"
+#include "esphome/components/riden/riden.h"
+
+#include "riden_web_api.h"
+
+namespace esphome {
+namespace riden_web {
+
+struct HttpResponse {
+  int status{200};
+  const char *content_type{"application/json"};
+  std::string body;
+  const uint8_t *static_data{nullptr};  // pre-gzipped page
+  size_t static_size{0};
+  std::string location;  // set for redirects
+};
+
+// Web UI for a Riden PSU: serves the page and a small JSON API.
+//   GET  <path>/            the UI
+//   GET  <path>/api/state   full state as JSON
+//   POST <path>/api/set     voltage, current, ovp, ocp, output, buzzer, logo, boot_power,
+//                           take_ok, take_out, backlight, language, recall, sync_clock
+//   POST <path>/api/preset  n, v, i, ovp, ocp
+//   POST <path>/api/link    address, baud | reset=1
+//   POST <path>/api/wifi    ssid, password
+// The UI is also always reachable at /psu/ -- including while the WiFi setup
+// (captive) portal owns the rest of the server.
+static const char *const ALIAS_PATH = "/psu";
+
+class RidenWeb : public Component, public Parented<riden::Riden> {
+ public:
+  void setup() override;
+  void loop() override;
+  void dump_config() override;
+  // Before WiFi and the captive portal, so our handler is registered first and
+  // can claim /psu/ even while the portal answers every other request.
+  float get_setup_priority() const override { return setup_priority::WIFI + 2.0f; }
+
+  void set_base_path(const char *path) { this->base_path_ = path; }
+  void set_credentials(const char *username, const char *password) {
+    this->username_ = username;
+    this->password_ = password;
+  }
+  void set_index(const uint8_t *data, size_t size) {
+    this->index_data_ = data;
+    this->index_size_ = size;
+  }
+  void set_port(uint16_t port) { this->port_ = port; }
+
+  const std::string &get_base_path() const { return this->base_path_; }
+  const char *get_username() const { return this->username_; }
+  const char *get_password() const { return this->password_; }
+
+  // True if `url` (path only) belongs to this UI; `sub` receives the part after the
+  // matched prefix (the configured path or the /psu alias), `prefix` the prefix itself.
+  bool match(const char *url, size_t len, std::string &sub, std::string &prefix) const;
+  // Handles a request. Safe to call from the HTTP server task.
+  void handle(bool is_post, const std::string &prefix, const std::string &sub, const ParamGetter &params,
+              HttpResponse &response);
+
+ protected:
+  void queue_(std::vector<Command> &commands);
+  void dongle_info_(DongleInfo &info);
+  void execute_(const Command &command);
+#ifdef USE_HOST
+  void host_server_poll_();
+  int listen_fd_{-1};
+#endif
+
+  std::string base_path_;  // "" for the root, else e.g. "/psu"
+  const char *username_{nullptr};
+  const char *password_{nullptr};
+  const uint8_t *index_data_{nullptr};
+  size_t index_size_{0};
+  uint16_t port_{80};
+
+  Mutex pending_mutex_;
+  std::vector<Command> pending_;
+};
+
+}  // namespace riden_web
+}  // namespace esphome

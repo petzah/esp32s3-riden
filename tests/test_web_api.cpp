@@ -1,0 +1,173 @@
+// Host unit tests for riden_web_api.h:
+//   g++ -std=c++17 test_web_api.cpp -o t && ./t        (prints the sample state JSON with --dump)
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <string>
+
+#include "../components/riden_web/riden_web_api.h"
+
+using namespace esphome;
+using namespace esphome::riden_web;
+
+static int failures = 0;
+#define CHECK(cond)                                              \
+  do {                                                           \
+    if (!(cond)) {                                               \
+      std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+      failures++;                                                \
+    }                                                            \
+  } while (0)
+
+static ParamGetter params(std::map<std::string, std::string> m) {
+  return [m](const char *name, std::string &value) {
+    auto it = m.find(name);
+    if (it == m.end())
+      return false;
+    value = it->second;
+    return true;
+  };
+}
+
+static riden::Snapshot rd6030() {
+  riden::Snapshot s;
+  s.online = s.model_detected = true;
+  s.model = riden::model_from_id(60301);
+  s.address = 1;
+  s.baud_rate = 19200;
+  auto set = [&](uint16_t r, uint16_t v) {
+    s.regs[r] = v;
+    s.valid[r] = true;
+  };
+  for (uint16_t r = 0; r < 42; r++)
+    set(r, 0);
+  set(0, 60301);
+  set(3, 147);
+  set(2, 12345);
+  set(5, 31);
+  set(8, 1200);
+  set(10, 1199);
+  set(11, 120);
+  set(13, 1439);
+  set(18, 1);
+  set(34, 1);
+  set(35, 4);
+  for (uint16_t r = 84; r < 88; r++)
+    set(r, 100 * (r - 83));  // M1 = 1.00 V, 2.00 A, 3.00 V, 4.00 A
+  return s;
+}
+
+int main(int argc, char **argv) {
+  riden::Snapshot s = rd6030();
+  DongleInfo info{"rd6030", "2026.11.2", 3600, true, -61};
+  std::string json = render_state(s, info);
+  if (argc > 1 && std::strcmp(argv[1], "--dump") == 0) {
+    std::puts(json.c_str());
+    return 0;
+  }
+  CHECK(json.find("\"model\":\"RD6030\"") != std::string::npos);
+  CHECK(json.find("\"voltage\":11.99") != std::string::npos);
+  CHECK(json.find("\"current\":1.20") != std::string::npos);
+  CHECK(json.find("\"power\":14.39") != std::string::npos);
+  CHECK(json.find("\"mode\":\"CV\"") != std::string::npos);
+  CHECK(json.find("\"temp_ext\":-4") != std::string::npos);
+  CHECK(json.find("\"firmware\":\"1.47\"") != std::string::npos);
+  CHECK(json.find("\"serial\":\"00012345\"") != std::string::npos);
+  CHECK(json.find("[1.00,2.00,3.00,4.00]") != std::string::npos);
+  CHECK(json.find("\"presets\":[[1.00,2.00,3.00,4.00],null,") != std::string::npos);
+  CHECK(json.find("\"buzzer\":null") != std::string::npos);  // settings not read yet
+  CHECK(json.find("\"rssi\":-61") != std::string::npos);
+
+  // JSON string escaping
+  JsonWriter j;
+  j.begin_object();
+  j.key("a");
+  j.string("q\"b\\\n");
+  j.key("b");
+  j.begin_array();
+  j.integer(1);
+  j.null();
+  j.end_array();
+  j.end_object();
+  CHECK(j.str() == "{\"a\":\"q\\\"b\\\\\\u000a\",\"b\":[1,null]}");
+
+  std::vector<Command> cmds;
+  std::string err;
+
+  // Setpoints: scaled and rounded
+  CHECK(parse_set(params({{"voltage", "23.45"}, {"current", "1.5"}}), s, cmds, err));
+  CHECK(cmds.size() == 2 && cmds[0].reg == 8 && cmds[0].values[0] == 2345 && cmds[1].reg == 9 &&
+        cmds[1].values[0] == 150);
+
+  // Range checks
+  cmds.clear();
+  CHECK(!parse_set(params({{"voltage", "60.5"}}), s, cmds, err) && cmds.empty());
+  CHECK(!parse_set(params({{"current", "-1"}}), s, cmds, err));
+  CHECK(!parse_set(params({{"current", "abc"}}), s, cmds, err));
+  CHECK(!parse_set(params({{"voltage", "nan"}}), s, cmds, err));
+  CHECK(parse_set(params({{"ovp", "62"}, {"ocp", "31"}}), s, cmds, err) && cmds.size() == 2);
+  // One bad parameter rejects the whole request
+  cmds.clear();
+  CHECK(!parse_set(params({{"voltage", "5"}, {"backlight", "9"}}), s, cmds, err) && cmds.empty());
+
+  // Flags and ranged values
+  cmds.clear();
+  CHECK(parse_set(params({{"output", "1"}, {"buzzer", "off"}, {"backlight", "5"}, {"recall", "3"}}), s, cmds, err));
+  CHECK(cmds.size() == 4 && cmds[0].reg == 18 && cmds[0].values[0] == 1 && cmds[1].reg == 69 &&
+        cmds[1].values[0] == 0);
+  CHECK(!parse_set(params({{"output", "2"}}), s, cmds, err));
+  CHECK(!parse_set(params({{"recall", "0"}}), s, cmds, err));
+  CHECK(!parse_set(params({{"recall", "10"}}), s, cmds, err));
+  CHECK(!parse_set(params({{"bogus", "1"}}), s, cmds, err));
+
+  // Offline: refuse
+  riden::Snapshot off = s;
+  off.online = false;
+  cmds.clear();
+  CHECK(!parse_set(params({{"output", "1"}}), off, cmds, err) && cmds.empty());
+
+  // Presets
+  cmds.clear();
+  CHECK(parse_preset(params({{"n", "2"}, {"v", "5"}, {"i", "1"}, {"ovp", "6"}, {"ocp", "2"}}), s, cmds, err));
+  CHECK(cmds.size() == 1 && cmds[0].reg == 88 && cmds[0].values.size() == 4 && cmds[0].values[0] == 500 &&
+        cmds[0].values[3] == 200);
+  CHECK(!parse_preset(params({{"n", "0"}, {"v", "5"}, {"i", "1"}, {"ovp", "6"}, {"ocp", "2"}}), s, cmds, err));
+  CHECK(!parse_preset(params({{"n", "2"}, {"v", "5"}, {"i", "1"}, {"ovp", "6"}}), s, cmds, err));
+
+  // Link
+  cmds.clear();
+  CHECK(parse_link(params({{"baud", "115200"}}), s, cmds, err));
+  CHECK(cmds.size() == 1 && cmds[0].type == Command::SET_LINK && cmds[0].baud_rate == 115200 && cmds[0].address == 1);
+  CHECK(!parse_link(params({{"baud", "12345"}}), s, cmds, err));
+  CHECK(!parse_link(params({{"address", "0"}}), s, cmds, err));
+  CHECK(!parse_link(params({{"address", "248"}}), s, cmds, err));
+  cmds.clear();
+  CHECK(parse_link(params({{"reset", "1"}}), off, cmds, err) && cmds[0].type == Command::RESET_LINK);
+
+  // RD6006: finer current resolution
+  riden::Snapshot s6 = s;
+  s6.model = riden::model_from_id(60062);
+  cmds.clear();
+  CHECK(parse_set(params({{"current", "1.234"}}), s6, cmds, err) && cmds[0].values[0] == 1234);
+  CHECK(!parse_set(params({{"current", "7"}}), s6, cmds, err));
+
+  // WiFi
+  cmds.clear();
+  CHECK(parse_wifi(params({{"ssid", "Lab"}, {"password", "secretpass"}}), true, cmds, err));
+  CHECK(cmds.size() == 1 && cmds[0].type == Command::SET_WIFI && cmds[0].ssid == "Lab" &&
+        cmds[0].password == "secretpass");
+  CHECK(parse_wifi(params({{"ssid", "Open"}}), true, cmds, err) && cmds.back().password.empty());
+  CHECK(!parse_wifi(params({{"ssid", "Lab"}, {"password", "short"}}), true, cmds, err));
+  CHECK(!parse_wifi(params({{"ssid", ""}}), true, cmds, err));
+  CHECK(!parse_wifi(params({{"ssid", std::string(33, 'x')}}), true, cmds, err));
+  CHECK(!parse_wifi(params({{"ssid", "Lab"}}), false, cmds, err));
+  DongleInfo winfo{"rd6030", "2026.11.2", 1, true, -50, true, true, false, "Lab \"5G\"", "192.168.1.50"};
+  std::string wjson = render_state(s, winfo);
+  CHECK(wjson.find("\"wifi\":{\"connected\":true,\"ap\":false,\"ssid\":\"Lab \\\"5G\\\"\",\"ip\":\"192.168.1.50\"}") !=
+        std::string::npos);
+  CHECK(json.find("\"wifi\":null") != std::string::npos);
+
+  if (failures == 0)
+    std::printf("All web API tests passed\n");
+  return failures == 0 ? 0 : 1;
+}

@@ -1,0 +1,242 @@
+# Riden RD6030 → ESPHome (ESP32-S3 Super Mini)
+
+Replaces the stock WiFi dongle of a Riden RD60xx bench power supply with an
+ESP32-S3 Super Mini running ESPHome, so you can control it from Home Assistant.
+
+Unlike a plain `modbus_controller` YAML config, this project ships a small
+ESPHome **external component** (`components/riden`) that:
+
+- talks Modbus RTU to the PSU itself: one transaction at a time, CRC/exception
+  checks, timeouts, and up to 3 tries for each write
+- **detects the model** (RD6006/6006P/6012/6012P/6018/6018P/6024/6030) and
+  applies the right voltage/current/power scaling, including the RD6012P's
+  current range switching
+- decodes the temperature **sign register** properly (negative probe readings work)
+- sends writes **ahead of polling** and merges rapid changes (a dragged slider
+  causes one or two writes, not dozens)
+- notices when the PSU stops answering (sensors go *unavailable*, Status shows
+  `Disconnected`) and detects the model again when it comes back
+- **syncs the PSU clock** from Home Assistant on connect and at every time sync
+- never re-applies a remembered switch state on ESP reboot, so **rebooting the
+  dongle never turns the output on or off**
+- includes its own **web interface** (`components/riden_web`) for controlling
+  and configuring the PSU directly from a browser, with or without Home Assistant
+
+## Entities
+
+| Kind | Entities |
+|---|---|
+| Sensors | Output voltage / current / power, input voltage, internal and probe temperature, battery voltage, charge (Ah), energy (Wh) |
+| Controls | Voltage setpoint, current setpoint, OVP limit, OCP limit, backlight (0–5), output on/off, buzzer, output on power-up, boot logo, confirm preset recall, keep output on at recall, preset M1–M9 recall, sync clock |
+| Status | Status (`Off`/`CV`/`CC`/`OVP`/`OCP`/`Disconnected`), constant current, OVP/OCP tripped, keypad locked, battery mode, PSU connected |
+| Diagnostics | Model, firmware version, serial number, WiFi signal, IP |
+
+## Web interface
+
+Open `http://rd6030.local/` (or the dongle's IP address). The page lives in the
+firmware (about 7 KB gzipped) and loads nothing from the internet. It has four tabs:
+
+| Tab | What you can do |
+|---|---|
+| Control | Live V / A / W readouts, CV/CC/OVP/OCP badge, output on/off, voltage/current setpoints, OVP/OCP limits, input voltage, temperatures, Ah/Wh, and a live V/A chart (1 min – 2 h, kept in the browser) |
+| Presets | Edit the stored presets M1–M9 (V, I, OVP, OCP) and recall them |
+| Settings | All the PSU menu options: key beep, output on at power-up, confirm preset recall, keep output on at recall, boot logo, backlight, language, plus syncing the clock |
+| Dongle | WiFi network (status, change network), Modbus address and baud rate (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), request statistics, model/firmware/serial, uptime, WiFi signal |
+
+Home Assistant and the web page work side by side. A change made in either one
+shows up in the other on the next poll.
+
+```yaml
+riden_web:
+  path: /                # default; use e.g. /psu if you also keep ESPHome's web_server
+  username: admin        # optional login (Basic auth)
+  password: !secret web_password
+```
+
+Notes:
+- The page replaces ESPHome's generic `web_server` page. If you want both, add
+  `web_server:` and set `riden_web: path: /psu`; the build refuses a config where
+  both claim `/`. With `web_server` present, set the login under
+  `web_server: auth:`, which then protects both pages.
+- Control requests have to be `POST` requests, and ESPHome rejects requests coming
+  from other websites. So a random web page you open can't switch your PSU on.
+- The page is also always available at `/psu/`. While the dongle's setup hotspot
+  is active, ESPHome's WiFi setup page takes over `/` (phones need that for the
+  sign-in popup), but the PSU page stays at `http://192.168.4.1/psu/`.
+- The JSON API behind the page is documented in `components/riden_web/riden_web.h`,
+  if you want to script the PSU with `curl`.
+
+## Hardware
+
+### What you need
+
+- ESP32-S3 Super Mini (4 MB flash)
+- a 4–5 pin 2.54 mm header/socket to match the PSU's dongle connector, plus wires
+- a multimeter
+
+### Wiring
+
+The PSU's UART is 3.3 V logic, because the original ESP8266/ESP8684 module
+connects to it directly. No level shifter is needed.
+
+| PSU dongle connector | ESP32-S3 Super Mini |
+|---|---|
+| 5V | 5V |
+| GND | GND |
+| TX (PSU → dongle) | GPIO44 (`RX` on the silkscreen) |
+| RX (dongle → PSU) | GPIO43 (`TX` on the silkscreen) |
+| EN | **not connected** |
+
+**Identify the pins before you power anything.** The pin order is not
+documented reliably, so check it on your own original dongle. Use continuity
+mode to trace each header pin to the ESP module on the dongle:
+
+- the pin connected to the module's **TXD** is the PSU's **RX** line → GPIO43
+- the pin connected to the module's **RXD** is the PSU's **TX** line → GPIO44
+- **GND** connects to the module's GND and the shield can
+- **5V** goes to the input of the dongle's 3.3 V regulator, not to the module directly
+- the remaining pin goes to the module's **EN**; leave it unconnected. People
+  in the EEVblog thread who left EN connected to their reflashed modules got no
+  communication with the PSU at all.
+
+If you get RX and TX swapped, nothing gets damaged: the log shows
+`Power supply not responding` and the LED stays red. Swap the two wires.
+
+Other notes:
+
+- **Don't power it from USB and the PSU at the same time.** On most Super Mini
+  boards the 5V pin is wired straight to USB VBUS. Flash the first time over USB
+  with the board *out of the PSU*; after that, update over WiFi (OTA).
+- The RD6030's case is metal and the Super Mini's chip antenna is small. Place
+  the antenna as close to the dongle slot opening as you can, and keep it clear
+  of the metal case.
+- The on-board WS2812 LED (GPIO48) shows status: **red** = PSU not answering,
+  **blue** = PSU OK but Home Assistant isn't connected, **dim green** = all good.
+
+## PSU settings
+
+In the PSU's system settings menu:
+
+| Setting | Value |
+|---|---|
+| Interface | `TTL` (`TTL+EN` only exists in UniSoft firmware, which doesn't support the RD6030) |
+| Baudrate | `19200` (or match `baud_rate` in the YAML) |
+| Address | `1` (or match `modbus_address`) |
+
+The stock Riden firmware answers slowly (fewer than 10 requests/s). This
+component makes about 2–3 requests per second, so 19200 baud is plenty. Higher
+rates up to 115200 also work if you set them in both places.
+
+## Software setup
+
+### ESPHome in Home Assistant (Device Builder add-on)
+
+1. Copy `rd6030.yaml` and the whole `components/` folder into `/config/esphome/`
+   (so you have `/config/esphome/components/riden/...` and `.../riden_web/...`).
+2. Add the entries from `secrets.yaml.example` to `/config/esphome/secrets.yaml`:
+   the setup hotspot password and an API key (`openssl rand -base64 32`).
+   No WiFi credentials are needed in the YAML.
+3. Install → "Plug into this computer" (or ESPHome Web) for the first flash over
+   USB. When it's done, the installer offers to send WiFi credentials over USB
+   (Improv). Later updates go over WiFi.
+4. Home Assistant discovers the device; accept it with the API key.
+
+### WiFi setup
+
+The dongle doesn't need WiFi credentials at build time. Any of these works:
+
+| When | How |
+|---|---|
+| Right after flashing over USB | The ESPHome installer asks for the network (Improv over USB) |
+| Any time it has no working network | Join the **"RD6030 Setup"** hotspot (password `fallback_ap_password` from your secrets). The setup page pops up, or browse to `http://192.168.4.1/`. Pick the network and enter its password |
+| Later, from the network | PSU page → **Dongle** → WiFi → *Save & connect* |
+
+- The dongle stores the network itself, so it survives firmware updates.
+- If the network can't be reached for about a minute, the setup hotspot comes
+  back. The PSU page then works over the hotspot at `http://192.168.4.1/psu/`.
+  Home Assistant and the internet are not needed for that.
+- The hotspot has a password because the PSU page is reachable over it.
+
+To compile a network in instead, uncomment `ssid`/`password` under `wifi:` in
+`rd6030.yaml`. Note that ESPHome then forgets a network set on the device
+whenever the config changes.
+
+If you publish the component to a git repository, you can switch
+`external_components` to `source: github://<you>/<repo>` instead of a local path.
+
+### ESPHome CLI
+
+```bash
+pip install esphome
+cp secrets.yaml.example secrets.yaml   # edit it
+esphome run rd6030.yaml                # first time: with the board on USB, then use the setup hotspot
+```
+
+### Configuration reference
+
+```yaml
+riden:
+  id: psu
+  uart_id: uart_psu
+  address: 1                 # Modbus address set in the PSU menu
+  update_interval: 1s        # how often measurements are polled
+  response_timeout: 500ms
+  turnaround_time: 20ms      # pause between requests
+  settings_poll_divider: 10  # poll setpoints/OVP/OCP/buzzer every N updates
+  time_id: ha_time           # optional: keep the PSU clock in sync
+```
+
+Each entity under `sensor:`/`binary_sensor:`/`text_sensor:`/`number:`/
+`switch:`/`select:`/`button:` with `platform: riden` is optional. Leave out the
+ones you don't want. The `number` entities accept `min_value`, `max_value`,
+`step` and `mode`; the defaults suit the RD6030 (60 V / 30 A, 0.01 steps). For
+other models, change `max_current` in the substitutions and add `step:` to the
+setpoint numbers if the model is finer, e.g. 0.001 A for the RD6006.
+
+## Register map
+
+From the [riden-dongle](https://github.com/morgendagen/riden-dongle) project
+and ShayBox/Riden. The component reads at most 20 registers per request,
+because riden-dongle found the stock firmware fails silently on larger reads.
+(riden-modbus reads all 120 registers at once, so that limit may only apply to
+some firmware versions; 20 is the safe choice.)
+
+| Regs | Content | Polled |
+|---|---|---|
+| 0–3 | model id, serial, firmware | on connect |
+| 4–20 | temperature, V/I set, V/I/P out, V in, keypad, protection, CV/CC, output, preset, range | every update |
+| 32–41 | battery mode/voltage, probe temperature, Ah, Wh | every update |
+| 48–53 | clock (written only) | – |
+| 66–83 | settings, backlight, M0 V/I/OVP/OCP | every 10th update |
+| 84–119 | presets M1–M9 (V, I, OVP, OCP each) | every 10th update, only with `riden_web` |
+
+## Tests
+
+`tests/` contains:
+
+- `test_protocol.cpp`: unit tests for framing, CRC, parsing and scaling
+  (`g++ -std=c++17 -Icomponents/riden tests/test_protocol.cpp && ./a.out`)
+- `test_web_api.cpp`: unit tests for the web API's JSON and request validation
+  (`g++ -std=c++17 tests/test_web_api.cpp && ./a.out`)
+- `rd6030_sim.py`: an RD6030 simulator on a pseudo-terminal (10 Ω load, OVP
+  behaviour, preset recall; `SIGUSR1` simulates unplugging)
+- `run_host_test.py`: builds the component for ESPHome's `host` platform, runs
+  it against the simulator and drives it through the native API:
+  detection, CV/CC, setpoint rounding, write merging, presets, OVP trip,
+  disconnect/reconnect and clock sync. It also tests the web interface over HTTP:
+  page, `/psu/` alias, state, setpoints, refused bad requests, preset editing,
+  PSU settings, that Home Assistant sees web changes, and that link settings
+  survive a restart
+  (`python tests/run_host_test.py --workdir <scratch dir>`; nothing is written
+  outside the work dir)
+
+Tested with ESPHome 2026.11.2. The simulator follows the published register
+map. It has not been checked against a real RD6030, so the first run on the
+real PSU is still the real test.
+
+## Credits
+
+- [wildekek/rdtech-esphome](https://github.com/wildekek/rdtech-esphome): the ESPHome entity layout
+- [morgendagen/riden-dongle](https://github.com/morgendagen/riden-dongle): register map, model IDs/scaling (incl. RD6030 = 60301), and the idea for the web UI
+- [jesserockz/riden-modbus](https://github.com/jesserockz/riden-modbus): settings register meanings, RK6006 ID, preset layout
+- [EEVblog: Riden WiFi module firmware with Modbus TCP and SCPI](https://www.eevblog.com/forum/testgear/riden-wifi-module-firmware-with-modbus-tcp-and-scpi-support/25/): EN-pin and TTL/TTL+EN practicalities, RD6018P scaling

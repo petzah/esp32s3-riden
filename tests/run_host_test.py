@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+"""End-to-end test: build the riden component for the ESPHome `host` platform,
+run it against the RD6030 simulator on a pty and drive it over the native API.
+
+Run with the Python that has ESPHome installed:
+    python tests/run_host_test.py --workdir /some/scratch/dir
+"""
+
+import argparse
+import asyncio
+import gzip
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import urllib.error
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+API_PORT = 16053
+WEB = "http://127.0.0.1:18080"
+
+
+def http(method, path, timeout=5):
+    """Returns (status, headers, body bytes) without raising on HTTP errors."""
+    import urllib.request
+
+    req = urllib.request.Request(WEB + path, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.headers, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers, e.read()
+
+
+def state():
+    status, _, body = http("GET", "/api/state")
+    assert status == 200, status
+    return json.loads(body)
+
+
+def build(workdir: Path, tty: Path) -> Path:
+    """Compile tests/host-test.yaml, pointing the UART at the simulator pty.
+
+    The uart `port:` validator only accepts two-level paths such as /dev/x, so the
+    YAML holds a placeholder that is swapped in the generated main.cpp.
+    """
+    if (workdir / "components").exists():
+        shutil.rmtree(workdir / "components")
+    shutil.copytree(ROOT / "components", workdir / "components")
+    (workdir / "tests").mkdir(parents=True, exist_ok=True)
+    shutil.copy(HERE / "host-test.yaml", workdir / "tests" / "host-test.yaml")
+
+    import esphome.__main__ as esphome_main
+    from esphome.core import CORE
+
+    original_write_cpp = esphome_main.write_cpp
+
+    def write_cpp(config):
+        rc = original_write_cpp(config)
+        main_cpp = Path(CORE.relative_src_path("main.cpp"))
+        main_cpp.write_text(main_cpp.read_text().replace('"/dev/ttyRIDEN"', f'"{tty}"'))
+        return rc
+
+    esphome_main.write_cpp = write_cpp
+    rc = esphome_main.run_esphome(["esphome", "compile", str(workdir / "tests" / "host-test.yaml")])
+    if rc:
+        sys.exit(f"build failed ({rc})")
+    return Path(CORE.firmware_bin)
+
+
+class Checker:
+    def __init__(self):
+        self.failures = 0
+
+    def check(self, ok: bool, what: str):
+        print(f"  [{'PASS' if ok else 'FAIL'}] {what}", flush=True)
+        if not ok:
+            self.failures += 1
+
+
+async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device) -> int:
+    from aioesphomeapi import APIClient
+
+    client = APIClient("127.0.0.1", API_PORT, None)
+    for _ in range(50):
+        try:
+            await client.connect(login=True)
+            break
+        except Exception:  # noqa: BLE001 - device still starting
+            await asyncio.sleep(0.2)
+    else:
+        sys.exit("could not connect to the host device API")
+
+    entities, _ = await client.list_entities_services()
+    by_name = {e.name: e for e in entities}
+    states = {}
+    changed = asyncio.Event()
+
+    def on_state(state):
+        states[state.key] = state
+        changed.set()
+
+    client.subscribe_states(on_state)
+
+    def value(name):
+        s = states.get(by_name[name].key)
+        if s is None:
+            return None
+        if getattr(s, "missing_state", False):
+            return math.nan
+        return s.state
+
+    async def wait_for(name, predicate, timeout=8.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            v = value(name)
+            try:
+                if v is not None and predicate(v):
+                    return v
+            except TypeError:
+                pass
+            changed.clear()
+            try:
+                await asyncio.wait_for(changed.wait(), 0.25)
+            except asyncio.TimeoutError:
+                pass
+        return value(name)
+
+    def approx(target, tol=0.006):
+        return lambda v: isinstance(v, (int, float)) and not math.isnan(v) and abs(v - target) <= tol
+
+    def eq(target):
+        return lambda v: v == target
+
+    c = Checker()
+
+    async def expect(name, predicate, desc, timeout=8.0):
+        v = await wait_for(name, predicate, timeout)
+        ok = False
+        try:
+            ok = v is not None and predicate(v)
+        except TypeError:
+            pass
+        c.check(ok, f"{desc} (got {v!r})")
+
+    print("PSU silent at boot:")
+    await expect("PSU Connected", eq(False), "PSU not connected")
+    await expect("Status", eq("Disconnected"), "status Disconnected")
+    sim.send_signal(signal.SIGUSR1)  # "plug in" the PSU
+
+    print("Detection and initial state:")
+    await expect("PSU Connected", eq(True), "PSU connected")
+    await expect("Model", eq("RD6030"), "model detected")
+    await expect("Firmware Version", eq("1.47"), "firmware version")
+    await expect("Serial Number", eq("00012345"), "serial number")
+    await expect("Voltage Setpoint", approx(12.0), "voltage setpoint 12.00 V")
+    await expect("Current Setpoint", approx(5.0), "current setpoint 5.00 A")
+    await expect("OVP Limit", approx(62.0), "OVP limit 62.00 V")
+    await expect("OCP Limit", approx(31.0), "OCP limit 31.00 A")
+    await expect("Backlight", approx(3), "backlight 3")
+    await expect("Buzzer", eq(True), "buzzer on")
+    await expect("Output", eq(False), "output off")
+    await expect("Preset", eq("M1"), "preset M1")
+    await expect("Status", eq("Off"), "status Off")
+    await expect("Temperature", approx(31), "internal temperature 31 C")
+    await expect("Probe Temperature", approx(-4), "probe temperature -4 C (sign register)")
+    await expect("Input Voltage", approx(62.5), "input voltage 62.50 V")
+    await expect("Charge", approx(1.5, 0.0006), "charge 1.500 Ah")
+    await expect("Energy", approx(18.0, 0.0006), "energy 18.000 Wh")
+    await asyncio.sleep(0.5)
+    c.check("write regs 48..53" in sim_log.read_text(), "PSU clock synced on connect")
+
+    print("Output on, constant voltage (12 V into 10 ohm):")
+    client.switch_command(by_name["Output"].key, True)
+    await expect("Output", eq(True), "output switch on")
+    await expect("Status", eq("CV"), "status CV")
+    await expect("Output Voltage", approx(12.0), "output voltage 12.00 V")
+    await expect("Output Current", approx(1.2), "output current 1.20 A")
+    await expect("Output Power", approx(14.4), "output power 14.40 W")
+    await expect("Constant Current", eq(False), "not in CC")
+
+    print("Current limit 0.5 A -> constant current:")
+    client.number_command(by_name["Current Setpoint"].key, 0.5)
+    await expect("Current Setpoint", approx(0.5), "current setpoint 0.50 A")
+    await expect("Status", eq("CC"), "status CC")
+    await expect("Constant Current", eq(True), "CC binary sensor on")
+    await expect("Output Voltage", approx(5.0), "output voltage drops to 5.00 V")
+
+    print("Voltage setpoint rounding:")
+    client.number_command(by_name["Voltage Setpoint"].key, 23.45)
+    await expect("Voltage Setpoint", approx(23.45), "voltage setpoint 23.45 V")
+    c.check("write reg 8 = 2345" in sim_log.read_text(), "raw register value 2345 written")
+
+    print("Rapid slider changes are coalesced:")
+    for v in (10.0, 10.5, 11.0, 11.5, 12.0):
+        client.number_command(by_name["Voltage Setpoint"].key, v)
+    await expect("Voltage Setpoint", approx(12.0), "final voltage setpoint 12.00 V")
+    writes = sim_log.read_text().count("write reg 8 =")
+    c.check(writes < 1 + 5, f"fewer writes than commands ({writes - 1} writes for 5 commands)")
+
+    print("Settings:")
+    client.switch_command(by_name["Buzzer"].key, False)
+    await expect("Buzzer", eq(False), "buzzer off")
+    client.number_command(by_name["Backlight"].key, 5)
+    await expect("Backlight", approx(5), "backlight 5")
+    client.select_command(by_name["Preset"].key, "M3")
+    await expect("Preset", eq("M3"), "preset M3 selected")
+    await expect("Voltage Setpoint", approx(5.0), "preset recall changed voltage setpoint")
+
+    print("OVP trip:")
+    client.number_command(by_name["OVP Limit"].key, 3.0)
+    await expect("OVP Tripped", eq(True), "OVP tripped")
+    await expect("Status", eq("OVP"), "status OVP")
+    await expect("Output", eq(False), "output switched off by protection")
+    client.number_command(by_name["OVP Limit"].key, 62.0)
+    await expect("OVP Tripped", eq(False), "OVP cleared")
+
+    print("Disconnect / reconnect:")
+    sim.send_signal(signal.SIGUSR1)
+    await expect("PSU Connected", eq(False), "PSU disconnected detected", timeout=10)
+    await expect("Output Voltage", lambda v: isinstance(v, float) and math.isnan(v), "sensors unavailable")
+    await expect("Status", eq("Disconnected"), "status Disconnected")
+    clock_writes = sim_log.read_text().count("write regs 48..53")
+    sim.send_signal(signal.SIGUSR1)
+    await expect("PSU Connected", eq(True), "PSU reconnected", timeout=10)
+    await expect("Output Voltage", approx(0.0), "sensors back")
+    await asyncio.sleep(0.5)
+    c.check(sim_log.read_text().count("write regs 48..53") > clock_writes, "clock re-synced after reconnect")
+
+    print("Sync clock button:")
+    clock_writes = sim_log.read_text().count("write regs 48..53")
+    client.button_command(by_name["Sync Clock"].key)
+    await asyncio.sleep(1.0)
+    c.check(sim_log.read_text().count("write regs 48..53") > clock_writes, "clock written on button press")
+
+    print("Web UI:")
+    status, headers, body = http("GET", "/")
+    page = gzip.decompress(body).decode() if headers.get("Content-Encoding") == "gzip" else ""
+    c.check(status == 200 and "<title>Riden PSU</title>" in page, f"page served gzipped ({len(body)} bytes)")
+    st = state()
+    c.check(st["online"] and st["info"]["model"] == "RD6030", "state: online, RD6030")
+    c.check(st["info"]["v_max"] == 60 and st["info"]["i_max"] == 30, "state: model limits 60 V / 30 A")
+    c.check(st["presets"][0] == [5.0, 1.0, 6.0, 2.0], f"state: preset M1 read ({st['presets'][0]})")
+    c.check(len(st["presets"]) == 9 and all(p is not None for p in st["presets"]), "state: all 9 presets read")
+    c.check(st["settings"]["backlight"] == 5 and st["settings"]["buzzer"] is False, "state: settings match HA changes")
+
+    status, _, body = http("POST", "/api/set?voltage=7.5")
+    c.check(status == 200 and json.loads(body)["ok"], "POST voltage=7.5 accepted")
+    await expect("Voltage Setpoint", approx(7.5), "HA sees the setpoint changed from the web")
+    c.check("write reg 8 = 750" in sim_log.read_text(), "raw register value 750 written")
+
+    status, _, body = http("GET", "/api/set?voltage=7")
+    c.check(status == 405, f"GET on a control endpoint refused ({status})")
+    status, _, body = http("POST", "/api/set?voltage=99")
+    c.check(status == 400 and "between 0 and 60" in json.loads(body)["error"], "out-of-range voltage refused")
+    status, _, body = http("POST", "/api/set?voltage=5&backlight=9")
+    c.check(status == 400, "request with one bad parameter refused")
+
+    status, _, _ = http("POST", "/api/set?logo=1&take_out=1&language=1")
+    await asyncio.sleep(0.6)
+    st = state()["settings"]
+    c.check(status == 200 and st["logo"] and st["take_out"] and st["language"] == 1, "PSU menu settings written")
+    await expect("Keep Output On At Recall", eq(True), "HA switch follows web change")
+
+    status, _, _ = http("POST", "/api/preset?n=4&v=9.99&i=1.23&ovp=11&ocp=2")
+    await asyncio.sleep(0.6)
+    c.check("write regs 96..99 = [999, 123, 1100, 200]" in sim_log.read_text(), "preset M4 written in one request")
+    c.check(state()["presets"][3] == [9.99, 1.23, 11.0, 2.0], "preset M4 read back")
+    http("POST", "/api/set?recall=4")
+    await expect("Voltage Setpoint", approx(9.99), "recall M4 from the web")
+    await expect("Preset", eq("M4"), "HA preset select shows M4")
+
+    print("Alias path and WiFi API:")
+    status, headers, _ = http("GET", "/psu/")
+    c.check(status == 200 and headers.get("Content-Encoding") == "gzip", "page also served at /psu/")
+    status, _, body = http("GET", "/psu/api/state")
+    c.check(status == 200 and json.loads(body)["info"]["model"] == "RD6030", "API also under /psu/api/")
+    import urllib.request
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+
+    try:
+        urllib.request.build_opener(NoRedirect).open(WEB + "/psu", timeout=5)
+        redirect = None
+    except urllib.error.HTTPError as e:
+        redirect = (e.code, e.headers.get("Location"))
+    c.check(redirect == (302, "/psu/"), f"/psu redirects to /psu/ ({redirect})")
+    c.check(state()["wifi"] is None, "no WiFi section on the host build")
+    status, _, body = http("POST", "/api/wifi?ssid=Lab&password=secretpass")
+    c.check(status == 400 and "not available" in json.loads(body)["error"], "WiFi change refused without WiFi")
+
+    print("Link settings (web):")
+    status, _, _ = http("POST", "/api/link?baud=12345")
+    c.check(status == 400, "invalid baud rate refused")
+    status, _, _ = http("POST", "/api/link?address=2")
+    c.check(status == 200, "address 2 accepted")
+    await expect("PSU Connected", eq(False), "PSU silent at address 2", timeout=10)
+    st = state()
+    c.check(st["link"]["address"] == 2 and st["link"]["overridden"], "state shows address 2 (overridden)")
+
+    await client.disconnect()
+    restart_device()
+    await asyncio.sleep(1.5)
+    st = state()
+    c.check(st["link"]["address"] == 2 and not st["online"], "address 2 persisted across restart")
+    status, _, _ = http("POST", "/api/link?reset=1")
+    c.check(status == 200, "reset to YAML link settings")
+    for _ in range(40):
+        st = state()
+        if st["online"]:
+            break
+        await asyncio.sleep(0.25)
+    c.check(st["online"] and st["link"]["address"] == 1 and not st["link"]["overridden"], "back online at address 1")
+    return c.failures
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--workdir", required=True, type=Path)
+    args = ap.parse_args()
+    workdir = args.workdir.resolve()
+    workdir.mkdir(parents=True, exist_ok=True)
+    tty = workdir / "ttyRIDEN"
+    sim_log = workdir / "sim.log"
+    dev_log = workdir / "device.log"
+
+    program = build(workdir, tty)
+
+    sim = subprocess.Popen(
+        [sys.executable, str(HERE / "rd6030_sim.py"), str(tty), "--start-unplugged"],
+        stdout=open(sim_log, "w"),
+        stderr=subprocess.STDOUT,
+    )
+    for _ in range(50):
+        if tty.exists():
+            break
+        time.sleep(0.1)
+    # Keep the host build's preferences (stored link settings) inside the work dir.
+    env = dict(os.environ, ESPHOME_PREFDIR=str(workdir / "prefs"))
+    if (workdir / "prefs").exists():
+        shutil.rmtree(workdir / "prefs")
+    log = open(dev_log, "w")
+    procs = {}
+
+    def start_device():
+        procs["device"] = subprocess.Popen([str(program)], stdout=log, stderr=subprocess.STDOUT, env=env)
+
+    def restart_device():
+        procs["device"].terminate()
+        procs["device"].wait()
+        start_device()
+
+    start_device()
+    try:
+        failures = asyncio.run(run_tests(sim, sim_log, restart_device))
+    finally:
+        procs["device"].terminate()
+        sim.terminate()
+        procs["device"].wait()
+        sim.wait()
+        if tty.is_symlink():
+            tty.unlink()
+    print(f"\n{'ALL TESTS PASSED' if failures == 0 else f'{failures} FAILURE(S)'}")
+    print(f"Logs: {dev_log} {sim_log}")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,90 @@
+# Runs the riden component natively on Linux against tests/rd6030_sim.py.
+# See tests/README.md.
+esphome:
+  name: riden-host-test
+
+host:
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [riden, riden_web]
+
+logger:
+  level: DEBUG
+
+api:
+  port: 16053
+
+time:
+  - platform: host
+    id: host_time
+    timezone: Europe/London
+
+uart:
+  id: uart_psu
+  port: /dev/ttyRIDEN
+  baud_rate: 19200
+
+riden:
+  id: psu
+  uart_id: uart_psu
+  update_interval: 1s
+  time_id: host_time
+
+sensor:
+  - platform: riden
+    output_voltage: {name: Output Voltage}
+    output_current: {name: Output Current}
+    output_power: {name: Output Power}
+    input_voltage: {name: Input Voltage}
+    temperature: {name: Temperature}
+    probe_temperature: {name: Probe Temperature}
+    battery_voltage: {name: Battery Voltage}
+    charge: {name: Charge}
+    energy: {name: Energy}
+
+binary_sensor:
+  - platform: riden
+    connected: {name: PSU Connected}
+    constant_current: {name: Constant Current}
+    over_voltage_protection: {name: OVP Tripped}
+    over_current_protection: {name: OCP Tripped}
+    keypad_locked: {name: Keypad Locked}
+    battery_mode: {name: Battery Mode}
+
+text_sensor:
+  - platform: riden
+    status: {name: Status}
+    model: {name: Model}
+    firmware_version: {name: Firmware Version}
+    serial_number: {name: Serial Number}
+
+number:
+  - platform: riden
+    voltage_setpoint: {name: Voltage Setpoint}
+    current_setpoint: {name: Current Setpoint}
+    over_voltage_protection: {name: OVP Limit}
+    over_current_protection: {name: OCP Limit}
+    backlight: {name: Backlight}
+
+switch:
+  - platform: riden
+    output: {name: Output}
+    buzzer: {name: Buzzer}
+    output_on_boot: {name: Output On Power-Up}
+    boot_logo: {name: Boot Logo}
+    confirm_preset_recall: {name: Confirm Preset Recall}
+    keep_output_on_recall: {name: Keep Output On At Recall}
+
+riden_web:
+  port: 18080
+
+select:
+  - platform: riden
+    preset: {name: Preset}
+
+button:
+  - platform: riden
+    sync_clock: {name: Sync Clock}

@@ -1,0 +1,107 @@
+"""Web UI for a Riden RD60xx power supply, served by the dongle itself."""
+
+import gzip
+from pathlib import Path
+
+import esphome.codegen as cg
+import esphome.config_validation as cv
+from esphome.const import CONF_ID, CONF_PASSWORD, CONF_PATH, CONF_PORT, CONF_USERNAME
+from esphome.core import CORE
+import esphome.final_validate as fv
+
+from ..riden import CONF_RIDEN_ID, Riden
+
+CODEOWNERS = []
+DEPENDENCIES = ["riden"]
+
+
+def AUTO_LOAD():
+    # On ESP32 the page is served by ESPHome's shared web server; the host
+    # (Linux) build used for tests has a built-in minimal server instead.
+    return ["web_server_base"] if CORE.is_esp32 else []
+
+
+riden_web_ns = cg.esphome_ns.namespace("riden_web")
+RidenWeb = riden_web_ns.class_("RidenWeb", cg.Component)
+
+INDEX_HTML = Path(__file__).parent / "web" / "index.html"
+
+
+def _validate_path(value):
+    value = cv.string_strict(value)
+    if not value.startswith("/"):
+        raise cv.Invalid("path must start with '/'")
+    value = value.rstrip("/")
+    if any(c in value for c in "?#% "):
+        raise cv.Invalid("path may not contain '?', '#', '%' or spaces")
+    return value  # "" means the root
+
+
+def _register_sockets(config):
+    if CORE.is_esp32:
+        from esphome.components import web_server_base
+
+        # The page polls the API; allow a couple of browser connections.
+        web_server_base.add_httpd_clients(2, "riden_web")
+    return config
+
+
+CONFIG_SCHEMA = cv.All(
+    cv.Schema(
+        {
+            cv.GenerateID(): cv.declare_id(RidenWeb),
+            cv.GenerateID(CONF_RIDEN_ID): cv.use_id(Riden),
+            cv.Optional(CONF_PATH, default="/"): _validate_path,
+            cv.Inclusive(CONF_USERNAME, "auth"): cv.string_strict,
+            cv.Inclusive(CONF_PASSWORD, "auth"): cv.string_strict,
+            # Host (test) builds only; on ESP32 the web_server_base port applies.
+            cv.Optional(CONF_PORT, default=8080): cv.port,
+        }
+    ).extend(cv.COMPONENT_SCHEMA),
+    cv.only_on(["esp32", "host"]),
+    _register_sockets,
+)
+
+
+def _final_validate(config):
+    full = fv.full_config.get()
+    web_server = full.get("web_server")
+    if web_server is not None and config[CONF_PATH] == "":
+        raise cv.Invalid(
+            "ESPHome's 'web_server' already serves '/'. Either remove 'web_server' "
+            "or give the Riden UI its own path, e.g. 'path: /psu'.",
+            path=[CONF_PATH],
+        )
+    if web_server is not None and "auth" in web_server and CONF_USERNAME in config:
+        raise cv.Invalid(
+            "'web_server' and 'riden_web' share one login; configure it in 'web_server: auth:' only.",
+            path=[CONF_USERNAME],
+        )
+    if CONF_USERNAME in config and not CORE.is_esp32:
+        raise cv.Invalid("username/password are only supported on ESP32", path=[CONF_USERNAME])
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
+
+
+async def to_code(config):
+    var = cg.new_Pvariable(config[CONF_ID])
+    await cg.register_component(var, config)
+    hub = await cg.get_variable(config[CONF_RIDEN_ID])
+    cg.add(var.set_parent(hub))
+    cg.add(hub.set_poll_presets(True))
+    cg.add(var.set_base_path(config[CONF_PATH]))
+    if CONF_USERNAME in config:
+        # Enforced by web_server_base's guard for every page it serves (Basic auth).
+        cg.add_define("USE_WEBSERVER_AUTH")
+        cg.add(var.set_credentials(config[CONF_USERNAME], config[CONF_PASSWORD]))
+    if CORE.is_host:
+        cg.add(var.set_port(config[CONF_PORT]))
+
+    data = gzip.compress(INDEX_HTML.read_bytes(), compresslevel=9, mtime=0)
+    array = ",".join(str(b) for b in data)
+    cg.add_global(
+        cg.RawStatement(f"static const uint8_t RIDEN_WEB_INDEX_GZ[{len(data)}] = {{{array}}};")
+    )
+    cg.add(var.set_index(cg.RawExpression("RIDEN_WEB_INDEX_GZ"), len(data)))

@@ -1,0 +1,595 @@
+// Framework-independent part of the Riden web UI: JSON rendering of a hub
+// snapshot and validation of control requests. Host unit-testable.
+#pragma once
+
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "../riden/riden_protocol.h"
+
+namespace esphome {
+namespace riden_web {
+
+using riden::ModelInfo;
+using riden::Snapshot;
+namespace reg = riden::reg;
+
+// ---------------------------------------------------------------------------
+// Commands produced from validated requests, executed later on the main loop.
+// ---------------------------------------------------------------------------
+struct Command {
+  enum Type : uint8_t {
+    WRITE,       // write `values` starting at `reg`
+    SYNC_CLOCK,  // push the time to the PSU clock
+    SET_LINK,    // change Modbus address / baud rate
+    RESET_LINK,  // back to the YAML link settings
+    SET_WIFI,    // store new WiFi credentials and reconnect
+  };
+  Type type;
+  uint16_t reg{0};
+  std::vector<uint16_t> values{};
+  uint8_t address{0};
+  uint32_t baud_rate{0};
+  std::string ssid{};
+  std::string password{};
+};
+
+// Looks up a request parameter; returns false if absent.
+using ParamGetter = std::function<bool(const char *name, std::string &value)>;
+
+static const uint32_t ALLOWED_BAUD_RATES[] = {9600, 19200, 38400, 57600, 115200};
+
+// ---------------------------------------------------------------------------
+// JSON
+// ---------------------------------------------------------------------------
+// Minimal streaming JSON writer: a comma is due before anything that follows a
+// complete value; a key is followed directly by its value.
+class JsonWriter {
+ public:
+  void key(const char *k) {
+    comma_();
+    out_ += '"';
+    out_ += k;
+    out_ += "\":";
+    need_comma_ = false;
+  }
+  void begin_object() { open_('{'); }
+  void end_object() { close_('}'); }
+  void begin_array() { open_('['); }
+  void end_array() { close_(']'); }
+  void null() { value_("null"); }
+  void boolean(bool b) { value_(b ? "true" : "false"); }
+  void number(double v, int decimals) {
+    if (std::isnan(v) || std::isinf(v)) {
+      value_("null");
+      return;
+    }
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%.*f", decimals, v);
+    value_(buf);
+  }
+  void integer(long long v) {
+    char buf[24];
+    snprintf(buf, sizeof(buf), "%lld", v);
+    value_(buf);
+  }
+  void string(const char *s) {
+    comma_();
+    out_ += '"';
+    for (const char *p = s; *p; p++) {
+      char c = *p;
+      if (c == '"' || c == '\\') {
+        out_ += '\\';
+        out_ += c;
+      } else if (static_cast<unsigned char>(c) < 0x20) {
+        char buf[8];
+        snprintf(buf, sizeof(buf), "\\u%04x", c);
+        out_ += buf;
+      } else {
+        out_ += c;
+      }
+    }
+    out_ += '"';
+    need_comma_ = true;
+  }
+  const std::string &str() const { return out_; }
+
+ private:
+  void comma_() {
+    if (need_comma_)
+      out_ += ',';
+  }
+  void value_(const char *text) {
+    comma_();
+    out_ += text;
+    need_comma_ = true;
+  }
+  void open_(char c) {
+    comma_();
+    out_ += c;
+    need_comma_ = false;
+  }
+  void close_(char c) {
+    out_ += c;
+    need_comma_ = true;
+  }
+  std::string out_;
+  bool need_comma_{false};
+};
+
+namespace detail {
+
+inline bool has(const Snapshot &s, uint16_t r) { return r < riden::REGISTER_CACHE_SIZE && s.valid[r]; }
+
+inline void scaled(JsonWriter &j, const Snapshot &s, const char *k, uint16_t r, float div, int dec) {
+  j.key(k);
+  if (has(s, r)) {
+    j.number(s.regs[r] / div, dec);
+  } else {
+    j.null();
+  }
+}
+
+inline void scaled32(JsonWriter &j, const Snapshot &s, const char *k, uint16_t r, float div, int dec) {
+  j.key(k);
+  if (has(s, r) && has(s, r + 1)) {
+    j.number(riden::combine32(s.regs[r], s.regs[r + 1]) / div, dec);
+  } else {
+    j.null();
+  }
+}
+
+inline void flag(JsonWriter &j, const Snapshot &s, const char *k, uint16_t r) {
+  j.key(k);
+  if (has(s, r)) {
+    j.boolean(s.regs[r] != 0);
+  } else {
+    j.null();
+  }
+}
+
+inline void raw(JsonWriter &j, const Snapshot &s, const char *k, uint16_t r) {
+  j.key(k);
+  if (has(s, r)) {
+    j.integer(s.regs[r]);
+  } else {
+    j.null();
+  }
+}
+
+inline void temperature(JsonWriter &j, const Snapshot &s, const char *k, uint16_t sign_reg) {
+  j.key(k);
+  if (has(s, sign_reg) && has(s, sign_reg + 1)) {
+    j.number(riden::decode_temperature(s.regs[sign_reg], s.regs[sign_reg + 1]), 0);
+  } else {
+    j.null();
+  }
+}
+
+}  // namespace detail
+
+struct DongleInfo {
+  const char *name{""};
+  const char *esphome_version{""};
+  uint32_t uptime_s{0};
+  bool has_rssi{false};
+  int rssi{0};
+  // WiFi (absent on builds without the wifi component, e.g. the host test build)
+  bool wifi_available{false};
+  bool wifi_connected{false};
+  bool ap_active{false};
+  std::string ssid{};
+  std::string ip{};
+};
+
+// Renders the full UI state. Values that have not been read yet are null.
+inline std::string render_state(const Snapshot &s, const DongleInfo &dongle) {
+  using namespace detail;
+  const ModelInfo &m = s.model;
+  const float i_div = s.current_div();
+  const int vd = riden::decimals_for(m.v_div);
+  const int id = riden::decimals_for(i_div);
+  const int pd = riden::decimals_for(m.p_div);
+
+  JsonWriter j;
+  j.begin_object();
+  j.key("online");
+  j.boolean(s.online);
+  j.key("detected");
+  j.boolean(s.model_detected);
+
+  j.key("info");
+  j.begin_object();
+  j.key("model");
+  if (s.model_detected) {
+    j.string(m.known ? m.name : "unknown");
+  } else {
+    j.null();
+  }
+  raw(j, s, "model_id", reg::MODEL_ID);
+  j.key("firmware");
+  if (s.model_detected && has(s, reg::FIRMWARE)) {
+    char buf[12];
+    snprintf(buf, sizeof(buf), "%u.%02u", s.regs[reg::FIRMWARE] / 100, s.regs[reg::FIRMWARE] % 100);
+    j.string(buf);
+  } else {
+    j.null();
+  }
+  j.key("serial");
+  if (s.model_detected && has(s, reg::SERIAL_HI) && has(s, reg::SERIAL_LO)) {
+    char buf[12];
+    snprintf(buf, sizeof(buf), "%08lu",
+             static_cast<unsigned long>(riden::combine32(s.regs[reg::SERIAL_HI], s.regs[reg::SERIAL_LO])));
+    j.string(buf);
+  } else {
+    j.null();
+  }
+  j.key("v_max");
+  j.number(m.v_max, 0);
+  j.key("i_max");
+  j.number(m.i_max, 0);
+  j.key("v_decimals");
+  j.integer(vd);
+  j.key("i_decimals");
+  j.integer(id);
+  j.end_object();
+
+  j.key("output");
+  j.begin_object();
+  scaled(j, s, "voltage", reg::V_OUT, m.v_div, vd);
+  scaled(j, s, "current", reg::I_OUT, i_div, id);
+  scaled32(j, s, "power", reg::P_OUT_HI, m.p_div, pd);
+  scaled(j, s, "v_set", reg::V_SET, m.v_div, vd);
+  scaled(j, s, "i_set", reg::I_SET, i_div, id);
+  scaled(j, s, "ovp", reg::OVP, m.v_div, vd);
+  scaled(j, s, "ocp", reg::OCP, i_div, id);
+  scaled(j, s, "v_in", reg::V_IN, m.v_in_div, 2);
+  flag(j, s, "on", reg::OUTPUT);
+  j.key("mode");
+  if (has(s, reg::PROTECTION) && has(s, reg::OUTPUT) && has(s, reg::CV_CC)) {
+    uint16_t prot = s.regs[reg::PROTECTION];
+    j.string(prot == 1 ? "OVP" : prot == 2 ? "OCP" : s.regs[reg::OUTPUT] == 0 ? "OFF" : s.regs[reg::CV_CC] ? "CC" : "CV");
+  } else {
+    j.null();
+  }
+  raw(j, s, "preset", reg::PRESET);
+  flag(j, s, "keypad_locked", reg::KEYPAD_LOCK);
+  temperature(j, s, "temp_int", reg::TEMP_INT_SIGN);
+  temperature(j, s, "temp_ext", reg::TEMP_EXT_SIGN);
+  j.end_object();
+
+  j.key("battery");
+  j.begin_object();
+  flag(j, s, "mode", reg::BATTERY_MODE);
+  scaled(j, s, "voltage", reg::V_BAT, m.v_div, vd);
+  scaled32(j, s, "ah", reg::AH_HI, 1000.0f, 3);
+  scaled32(j, s, "wh", reg::WH_HI, 1000.0f, 3);
+  j.end_object();
+
+  j.key("settings");
+  j.begin_object();
+  flag(j, s, "buzzer", reg::BUZZER);
+  raw(j, s, "backlight", reg::BACKLIGHT);
+  raw(j, s, "language", reg::LANGUAGE);
+  flag(j, s, "logo", reg::LOGO);
+  flag(j, s, "boot_power", reg::BOOT_POWER);
+  flag(j, s, "take_ok", reg::TAKE_OK);
+  flag(j, s, "take_out", reg::TAKE_OUT);
+  j.end_object();
+
+  j.key("presets");
+  j.begin_array();
+  for (uint8_t n = 1; n <= riden::NUM_PRESETS; n++) {
+    uint16_t base = riden::preset_register(n);
+    if (!has(s, base) || !has(s, base + 3)) {
+      j.null();
+      continue;
+    }
+    j.begin_array();
+    j.number(s.regs[base] / m.v_div, vd);
+    j.number(s.regs[base + 1] / i_div, id);
+    j.number(s.regs[base + 2] / m.v_div, vd);
+    j.number(s.regs[base + 3] / i_div, id);
+    j.end_array();
+  }
+  j.end_array();
+
+  j.key("link");
+  j.begin_object();
+  j.key("address");
+  j.integer(s.address);
+  j.key("baud");
+  j.integer(s.baud_rate);
+  j.key("overridden");
+  j.boolean(s.link_overridden);
+  j.key("interval_ms");
+  j.integer(s.update_interval_ms);
+  j.key("ok");
+  j.integer(s.requests_ok);
+  j.key("failed");
+  j.integer(s.requests_failed);
+  j.end_object();
+
+  j.key("dongle");
+  j.begin_object();
+  j.key("name");
+  j.string(dongle.name);
+  j.key("esphome");
+  j.string(dongle.esphome_version);
+  j.key("uptime");
+  j.integer(dongle.uptime_s);
+  j.key("rssi");
+  if (dongle.has_rssi) {
+    j.integer(dongle.rssi);
+  } else {
+    j.null();
+  }
+  j.end_object();
+
+  j.key("wifi");
+  if (dongle.wifi_available) {
+    j.begin_object();
+    j.key("connected");
+    j.boolean(dongle.wifi_connected);
+    j.key("ap");
+    j.boolean(dongle.ap_active);
+    j.key("ssid");
+    j.string(dongle.ssid.c_str());
+    j.key("ip");
+    j.string(dongle.ip.c_str());
+    j.end_object();
+  } else {
+    j.null();
+  }
+
+  j.end_object();
+  return j.str();
+}
+
+// ---------------------------------------------------------------------------
+// Request validation
+// ---------------------------------------------------------------------------
+namespace detail {
+
+inline bool parse_float(const std::string &text, float &out) {
+  if (text.empty())
+    return false;
+  char *end = nullptr;
+  out = strtof(text.c_str(), &end);
+  return end != nullptr && *end == '\0' && std::isfinite(out);
+}
+
+inline bool parse_uint(const std::string &text, uint32_t &out) {
+  if (text.empty())
+    return false;
+  char *end = nullptr;
+  unsigned long v = strtoul(text.c_str(), &end, 10);
+  if (end == nullptr || *end != '\0' || text[0] == '-')
+    return false;
+  out = static_cast<uint32_t>(v);
+  return true;
+}
+
+inline bool parse_bool(const std::string &text, bool &out) {
+  if (text == "1" || text == "true" || text == "on") {
+    out = true;
+    return true;
+  }
+  if (text == "0" || text == "false" || text == "off") {
+    out = false;
+    return true;
+  }
+  return false;
+}
+
+inline std::string fmt(const char *format, ...) {
+  char buf[96];
+  va_list args;
+  va_start(args, format);
+  vsnprintf(buf, sizeof(buf), format, args);
+  va_end(args);
+  return buf;
+}
+
+}  // namespace detail
+
+// Limits accepted for OVP/OCP, relative to the rated output.
+static const float PROTECTION_HEADROOM = 1.1f;
+
+// Validates a POST to api/set. Every present parameter becomes one command;
+// nothing is queued unless all parameters are valid.
+inline bool parse_set(const ParamGetter &get, const Snapshot &s, std::vector<Command> &out, std::string &error) {
+  using namespace detail;
+  struct Scaled {
+    const char *name;
+    uint16_t reg;
+    bool voltage;
+    float max;
+  };
+  const ModelInfo &m = s.model;
+  const Scaled scaled_params[] = {
+      {"voltage", reg::V_SET, true, m.v_max},
+      {"current", reg::I_SET, false, m.i_max},
+      {"ovp", reg::OVP, true, m.v_max * PROTECTION_HEADROOM},
+      {"ocp", reg::OCP, false, m.i_max * PROTECTION_HEADROOM},
+  };
+  struct Flag {
+    const char *name;
+    uint16_t reg;
+  };
+  const Flag flags[] = {{"output", reg::OUTPUT},         {"buzzer", reg::BUZZER},   {"logo", reg::LOGO},
+                        {"boot_power", reg::BOOT_POWER}, {"take_ok", reg::TAKE_OK}, {"take_out", reg::TAKE_OUT}};
+  struct Ranged {
+    const char *name;
+    uint16_t reg;
+    uint32_t min, max;
+  };
+  const Ranged ranged[] = {
+      {"backlight", reg::BACKLIGHT, 0, 5},
+      {"language", reg::LANGUAGE, 0, 15},
+      {"recall", reg::PRESET, 1, riden::NUM_PRESETS},
+  };
+
+  std::vector<Command> cmds;
+  std::string text;
+  for (const auto &p : scaled_params) {
+    if (!get(p.name, text))
+      continue;
+    if (!s.model_detected) {
+      error = "power supply not connected";
+      return false;
+    }
+    float v;
+    if (!parse_float(text, v) || v < 0 || v > p.max + 1e-4f) {
+      error = fmt("%s must be between 0 and %.2f", p.name, p.max);
+      return false;
+    }
+    float div = p.voltage ? m.v_div : s.current_div();
+    cmds.push_back({Command::WRITE, p.reg, {riden::encode_scaled(v, div)}});
+  }
+  for (const auto &p : flags) {
+    if (!get(p.name, text))
+      continue;
+    bool b;
+    if (!parse_bool(text, b)) {
+      error = fmt("%s must be 0 or 1", p.name);
+      return false;
+    }
+    cmds.push_back({Command::WRITE, p.reg, {uint16_t(b ? 1 : 0)}});
+  }
+  for (const auto &p : ranged) {
+    if (!get(p.name, text))
+      continue;
+    uint32_t v;
+    if (!parse_uint(text, v) || v < p.min || v > p.max) {
+      error = fmt("%s must be between %u and %u", p.name, unsigned(p.min), unsigned(p.max));
+      return false;
+    }
+    cmds.push_back({Command::WRITE, p.reg, {uint16_t(v)}});
+  }
+  if (get("sync_clock", text))
+    cmds.push_back({Command::SYNC_CLOCK});
+
+  if (cmds.empty()) {
+    error = "no known parameter";
+    return false;
+  }
+  if (!s.online) {
+    error = "power supply not connected";
+    return false;
+  }
+  out.insert(out.end(), cmds.begin(), cmds.end());
+  return true;
+}
+
+// Validates a POST to api/preset: n=1..9 plus v, i, ovp, ocp (all required).
+inline bool parse_preset(const ParamGetter &get, const Snapshot &s, std::vector<Command> &out, std::string &error) {
+  using namespace detail;
+  if (!s.online || !s.model_detected) {
+    error = "power supply not connected";
+    return false;
+  }
+  std::string text;
+  uint32_t n;
+  if (!get("n", text) || !parse_uint(text, n) || n < 1 || n > riden::NUM_PRESETS) {
+    error = "n must be between 1 and 9";
+    return false;
+  }
+  const ModelInfo &m = s.model;
+  struct Field {
+    const char *name;
+    bool voltage;
+    float max;
+  };
+  const Field fields[] = {
+      {"v", true, m.v_max},
+      {"i", false, m.i_max},
+      {"ovp", true, m.v_max * PROTECTION_HEADROOM},
+      {"ocp", false, m.i_max * PROTECTION_HEADROOM},
+  };
+  std::vector<uint16_t> values;
+  for (const auto &f : fields) {
+    float v;
+    if (!get(f.name, text) || !parse_float(text, v) || v < 0 || v > f.max + 1e-4f) {
+      error = fmt("%s must be between 0 and %.2f", f.name, f.max);
+      return false;
+    }
+    values.push_back(riden::encode_scaled(v, f.voltage ? m.v_div : s.current_div()));
+  }
+  out.push_back({Command::WRITE, riden::preset_register(uint8_t(n)), values});
+  return true;
+}
+
+// Validates a POST to api/link: address and/or baud, or reset=1.
+inline bool parse_link(const ParamGetter &get, const Snapshot &s, std::vector<Command> &out, std::string &error) {
+  using namespace detail;
+  std::string text;
+  if (get("reset", text)) {
+    out.push_back({Command::RESET_LINK});
+    return true;
+  }
+  Command cmd{Command::SET_LINK};
+  cmd.address = s.address;
+  cmd.baud_rate = s.baud_rate;
+  bool any = false;
+  uint32_t v;
+  if (get("address", text)) {
+    if (!parse_uint(text, v) || v < 1 || v > 247) {
+      error = "address must be between 1 and 247";
+      return false;
+    }
+    cmd.address = uint8_t(v);
+    any = true;
+  }
+  if (get("baud", text)) {
+    bool allowed = false;
+    if (parse_uint(text, v)) {
+      for (uint32_t b : ALLOWED_BAUD_RATES)
+        allowed |= b == v;
+    }
+    if (!allowed) {
+      error = "baud must be one of 9600, 19200, 38400, 57600, 115200";
+      return false;
+    }
+    cmd.baud_rate = v;
+    any = true;
+  }
+  if (!any) {
+    error = "no known parameter";
+    return false;
+  }
+  out.push_back(cmd);
+  return true;
+}
+
+// Validates a POST to api/wifi: ssid (1-32 bytes) and password (empty for an
+// open network, else 8-64 characters as WPA2 requires).
+inline bool parse_wifi(const ParamGetter &get, bool wifi_available, std::vector<Command> &out, std::string &error) {
+  if (!wifi_available) {
+    error = "WiFi is not available on this build";
+    return false;
+  }
+  std::string ssid, password;
+  if (!get("ssid", ssid) || ssid.empty() || ssid.size() > 32) {
+    error = "ssid must be 1 to 32 characters";
+    return false;
+  }
+  get("password", password);
+  if (!password.empty() && (password.size() < 8 || password.size() > 64)) {
+    error = "password must be empty (open network) or 8 to 64 characters";
+    return false;
+  }
+  Command cmd{Command::SET_WIFI};
+  cmd.ssid = ssid;
+  cmd.password = password;
+  out.push_back(cmd);
+  return true;
+}
+
+}  // namespace riden_web
+}  // namespace esphome

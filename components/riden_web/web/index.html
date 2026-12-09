@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Riden PSU</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232563eb'/%3E%3Cpath d='M9 2 4 9h3l-1 5 5-7H8z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--fg:#1d2330;--muted:#6b7280;--line:#e3e6eb;--accent:#2563eb;
+--cv:#16a34a;--cc:#d97706;--bad:#dc2626;--off:#6b7280;--v:#2563eb;--i:#d97706;--radius:10px}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2027;--fg:#e6e9ee;--muted:#9aa3af;--line:#2b323c;
+--accent:#60a5fa;--v:#60a5fa;--i:#fbbf24}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:600}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--bad);display:inline-block}
+.dot.ok{background:var(--cv)}
+#conn{color:var(--muted);font-size:13px}
+nav{display:flex;gap:4px;margin-left:auto}
+nav button{background:none;border:0;padding:7px 12px;border-radius:8px;color:var(--muted);font:inherit;cursor:pointer}
+nav button.active{background:var(--bg);color:var(--fg);font-weight:600}
+main{max-width:980px;margin:0 auto;padding:16px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.card h2{font-size:14px;margin:0 0 12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.readouts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ro{font-variant-numeric:tabular-nums}
+.ro .val{font-size:clamp(30px,7vw,52px);font-weight:600;line-height:1.1}
+.ro .unit{font-size:.45em;color:var(--muted);margin-left:4px}
+.ro .lbl{color:var(--muted);font-size:13px}
+#v{color:var(--v)}#i{color:var(--i)}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.badge{padding:4px 10px;border-radius:999px;font-weight:700;font-size:14px;color:#fff;background:var(--off);min-width:52px;text-align:center}
+.badge.CV{background:var(--cv)}.badge.CC{background:var(--cc)}.badge.OVP,.badge.OCP{background:var(--bad)}
+#outbtn{font:inherit;font-weight:700;font-size:18px;padding:12px 28px;border-radius:var(--radius);border:2px solid var(--line);
+background:var(--bg);color:var(--fg);cursor:pointer;min-width:150px}
+#outbtn.on{background:var(--cv);border-color:var(--cv);color:#fff}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.field{display:grid;grid-template-columns:110px 1fr auto;gap:8px;align-items:center;margin-bottom:8px}
+.field label{color:var(--muted)}
+input[type=number],select{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);width:100%;min-width:0}
+input[type=number]{font-variant-numeric:tabular-nums}
+button.b{font:inherit;padding:7px 14px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
+button.b.ghost{background:none;color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0}
+dt{color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nums}
+canvas{width:100%;height:240px;display:block}
+.chartbar{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.chartbar .legend{margin-right:auto;display:flex;gap:14px;font-size:13px;color:var(--muted);white-space:nowrap}
+.seg{display:flex;gap:4px}
+.chartbar .legend b{display:inline-block;width:12px;height:3px;vertical-align:middle;margin-right:5px}
+.seg button{font:inherit;font-size:13px;padding:4px 10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;cursor:pointer}
+.seg button.active{border-color:var(--accent);color:var(--accent);font-weight:600}
+table{width:100%;border-collapse:collapse}
+th,td{padding:6px 4px;text-align:left;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600;font-size:13px}
+tr.active td:first-child{color:var(--accent);font-weight:700}
+td input{max-width:110px}
+.toggle{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);gap:12px}
+.toggle:last-child{border-bottom:0}
+.toggle small{display:block;color:var(--muted)}
+.sw{position:relative;width:44px;height:24px;flex:none}
+.sw input{opacity:0;width:0;height:0}
+.sw span{position:absolute;inset:0;background:var(--line);border-radius:24px;cursor:pointer;transition:.15s}
+.sw span:before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s}
+.sw input:checked+span{background:var(--accent)}
+.sw input:checked+span:before{transform:translateX(20px)}
+.note{color:var(--muted);font-size:13px;margin:8px 0 0}
+.warn{color:var(--cc)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--bad);color:#fff;padding:10px 16px;border-radius:8px;display:none;max-width:90vw}
+#toast.info{background:var(--fg);color:var(--bg)}
+.hidden{display:none!important}
+.banner{background:var(--cc);color:#fff;padding:8px 16px;font-size:14px}
+input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);width:100%;min-width:0}
+@media (max-width:560px){.chartbar .legend{width:100%}.readouts{grid-template-columns:1fr 1fr}.field{grid-template-columns:90px 1fr auto}nav{margin-left:0;width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span>
+  <h1 id="title">Riden PSU</h1>
+  <span id="conn">connecting…</span>
+  <nav id="tabs">
+    <button data-tab="control" class="active">Control</button>
+    <button data-tab="presets">Presets</button>
+    <button data-tab="settings">Settings</button>
+    <button data-tab="dongle">Dongle</button>
+  </nav>
+</header>
+
+<div id="apbanner" class="banner hidden">The dongle is in WiFi setup mode (own hotspot).
+  Set the WiFi network under <b>Dongle</b>, or keep using this page over the hotspot.</div>
+
+<main id="tab-control">
+  <section class="card">
+    <div class="readouts">
+      <div class="ro"><div class="lbl">Voltage</div><div class="val" id="v">–<span class="unit">V</span></div></div>
+      <div class="ro"><div class="lbl">Current</div><div class="val" id="i">–<span class="unit">A</span></div></div>
+      <div class="ro"><div class="lbl">Power</div><div class="val" id="p">–<span class="unit">W</span></div></div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button id="outbtn" disabled>OUTPUT</button>
+      <span class="badge" id="mode">–</span>
+      <span id="lock" class="note hidden">Keypad locked</span>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>Setpoints</h2>
+      <div class="field"><label for="in-voltage">Voltage (V)</label><input type="number" id="in-voltage" data-key="voltage" min="0" step="0.01"><button class="b" data-set="voltage">Set</button></div>
+      <div class="field"><label for="in-current">Current (A)</label><input type="number" id="in-current" data-key="current" min="0" step="0.01"><button class="b" data-set="current">Set</button></div>
+      <div class="field"><label for="in-ovp">OVP (V)</label><input type="number" id="in-ovp" data-key="ovp" min="0" step="0.01"><button class="b" data-set="ovp">Set</button></div>
+      <div class="field"><label for="in-ocp">OCP (A)</label><input type="number" id="in-ocp" data-key="ocp" min="0" step="0.01"><button class="b" data-set="ocp">Set</button></div>
+    </section>
+    <section class="card">
+      <h2>Measurements</h2>
+      <dl>
+        <dt>Input voltage</dt><dd id="vin">–</dd>
+        <dt>Temperature</dt><dd id="tint">–</dd>
+        <dt>Probe</dt><dd id="text">–</dd>
+        <dt>Charge</dt><dd id="ah">–</dd>
+        <dt>Energy</dt><dd id="wh">–</dd>
+        <dt>Battery</dt><dd id="bat">–</dd>
+        <dt>Preset</dt><dd id="preset">–</dd>
+      </dl>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="chartbar">
+      <div class="legend"><span><b style="background:var(--v)"></b>Voltage</span><span><b style="background:var(--i)"></b>Current</span></div>
+      <div class="seg" id="range">
+        <button data-s="60">1m</button><button data-s="300" class="active">5m</button><button data-s="1800">30m</button><button data-s="7200">2h</button>
+      </div>
+      <button class="b ghost" id="clear" style="padding:4px 10px;font-size:13px">Clear</button>
+    </div>
+    <canvas id="chart"></canvas>
+  </section>
+</main>
+
+<main id="tab-presets" class="hidden">
+  <section class="card">
+    <h2>Stored presets</h2>
+    <table>
+      <thead><tr><th></th><th>Voltage (V)</th><th>Current (A)</th><th>OVP (V)</th><th>OCP (A)</th><th></th></tr></thead>
+      <tbody id="presets"></tbody>
+    </table>
+    <p class="note">“Recall” loads a preset into the active setpoints. Whether the output stays on is controlled by
+      <em>Keep output on at recall</em> under Settings.</p>
+  </section>
+</main>
+
+<main id="tab-settings" class="hidden">
+  <section class="card">
+    <h2>Power supply</h2>
+    <div class="toggle"><div>Key beep<small>Buzzer on key presses</small></div><label class="sw"><input type="checkbox" data-flag="buzzer"><span></span></label></div>
+    <div class="toggle"><div>Output on at power-up<small>Switch the output on when the PSU is turned on</small></div><label class="sw"><input type="checkbox" data-flag="boot_power"><span></span></label></div>
+    <div class="toggle"><div>Confirm preset recall<small>Ask on the PSU before a recalled preset takes effect</small></div><label class="sw"><input type="checkbox" data-flag="take_ok"><span></span></label></div>
+    <div class="toggle"><div>Keep output on at recall<small>Don't switch the output off when a preset is recalled</small></div><label class="sw"><input type="checkbox" data-flag="take_out"><span></span></label></div>
+    <div class="toggle"><div>Boot logo<small>Show the logo at start-up</small></div><label class="sw"><input type="checkbox" data-flag="logo"><span></span></label></div>
+    <div class="toggle"><div>Backlight</div><select id="backlight" style="width:auto"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+    <div class="toggle"><div>Language</div><select id="language" style="width:auto"><option value="0">English</option><option value="1">Chinese</option></select></div>
+    <div class="toggle"><div>Clock<small>Set the PSU clock from the dongle's time source</small></div><button class="b" id="sync">Sync now</button></div>
+  </section>
+</main>
+
+<main id="tab-dongle" class="hidden">
+  <div class="grid2">
+    <section class="card">
+      <h2>PSU link</h2>
+      <div class="field"><label for="addr">Address</label><input type="number" id="addr" min="1" max="247" step="1"><span></span></div>
+      <div class="field"><label for="baud">Baud rate</label>
+        <select id="baud"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select><span></span></div>
+      <div class="row"><button class="b" id="linkapply">Apply</button><button class="b ghost" id="linkreset">Reset to firmware defaults</button></div>
+      <p class="note warn">These must match the PSU's own settings (System menu: Interface TTL, Baudrate, Address). Changing them here does not change the PSU.</p>
+      <p class="note" id="linknote"></p>
+    </section>
+    <section class="card" id="wificard">
+      <h2>WiFi</h2>
+      <dl style="margin-bottom:12px">
+        <dt>Status</dt><dd id="wifistatus">–</dd>
+        <dt>Network</dt><dd id="wifissid">–</dd>
+        <dt>IP address</dt><dd id="wifiip">–</dd>
+      </dl>
+      <div class="field"><label for="ssid">Network</label><input type="text" id="ssid" maxlength="32" autocomplete="off"><span></span></div>
+      <div class="field"><label for="psk">Password</label><input type="password" id="psk" maxlength="64" autocomplete="new-password"><span></span></div>
+      <div class="row"><button class="b" id="wifisave">Save &amp; connect</button></div>
+      <p class="note">The dongle stores the network and reconnects. If it can't connect, it opens its own
+        hotspot again after about a minute; this page then stays reachable at <code>http://192.168.4.1/psu/</code>.</p>
+    </section>
+    <section class="card">
+      <h2>Status</h2>
+      <dl>
+        <dt>Model</dt><dd id="model">–</dd>
+        <dt>Firmware</dt><dd id="fw">–</dd>
+        <dt>Serial</dt><dd id="serial">–</dd>
+        <dt>Requests</dt><dd id="reqs">–</dd>
+        <dt>Poll interval</dt><dd id="interval">–</dd>
+        <dt>Dongle</dt><dd id="dname">–</dd>
+        <dt>ESPHome</dt><dd id="esphome">–</dd>
+        <dt>Uptime</dt><dd id="uptime">–</dd>
+        <dt>WiFi signal</dt><dd id="rssi">–</dd>
+      </dl>
+    </section>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let S = null;               // last state
+const dirty = new Set();    // inputs the user is editing
+const hist = [];            // [t, V, A]
+const HIST_MAX = 7200;
+let range = 300;
+
+function toast(msg, info) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = info ? "info" : "";
+  t.style.display = "block";
+  clearTimeout(toast.h);
+  toast.h = setTimeout(() => t.style.display = "none", 3500);
+}
+
+async function post(endpoint, params) {
+  const q = new URLSearchParams(params).toString();
+  try {
+    const r = await fetch("api/" + endpoint + "?" + q, {method: "POST"});
+    let body = {};
+    try { body = await r.json(); } catch (e) {}
+    if (!r.ok || body.ok === false) { toast(body.error || ("Error " + r.status)); return false; }
+    setTimeout(poll, 300);
+    return true;
+  } catch (e) { toast("Dongle not reachable"); return false; }
+}
+
+function fmt(v, d, unit) { return v === null || v === undefined ? "–" : v.toFixed(d) + (unit ? " " + unit : ""); }
+function setVal(id, v, d, unit) { $(id).firstChild.nodeValue = v === null || v === undefined ? "–" : v.toFixed(d); }
+
+function setInput(el, v, d) {
+  if (dirty.has(el) || document.activeElement === el || v === null || v === undefined) return;
+  el.value = v.toFixed(d);
+}
+
+function duration(s) {
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return (d ? d + "d " : "") + (d || h ? h + "h " : "") + m + "m";
+}
+
+function render(s) {
+  S = s;
+  const info = s.info, o = s.output, vd = info.v_decimals, id = info.i_decimals;
+  $("dot").classList.toggle("ok", s.online);
+  $("conn").textContent = s.online ? "connected" : "PSU not responding";
+  $("title").textContent = info.model ? "Riden " + info.model : "Riden PSU";
+  document.title = (info.model || "Riden PSU") + (o.voltage !== null && s.online ? " · " + o.voltage.toFixed(vd) + " V" : "");
+
+  setVal("v", o.voltage, vd); setVal("i", o.current, id); setVal("p", o.power, 2);
+  const btn = $("outbtn");
+  btn.disabled = !s.online || o.on === null;
+  btn.classList.toggle("on", !!o.on);
+  btn.textContent = o.on ? "OUTPUT ON" : "OUTPUT OFF";
+  const mode = s.online ? (o.mode || "–") : "–";
+  $("mode").textContent = mode; $("mode").className = "badge " + mode;
+  $("lock").classList.toggle("hidden", !o.keypad_locked);
+
+  for (const [k, v, d, max] of [["voltage", o.v_set, vd, info.v_max], ["current", o.i_set, id, info.i_max],
+                                ["ovp", o.ovp, vd, info.v_max * 1.1], ["ocp", o.ocp, id, info.i_max * 1.1]]) {
+    const el = $("in-" + k);
+    el.step = Math.pow(10, -d).toFixed(d); el.max = max.toFixed(2);
+    setInput(el, v, d);
+  }
+  $("vin").textContent = fmt(o.v_in, 2, "V");
+  $("tint").textContent = fmt(o.temp_int, 0, "°C");
+  $("text").textContent = fmt(o.temp_ext, 0, "°C");
+  $("ah").textContent = fmt(s.battery.ah, 3, "Ah");
+  $("wh").textContent = fmt(s.battery.wh, 3, "Wh");
+  $("bat").textContent = s.battery.mode ? "charging · " + fmt(s.battery.voltage, vd, "V") : (s.battery.mode === null ? "–" : "off");
+  $("preset").textContent = o.preset ? "M" + o.preset : "–";
+
+  renderPresets(s);
+
+  const st = s.settings;
+  document.querySelectorAll("[data-flag]").forEach(el => {
+    const v = st[el.dataset.flag];
+    el.disabled = v === null || !s.online;
+    if (v !== null && !dirty.has(el)) el.checked = v;
+  });
+  for (const k of ["backlight", "language"]) {
+    const el = $(k);
+    el.disabled = st[k] === null || !s.online;
+    if (st[k] === null || dirty.has(el) || document.activeElement === el) continue;
+    if (k === "language" && !el.querySelector('option[value="' + st[k] + '"]')) {
+      const opt = document.createElement("option"); opt.value = st[k]; opt.textContent = "Language " + st[k]; el.appendChild(opt);
+    }
+    el.value = String(st[k]);
+  }
+
+  const l = s.link;
+  if (!dirty.has($("addr")) && document.activeElement !== $("addr")) $("addr").value = l.address;
+  if (!dirty.has($("baud")) && document.activeElement !== $("baud")) $("baud").value = String(l.baud);
+  $("linknote").textContent = l.overridden ? "Using settings changed here (stored on the dongle)." : "Using the firmware's default settings.";
+  $("model").textContent = info.model ? info.model + (info.model_id !== null ? " (" + info.model_id + ")" : "") : "–";
+  $("fw").textContent = info.firmware || "–";
+  $("serial").textContent = info.serial || "–";
+  $("reqs").textContent = l.ok + " ok · " + l.failed + " failed";
+  $("interval").textContent = (l.interval_ms / 1000) + " s";
+  $("dname").textContent = s.dongle.name;
+  $("esphome").textContent = s.dongle.esphome;
+  $("uptime").textContent = duration(s.dongle.uptime);
+  $("rssi").textContent = s.dongle.rssi === null ? "–" : s.dongle.rssi + " dBm";
+  const w = s.wifi;
+  $("wificard").classList.toggle("hidden", !w);
+  $("apbanner").classList.toggle("hidden", !(w && w.ap && !w.connected));
+  if (w) {
+    $("wifistatus").textContent = w.connected ? "connected" : (w.ap ? "setup hotspot active" : "connecting…");
+    $("wifissid").textContent = w.ssid || "–";
+    $("wifiip").textContent = w.ip || "–";
+  }
+
+  if (s.online && o.voltage !== null && o.current !== null) {
+    hist.push([Date.now() / 1000, o.voltage, o.current]);
+    if (hist.length > HIST_MAX) hist.shift();
+  }
+  drawChart();
+}
+
+function renderPresets(s) {
+  const body = $("presets"), info = s.info, vd = info.v_decimals, id = info.i_decimals;
+  if (!body.children.length) {
+    for (let n = 1; n <= 9; n++) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td>M" + n + "</td>" + ["v", "i", "ovp", "ocp"].map(f =>
+        '<td><input type="number" min="0" data-p="' + f + '"></td>').join("") +
+        '<td style="white-space:nowrap"><button class="b ghost" data-save="' + n + '">Save</button> <button class="b" data-recall="' + n + '">Recall</button></td>';
+      body.appendChild(tr);
+    }
+  }
+  [...body.children].forEach((tr, idx) => {
+    const p = s.presets[idx];
+    tr.classList.toggle("active", s.output.preset === idx + 1);
+    tr.querySelectorAll("input").forEach((el, k) => {
+      const d = k % 2 === 0 ? vd : id;
+      el.step = Math.pow(10, -d).toFixed(d);
+      setInput(el, p ? p[k] : null, d);
+    });
+    tr.querySelectorAll("button").forEach(b => b.disabled = !s.online || !p);
+  });
+}
+
+function drawChart() {
+  const c = $("chart"), dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w * dpr || c.height !== h * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement);
+  const colV = css.getPropertyValue("--v"), colI = css.getPropertyValue("--i");
+  const colLine = css.getPropertyValue("--line"), colMuted = css.getPropertyValue("--muted");
+  const pad = {l: 46, r: 46, t: 8, b: 22};
+  const now = Date.now() / 1000, t0 = now - range;
+  const pts = hist.filter(p => p[0] >= t0);
+  const vmax = niceMax(Math.max(1, ...pts.map(p => p[1])));
+  const imax = niceMax(Math.max(0.1, ...pts.map(p => p[2])));
+  const X = t => pad.l + (t - t0) / range * (w - pad.l - pad.r);
+  const Y = (v, m) => h - pad.b - v / m * (h - pad.t - pad.b);
+  g.font = "11px system-ui,sans-serif"; g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) {
+    const y = Y(k / 4, 1);
+    g.strokeStyle = colLine; g.beginPath(); g.moveTo(pad.l, y); g.lineTo(w - pad.r, y); g.stroke();
+    g.fillStyle = colV; g.textAlign = "right"; g.fillText(tick(vmax * k / 4, vmax / 4), pad.l - 6, y + 4);
+    g.fillStyle = colI; g.textAlign = "left"; g.fillText(tick(imax * k / 4, imax / 4), w - pad.r + 6, y + 4);
+  }
+  g.fillStyle = colMuted; g.textAlign = "center";
+  for (let k = 0; k <= 4; k++) {
+    const secs = range * (1 - k / 4);
+    g.fillText(secs === 0 ? "now" : "-" + (secs >= 60 ? (secs / 60) + "m" : secs + "s"), X(t0 + range * k / 4), h - 6);
+  }
+  for (const [idx, m, col] of [[1, vmax, colV], [2, imax, colI]]) {
+    g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
+    let prev = null;
+    for (const p of pts) {
+      const x = X(p[0]), y = Y(p[idx], m);
+      if (prev === null || p[0] - prev > 5) g.moveTo(x, y); else g.lineTo(x, y);  // gap if data missing
+      prev = p[0];
+    }
+    g.stroke();
+  }
+}
+
+// Format an axis value with just enough decimals for the tick step (2.5 -> "2.5", 5 -> "5").
+function tick(v, step) {
+  for (let d = 0; d < 3; d++) if (Math.abs(step * Math.pow(10, d) - Math.round(step * Math.pow(10, d))) < 1e-6) return v.toFixed(d);
+  return v.toFixed(3);
+}
+
+function niceMax(v) {
+  const e = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const m of [1, 2, 2.5, 5, 10]) if (v <= m * e) return m * e;
+  return 10 * e;
+}
+
+let polling = false;
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    const r = await fetch("api/state", {cache: "no-store"});
+    if (r.status === 401) { $("conn").textContent = "login required"; return; }
+    render(await r.json());
+  } catch (e) {
+    $("dot").classList.remove("ok");
+    $("conn").textContent = "dongle not reachable";
+  } finally { polling = false; }
+}
+
+// ---- wiring ----
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll("main").forEach(m => m.classList.toggle("hidden", m.id !== "tab-" + b.dataset.tab));
+  if (b.dataset.tab === "control") drawChart();
+});
+document.addEventListener("input", e => { if (e.target.matches("input[type=number],select")) dirty.add(e.target); });
+
+$("outbtn").onclick = () => S && post("set", {output: S.output.on ? 0 : 1});
+
+document.querySelectorAll("[data-set]").forEach(b => {
+  const key = b.dataset.set, el = $("in-" + key);
+  const send = async () => { if (el.value === "") return; if (await post("set", {[key]: el.value})) dirty.delete(el); };
+  b.onclick = send;
+  el.addEventListener("keydown", e => { if (e.key === "Enter") send(); if (e.key === "Escape") { dirty.delete(el); el.blur(); } });
+});
+
+$("presets").addEventListener("click", async e => {
+  const t = e.target;
+  if (t.dataset.recall) return post("set", {recall: t.dataset.recall});
+  if (t.dataset.save) {
+    const tr = t.closest("tr"), ins = tr.querySelectorAll("input"), p = {n: t.dataset.save};
+    ["v", "i", "ovp", "ocp"].forEach((f, k) => p[f] = ins[k].value);
+    if (await post("preset", p)) { ins.forEach(el => dirty.delete(el)); toast("M" + p.n + " saved", true); }
+  }
+});
+
+document.querySelectorAll("[data-flag]").forEach(el => el.onchange = async () => {
+  dirty.add(el);
+  await post("set", {[el.dataset.flag]: el.checked ? 1 : 0});
+  dirty.delete(el);
+});
+for (const k of ["backlight", "language"]) $(k).onchange = async () => { await post("set", {[k]: $(k).value}); dirty.delete($(k)); };
+$("sync").onclick = async () => { if (await post("set", {sync_clock: 1})) toast("Clock synced", true); };
+
+$("linkapply").onclick = async () => {
+  if (!confirm("Change the dongle's link settings? The PSU must be set to the same values.")) return;
+  if (await post("link", {address: $("addr").value, baud: $("baud").value})) {
+    dirty.delete($("addr")); dirty.delete($("baud")); toast("Link settings applied", true);
+  }
+};
+$("linkreset").onclick = async () => {
+  if (await post("link", {reset: 1})) { dirty.delete($("addr")); dirty.delete($("baud")); toast("Back to firmware defaults", true); }
+};
+
+$("wifisave").onclick = async () => {
+  const ssid = $("ssid").value.trim();
+  if (!ssid) { toast("Enter the network name"); return; }
+  if (!confirm("Switch the dongle to WiFi network \"" + ssid + "\"? The connection to this page will drop while it reconnects.")) return;
+  if (await post("wifi", {ssid: ssid, password: $("psk").value})) {
+    $("psk").value = "";
+    toast("Saved — the dongle is connecting to " + ssid, true);
+  }
+};
+
+document.querySelectorAll("#range button").forEach(b => b.onclick = () => {
+  range = +b.dataset.s;
+  $("wifisave").onclick = async () => {
+  const ssid = $("ssid").value.trim();
+  if (!ssid) { toast("Enter the network name"); return; }
+  if (!confirm("Switch the dongle to WiFi network \"" + ssid + "\"? The connection to this page will drop while it reconnects.")) return;
+  if (await post("wifi", {ssid: ssid, password: $("psk").value})) {
+    $("psk").value = "";
+    toast("Saved — the dongle is connecting to " + ssid, true);
+  }
+};
+
+document.querySelectorAll("#range button").forEach(x => x.classList.toggle("active", x === b));
+  drawChart();
+});
+$("clear").onclick = () => { hist.length = 0; drawChart(); };
+window.addEventListener("resize", drawChart);
+
+poll();
+setInterval(poll, 1000);
+</script>
+</body>
+</html>
