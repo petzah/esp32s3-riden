@@ -106,6 +106,10 @@ connects to it directly. No level shifter is needed.
 | RX (dongle → PSU) | GPIO43 (`TX` on the silkscreen) |
 | EN | **not connected** |
 
+> **Warning:** the PSU's 5 V goes to the Super Mini's **5V** pin, **never** to its
+> **3V3** pin. 5 V on 3V3 destroys the ESP32-S3. The Super Mini makes its own 3.3 V
+> from the 5V pin.
+
 **Identify the pins before you power anything.** The pin order is not
 documented reliably, so check it on your own original dongle. Use continuity
 mode to trace each header pin to the ESP module on the dongle:
@@ -113,7 +117,11 @@ mode to trace each header pin to the ESP module on the dongle:
 - the pin connected to the module's **TXD** is the PSU's **RX** line → GPIO43
 - the pin connected to the module's **RXD** is the PSU's **TX** line → GPIO44
 - **GND** connects to the module's GND and the shield can
-- **5V** goes to the input of the dongle's 3.3 V regulator, not to the module directly
+- **5V**: find it by measuring, not by tracing. With the original dongle removed
+  and the PSU switched on, carefully measure each socket pin against GND: the
+  **5V** pin reads about 5 V. Wire it to the Super Mini's **5V** pin only. A pin
+  that reads about 3.3 V is a signal line (or, on some dongles, a 3.3 V supply
+  pin): never wire it to the Super Mini's 5V or 3V3 pin.
 - the remaining pin goes to the module's **EN**; leave it unconnected. People
   in the EEVblog thread who left EN connected to their reflashed modules got no
   communication with the PSU at all.
