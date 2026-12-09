@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 1.2.1 – 2026-12-09
 
 ### Security
 - Close an open firmware-upload path. The captive portal pulls in ESPHome's HTTP
