@@ -2,6 +2,16 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+### Web interface
+- Energy (Wh) and charge (Ah) charts under the power chart, sharing its time window.
+  Their axes span the visible values instead of starting at 0, so a small rise on a
+  large total stays visible; each shows the current value and the rise in the window.
+
+### Tests
+- The simulator's Ah/Wh counters now accumulate while its output is on.
+
 ## 1.1.0 – 2026-12-09
 
 ### Web interface

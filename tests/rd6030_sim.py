@@ -52,9 +52,13 @@ class Psu:
         r[80:84] = [1200, 500, 6200, 3100]
         r[84:88] = [500, 100, 600, 200]  # M1: 5.00 V, 1.00 A, OVP 6.00 V, OCP 2.00 A
         r[19] = 1
+        self.mah, self.mwh = 1500.0, 18000.0  # counters behind regs 38-41 (milli-units)
+        self.last = time.monotonic()
 
     def refresh(self):
         r = self.r
+        now = time.monotonic()
+        dt, self.last = now - self.last, now
         on = r[18] != 0
         v_set, i_set = r[8] / 100, r[9] / 100
         if not on:
@@ -69,6 +73,11 @@ class Psu:
         r[10], r[11] = round(v * 100), round(i * 100)
         p = round(v * i * 100)
         r[12], r[13] = p >> 16, p & 0xFFFF
+        # Ah / Wh counters accumulate while the output delivers current
+        self.mah += i * dt / 3.6
+        self.mwh += v * i * dt / 3.6
+        mah, mwh = int(self.mah), int(self.mwh)
+        r[38], r[39], r[40], r[41] = mah >> 16, mah & 0xFFFF, mwh >> 16, mwh & 0xFFFF
         # OVP trips if the OVP limit is below the set voltage while on
         r[16] = 1 if on and r[82] < r[8] else 0
         if r[16]:
