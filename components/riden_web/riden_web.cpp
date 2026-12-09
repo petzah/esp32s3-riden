@@ -176,6 +176,12 @@ void RidenWeb::execute_(const Command &command) {
     case Command::RESET_LINK:
       this->parent_->reset_link_settings();
       break;
+    case Command::SET_INTERVAL:
+      this->parent_->set_poll_interval(command.interval_ms);
+      break;
+    case Command::SET_HA_REPORT:
+      this->parent_->set_ha_report_interval(command.report_s);
+      break;
     case Command::SET_REMOTE:
       this->parent_->set_remote_control(command.flag);
       break;

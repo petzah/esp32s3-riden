@@ -37,7 +37,7 @@ main{max-width:980px;margin:0 auto;padding:16px;display:grid;gap:16px}
 #outbtn{font:inherit;font-weight:700;font-size:18px;padding:12px 28px;border-radius:var(--radius);border:2px solid var(--line);
 background:var(--bg);color:var(--fg);cursor:pointer;min-width:150px}
 #outbtn.on{background:var(--cv);border-color:var(--cv);color:#fff}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:16px}
 .field{display:grid;grid-template-columns:110px 1fr auto;gap:8px;align-items:center;margin-bottom:8px}
 .field label{color:var(--muted)}
 input[type=number],select{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);width:100%;min-width:0}
@@ -130,7 +130,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
       <h2>Measurements</h2>
       <dl>
         <dt>Input voltage</dt><dd id="vin">–</dd>
-        <dt>Temperature</dt><dd id="tint">–</dd>
+        <dt>Internal Temperature</dt><dd id="tint">–</dd>
         <dt>Probe Temperature</dt><dd id="text">–</dd>
         <dt>Charge</dt><dd id="ah">–</dd>
         <dt>Energy</dt><dd id="wh">–</dd>
@@ -155,7 +155,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
     <canvas id="echart"></canvas>
     <div class="subbar"><span><b style="background:var(--q)"></b>Charge</span><span class="stats" id="qstats"></span></div>
     <canvas id="qchart"></canvas>
-    <div class="subbar"><span><b style="background:var(--t)"></b>Temperature</span><span><b style="background:var(--tp)"></b>Probe Temperature</span><span class="stats" id="tstats"></span></div>
+    <div class="subbar"><span><b style="background:var(--t)"></b>Internal Temperature</span><span><b style="background:var(--tp)"></b>Probe Temperature</span><span class="stats" id="tstats"></span></div>
     <canvas id="tchart"></canvas>
   </section>
 </main>
@@ -193,9 +193,21 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
       <div class="field"><label for="addr">Address</label><input type="number" id="addr" min="1" max="247" step="1"><span></span></div>
       <div class="field"><label for="baud">Baud rate</label>
         <select id="baud"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select><span></span></div>
+      <div class="field"><label for="pollms">Poll interval</label><input type="number" id="pollms" min="100" max="10000" step="50"><span>ms</span></div>
       <div class="row"><button class="b" id="linkapply">Apply</button><button class="b ghost" id="linkreset">Reset to firmware defaults</button></div>
       <p class="note warn">These must match the PSU's own settings (System menu: Interface TTL, Baudrate, Address). Changing them here does not change the PSU.</p>
+      <p class="note">Poll interval: how often the dongle reads the PSU (100–10000 ms). 250 ms suits
+        115200 baud; slow baud rates need longer. How often Home Assistant gets the readings is set under <b>Home Assistant</b>.</p>
       <p class="note" id="linknote"></p>
+    </section>
+    <section class="card">
+      <h2>Home Assistant</h2>
+      <div class="field"><label for="hareport">Reporting</label>
+        <select id="hareport"><option value="0">Off</option><option value="1">1s</option><option value="10">10s</option>
+          <option value="60">1min</option><option value="600">10min</option><option value="3600">1h</option><option value="86400">24h</option></select><span></span></div>
+      <p class="note">How often measurements (V, A, W, temperatures, Ah, Wh, …) are sent to Home Assistant, however
+        fast the dongle polls. Off: they show as unavailable there. Status changes (output, CC, OVP, OCP) are always
+        sent at once. Also available in Home Assistant as <b>HA Reporting</b>. Stored on the dongle.</p>
     </section>
     <section class="card" id="wificard">
       <h2>WiFi</h2>
@@ -219,6 +231,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         <dt>Serial</dt><dd id="serial">–</dd>
         <dt>Requests</dt><dd id="reqs">–</dd>
         <dt>Poll interval</dt><dd id="interval">–</dd>
+        <dt>PSU response</dt><dd id="rtt">–</dd>
         <dt>Dongle</dt><dd id="dname">–</dd>
         <dt>ESPHome</dt><dd id="esphome">–</dd>
         <dt>Uptime</dt><dd id="uptime">–</dd>
@@ -236,7 +249,9 @@ const $ = id => document.getElementById(id);
 let S = null;               // last state
 const dirty = new Set();    // inputs the user is editing
 const hist = [];            // [t, V, A, W, Wh, Ah, °C, probe °C]  (null if not read / no probe)
-const HIST_MAX = 7200;
+const HIST_SECS = 7200;     // longest chart range
+const HIST_MAX = 40000;     // hard cap on samples (2 h at 200 ms)
+let pollMs = 1000;          // the dongle's poll interval, from the state
 let range = 300;
 
 function toast(msg, info) {
@@ -335,12 +350,18 @@ function render(s) {
   const l = s.link;
   if (!dirty.has($("addr")) && document.activeElement !== $("addr")) $("addr").value = l.address;
   if (!dirty.has($("baud")) && document.activeElement !== $("baud")) $("baud").value = String(l.baud);
-  $("linknote").textContent = l.overridden ? "Using settings changed here (stored on the dongle)." : "Using the firmware's default settings.";
+  if (!dirty.has($("pollms")) && document.activeElement !== $("pollms")) $("pollms").value = l.interval_ms;
+  $("linknote").textContent = (l.overridden || l.interval_overridden)
+    ? "Using settings changed here (stored on the dongle). Firmware default poll interval: " + l.interval_default_ms + " ms."
+    : "Using the firmware's default settings.";
+  pollMs = l.interval_ms;
+  if (document.activeElement !== $("hareport")) $("hareport").value = String(l.ha_report_s);
   $("model").textContent = info.model ? info.model + (info.model_id !== null ? " (" + info.model_id + ")" : "") : "–";
   $("fw").textContent = info.firmware || "–";
   $("serial").textContent = info.serial || "–";
   $("reqs").textContent = l.ok + " ok · " + l.failed + " failed";
-  $("interval").textContent = (l.interval_ms / 1000) + " s";
+  $("interval").textContent = l.interval_ms + " ms";
+  $("rtt").textContent = l.response_ms ? l.response_ms.toFixed(1) + " ms average" : "–";
   $("dname").textContent = s.dongle.name;
   $("esphome").textContent = s.dongle.esphome;
   const ver = s.dongle.version;
@@ -361,7 +382,10 @@ function render(s) {
   if (s.online && !paused && o.voltage !== null && o.current !== null) {
     hist.push([Date.now() / 1000, o.voltage, o.current, o.power !== null ? o.power : o.voltage * o.current,
                s.battery.wh, s.battery.ah, o.temp_int, o.temp_ext]);
-    if (hist.length > HIST_MAX) hist.shift();
+    const cutoff = Date.now() / 1000 - HIST_SECS;
+    let drop = Math.max(0, hist.length - HIST_MAX);
+    while (drop < hist.length && hist[drop][0] < cutoff) drop++;
+    if (drop) hist.splice(0, drop);
   }
   drawChart();
 }
@@ -475,17 +499,32 @@ function plot(c, pts, t0, series) {
     const secs = range * (1 - k / 4);
     g.fillText(secs === 0 ? "now" : "-" + (secs >= 60 ? (secs / 60) + "m" : secs + "s"), X(t0 + range * k / 4), h - 6);
   }
+  // A gap in the line where samples are missing (several polls in a row).
+  const gap = Math.max(5, 3 * pollMs / 1000);
   for (const s of series) {
     g.strokeStyle = s.col; g.lineWidth = 2; g.beginPath();
-    let prev = null;
     const lo = s.min || 0;
+    // Many samples per pixel (fast polling, long range): draw each pixel column's
+    // first/min/max/last instead of every sample, so peaks survive and drawing stays cheap.
+    let prev = null, col = null, last = 0, mn = 0, mx = 0;
+    const flush = () => {
+      if (col === null) return;
+      g.lineTo(col, Y(mn - lo, s.max - lo)); g.lineTo(col, Y(mx - lo, s.max - lo)); g.lineTo(col, Y(last - lo, s.max - lo));
+    };
     for (const p of pts) {
       const v = p[s.idx];
-      if (v === null || v === undefined) { prev = null; continue; }
-      const x = X(p[0]), y = Y(v - lo, s.max - lo);
-      if (prev === null || p[0] - prev > 5) g.moveTo(x, y); else g.lineTo(x, y);  // gap if data missing
+      if (v === null || v === undefined) { flush(); col = null; prev = null; continue; }
+      const x = X(p[0]), y = Y(v - lo, s.max - lo), px = Math.round(x);
+      if (prev === null || p[0] - prev > gap) {
+        flush(); g.moveTo(x, y); col = px; last = mn = mx = v;
+      } else if (px === col) {
+        last = v; if (v < mn) mn = v; if (v > mx) mx = v;
+      } else {
+        flush(); g.lineTo(x, y); col = px; last = mn = mx = v;
+      }
       prev = p[0];
     }
+    flush();
     g.stroke();
   }
 }
@@ -552,14 +591,21 @@ document.querySelectorAll("[data-flag]").forEach(el => el.onchange = async () =>
 for (const k of ["backlight", "language"]) $(k).onchange = async () => { await post("set", {[k]: $(k).value}); dirty.delete($(k)); };
 $("sync").onclick = async () => { if (await post("set", {sync_clock: 1})) toast("Clock synced", true); };
 
+$("hareport").onchange = async e => {
+  const el = e.target;
+  if (await post("set", {ha_report: el.value})) toast("Home Assistant reporting: " + el.selectedOptions[0].textContent, true);
+  dirty.delete(el);
+  el.blur();
+};
 $("linkapply").onclick = async () => {
-  if (!confirm("Change the dongle's link settings? The PSU must be set to the same values.")) return;
-  if (await post("link", {address: $("addr").value, baud: $("baud").value})) {
-    dirty.delete($("addr")); dirty.delete($("baud")); toast("Link settings applied", true);
+  const linkChanged = S && (String(S.link.address) !== $("addr").value || String(S.link.baud) !== $("baud").value);
+  if (linkChanged && !confirm("Change the dongle's link settings? The PSU must be set to the same values.")) return;
+  if (await post("link", {address: $("addr").value, baud: $("baud").value, interval: $("pollms").value})) {
+    dirty.delete($("addr")); dirty.delete($("baud")); dirty.delete($("pollms")); toast("Link settings applied", true);
   }
 };
 $("linkreset").onclick = async () => {
-  if (await post("link", {reset: 1})) { dirty.delete($("addr")); dirty.delete($("baud")); toast("Back to firmware defaults", true); }
+  if (await post("link", {reset: 1})) { dirty.delete($("addr")); dirty.delete($("baud")); dirty.delete($("pollms")); toast("Back to firmware defaults", true); }
 };
 
 $("wifisave").onclick = async () => {
@@ -590,8 +636,11 @@ document.querySelectorAll("#range button").forEach(x => x.classList.toggle("acti
 $("clear").onclick = () => { hist.length = 0; drawChart(); };
 window.addEventListener("resize", drawChart);
 
-poll();
-setInterval(poll, 1000);
+// Refresh as often as the dongle polls the PSU (200 ms .. 1 s).
+(async function loop() {
+  await poll();
+  setTimeout(loop, Math.min(1000, Math.max(200, pollMs)));
+})();
 </script>
 </body>
 </html>

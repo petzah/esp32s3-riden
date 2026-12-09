@@ -34,6 +34,8 @@ riden:
   id: psu
   uart_id: uart_psu
   update_interval: 1s
+  # The tests wait for measurement updates; the shipped default (1min) is too slow.
+  ha_reporting: 1s
   time_id: host_time
 
 sensor:
@@ -88,6 +90,7 @@ riden_web:
 select:
   - platform: riden
     preset: {name: Preset}
+    ha_reporting: {name: HA Reporting}
 
 button:
   - platform: riden

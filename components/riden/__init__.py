@@ -14,6 +14,9 @@ CONF_RIDEN_ID = "riden_id"
 CONF_RESPONSE_TIMEOUT = "response_timeout"
 CONF_TURNAROUND_TIME = "turnaround_time"
 CONF_SETTINGS_POLL_DIVIDER = "settings_poll_divider"
+CONF_HA_REPORTING = "ha_reporting"
+# Same options and order as HA_REPORT_SECONDS / HA_REPORT_LABELS in riden_protocol.h.
+HA_REPORTING = {"off": 0, "1s": 1, "10s": 10, "1min": 60, "10min": 600, "1h": 3600, "24h": 86400}
 
 riden_ns = cg.esphome_ns.namespace("riden")
 Riden = riden_ns.class_("Riden", cg.PollingComponent, uart.UARTDevice)
@@ -34,6 +37,9 @@ CONFIG_SCHEMA = (
             cv.Optional(CONF_SETTINGS_POLL_DIVIDER, default=10): cv.int_range(
                 min=1, max=3600
             ),
+            # Polling can be much faster than Home Assistant needs: measurements are
+            # reported at most this often. Default only; changeable at runtime.
+            cv.Optional(CONF_HA_REPORTING, default="1min"): cv.enum(HA_REPORTING, lower=True),
             cv.Optional(CONF_TIME_ID): cv.use_id(time.RealTimeClock),
         }
     )
@@ -56,6 +62,7 @@ async def to_code(config):
     cg.add(var.set_response_timeout(config[CONF_RESPONSE_TIMEOUT]))
     cg.add(var.set_turnaround_time(config[CONF_TURNAROUND_TIME]))
     cg.add(var.set_config_poll_divider(config[CONF_SETTINGS_POLL_DIVIDER]))
+    cg.add(var.set_ha_report_default(config[CONF_HA_REPORTING]))
     if CONF_TIME_ID in config:
         clock = await cg.get_variable(config[CONF_TIME_ID])
         cg.add(var.set_time(clock))

@@ -168,6 +168,30 @@ int main(int argc, char **argv) {
   CHECK(!parse_link(params({{"address", "248"}}), s, cmds, err));
   cmds.clear();
   CHECK(parse_link(params({{"reset", "1"}}), off, cmds, err) && cmds[0].type == Command::RESET_LINK);
+  // Home Assistant reporting: allowed values only, works while the PSU is offline.
+  cmds.clear();
+  CHECK(parse_set(params({{"ha_report", "600"}}), off, cmds, err));
+  CHECK(cmds.size() == 1 && cmds[0].type == Command::SET_HA_REPORT && cmds[0].report_s == 600);
+  cmds.clear();
+  CHECK(parse_set(params({{"ha_report", "0"}}), s, cmds, err) && cmds[0].report_s == 0);
+  CHECK(!parse_set(params({{"ha_report", "5"}}), s, cmds, err));
+  CHECK(!parse_set(params({{"ha_report", "off"}}), s, cmds, err));
+  CHECK(riden::ha_report_index(86400) == 6 && riden::ha_report_index(2) == -1);
+  CHECK(render_state(s, info).find("\"ha_report_s\":60,") != std::string::npos);
+  // Poll interval: alone it doesn't touch the link; unchanged address/baud don't reconnect.
+  cmds.clear();
+  CHECK(parse_link(params({{"interval", "250"}}), s, cmds, err));
+  CHECK(cmds.size() == 1 && cmds[0].type == Command::SET_INTERVAL && cmds[0].interval_ms == 250);
+  cmds.clear();
+  CHECK(parse_link(params({{"address", "1"}, {"baud", std::to_string(s.baud_rate)}, {"interval", "500"}}), s, cmds,
+                   err));
+  CHECK(cmds.size() == 1 && cmds[0].type == Command::SET_INTERVAL && cmds[0].interval_ms == 500);
+  cmds.clear();
+  CHECK(parse_link(params({{"baud", "115200"}, {"interval", "200"}}), s, cmds, err));
+  CHECK(cmds.size() == 2 && cmds[0].type == Command::SET_LINK && cmds[1].type == Command::SET_INTERVAL);
+  CHECK(!parse_link(params({{"interval", "99"}}), s, cmds, err));
+  CHECK(!parse_link(params({{"interval", "10001"}}), s, cmds, err));
+  CHECK(!parse_link(params({{"interval", "fast"}}), s, cmds, err));
 
   // RD6006: finer current resolution
   riden::Snapshot s6 = s;

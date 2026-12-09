@@ -13,7 +13,7 @@ substitutions:
   name: rd6030
   friendly_name: RD6030
   # Must match the "Baudrate" in the PSU menu.
-  baud_rate: "19200"
+  baud_rate: "115200"
   # Must match the "Address" in the PSU menu.
   modbus_address: "1"
   uart_tx_pin: GPIO43
@@ -105,7 +105,12 @@ riden:
   id: psu
   uart_id: uart_psu
   address: ${modbus_address}
-  update_interval: 1s
+  # How often the PSU is read (default; can be changed in the web UI's Dongle tab).
+  # 250 ms suits 115200 baud; at 19200 or lower use 500ms-1s.
+  update_interval: 250ms
+  # How often measurements go to Home Assistant (off, 1s, 10s, 1min, 10min, 1h, 24h).
+  # Default only: change it at runtime with the "HA Reporting" select or the web UI.
+  ha_reporting: 1min
   # Keeps the PSU clock in sync with Home Assistant.
   time_id: ha_time
 
@@ -211,6 +216,8 @@ select:
   - platform: riden
     preset:
       name: Preset
+    ha_reporting:
+      name: HA Reporting
 
 button:
   - platform: riden

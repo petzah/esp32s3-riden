@@ -42,7 +42,7 @@ Serial number, WiFi network and IP address are masked.
 | Kind | Entities |
 |---|---|
 | Sensors | Output voltage / current / power, input voltage, internal and probe temperature, battery voltage, charge (Ah), energy (Wh) |
-| Controls | Voltage setpoint, current setpoint, OVP limit, OCP limit, backlight (0–5), output on/off, buzzer, output on power-up, boot logo, confirm preset recall, keep output on at recall, preset M1–M9 recall, sync clock |
+| Controls | Voltage setpoint, current setpoint, OVP limit, OCP limit, backlight (0–5), output on/off, buzzer, output on power-up, boot logo, confirm preset recall, keep output on at recall, preset M1–M9 recall, sync clock, remote control (keypad lock), HA reporting interval |
 | Status | Status (`Off`/`CV`/`CC`/`OVP`/`OCP`/`Disconnected`/`Front panel`), constant current, OVP/OCP tripped, keypad locked, battery mode, PSU connected |
 | Diagnostics | Model, firmware version, serial number, WiFi signal, IP |
 
@@ -70,7 +70,7 @@ firmware (about 7 KB gzipped) and loads nothing from the internet. It has four t
 | Control | Live V / A / W readouts, CV/CC/OVP/OCP badge, output on/off, voltage/current setpoints, OVP/OCP limits, input voltage, temperatures, Ah/Wh, and a live V/A chart (1 min – 2 h, kept in the browser) |
 | Presets | Edit the stored presets M1–M9 (V, I, OVP, OCP) and recall them |
 | Settings | All the PSU menu options: key beep, output on at power-up, confirm preset recall, keep output on at recall, boot logo, backlight, language, plus syncing the clock |
-| Dongle | WiFi network (status, change network), Modbus address and baud rate (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), request statistics, model/firmware/serial, uptime, WiFi signal |
+| Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), request statistics and PSU response time, model/firmware/serial, uptime, WiFi signal |
 
 Home Assistant and the web page work side by side. A change made in either one
 shows up in the other on the next poll.
@@ -161,12 +161,22 @@ In the PSU's system settings menu:
 | Setting | Value |
 |---|---|
 | Interface | `TTL` (`TTL+EN` only exists in UniSoft firmware, which doesn't support the RD6030) |
-| Baudrate | `19200` (or match `baud_rate` in the YAML) |
+| Baudrate | `115200` (or match `baud_rate` in the YAML) |
 | Address | `1` (or match `modbus_address`) |
 
-The stock Riden firmware answers slowly (fewer than 10 requests/s). This
-component makes about 2–3 requests per second, so 19200 baud is plenty. Higher
-rates up to 115200 also work if you set them in both places.
+The dongle reads the PSU every 250 ms by default: the status and battery
+blocks each time, plus settings and presets every 10th poll. At 115200 baud a
+request takes a few milliseconds on the wire, so the PSU's own response time
+dominates. The web UI's Dongle tab shows it as **PSU response**. At 19200 baud or
+lower, use a poll interval of 500 ms–1 s.
+
+You can change the poll interval at runtime in the Dongle tab (100–10000 ms,
+stored on the dongle). However fast the dongle polls, Home Assistant gets
+measurements only as often as **HA Reporting** says: Off, 1s, 10s,
+1min, 10min, 1h or 24h. The default is 1min. You can set it from the select of that name in Home
+Assistant, or on the web UI's Dongle tab. When Off, the measurements show as
+unavailable in Home Assistant. State changes such as output, CC, OVP and OCP are
+always sent straight away.
 
 ## Software setup
 
@@ -220,7 +230,8 @@ riden:
   id: psu
   uart_id: uart_psu
   address: 1                 # Modbus address set in the PSU menu
-  update_interval: 1s        # how often measurements are polled
+  update_interval: 250ms     # how often the PSU is polled (default; the web UI can change it)
+  ha_reporting: 1min         # default HA Reporting: off, 1s, 10s, 1min, 10min, 1h, 24h
   response_timeout: 500ms
   turnaround_time: 20ms      # pause between requests
   settings_poll_divider: 10  # poll setpoints/OVP/OCP/buzzer every N updates

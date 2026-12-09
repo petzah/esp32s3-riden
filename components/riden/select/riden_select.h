@@ -24,5 +24,21 @@ class RidenPresetSelect : public select::Select, public RidenListener, public Pa
   void control(size_t index) override { this->parent_->write_register(reg::PRESET, uint16_t(index + 1)); }
 };
 
+// How often measurements are reported to Home Assistant. Works without the PSU.
+class RidenHaReportSelect : public select::Select, public RidenListener, public Parented<Riden> {
+ public:
+  void on_riden_update() override {
+    int index = ha_report_index(this->parent_->get_ha_report_interval());
+    if (index >= 0 && (!this->has_state() || this->active_index_ != size_t(index)))
+      this->publish_state(size_t(index));
+  }
+
+ protected:
+  void control(size_t index) override {
+    if (index < HA_REPORT_OPTIONS)
+      this->parent_->set_ha_report_interval(HA_REPORT_SECONDS[index]);
+  }
+};
+
 }  // namespace riden
 }  // namespace esphome

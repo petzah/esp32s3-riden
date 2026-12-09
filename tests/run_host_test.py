@@ -100,10 +100,12 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device) -> int
     entities, _ = await client.list_entities_services()
     by_name = {e.name: e for e in entities}
     states = {}
+    counts = {}  # state messages received per entity key
     changed = asyncio.Event()
 
     def on_state(state):
         states[state.key] = state
+        counts[state.key] = counts.get(state.key, 0) + 1
         changed.set()
 
     client.subscribe_states(on_state)
@@ -229,6 +231,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device) -> int
     await expect("Remote Control", eq(False), "HA Remote Control switch off")
     await expect("Status", eq("Front panel"), "status 'Front panel'")
     await expect("Output Voltage", lambda v: isinstance(v, float) and math.isnan(v), "readings unavailable while paused")
+    await asyncio.sleep(0.6)  # let a request already in flight finish (response timeout 500 ms)
     st1 = state()
     await asyncio.sleep(4)  # > the simulated 3 s lock release
     st2 = state()
@@ -335,6 +338,49 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device) -> int
     status, _, body = http("POST", "/api/wifi?ssid=Lab&password=secretpass")
     c.check(status == 400 and "not available" in json.loads(body)["error"], "WiFi change refused without WiFi")
 
+    print("Poll interval (web):")
+    vkey = by_name["Output Voltage"].key
+    status, _, _ = http("POST", "/api/link?interval=50")
+    c.check(status == 400, "interval below 100 ms refused")
+    status, _, _ = http("POST", "/api/link?interval=200")
+    c.check(status == 200, "interval 200 ms accepted")
+    await asyncio.sleep(0.5)
+    st1 = state()
+    c.check(st1["link"]["interval_ms"] == 200 and st1["link"]["interval_overridden"]
+            and st1["link"]["interval_default_ms"] == 1000, "state shows 200 ms (overridden, default 1000)")
+    c.check(st1["online"], "changing only the interval doesn't reconnect")
+    n0 = counts.get(vkey, 0)
+    await asyncio.sleep(3)
+    st2 = state()
+    rate = (st2["link"]["ok"] - st1["link"]["ok"]) / 3
+    c.check(rate >= 6, f"PSU polled faster ({rate:.1f} requests/s)")
+    ha = counts.get(vkey, 0) - n0
+    c.check(1 <= ha <= 4, f"Home Assistant still gets ~1 update/s ({ha} in 3 s)")
+    c.check(st2["link"]["response_ms"] > 0, f"PSU response time reported ({st2['link']['response_ms']} ms)")
+
+    print("Home Assistant reporting:")
+    hkey = by_name["HA Reporting"].key
+    await expect("HA Reporting", eq("1s"), "HA Reporting select shows the YAML setting")
+    c.check(state()["link"]["ha_report_s"] == 1, "web state shows 1 s")
+    status, _, _ = http("POST", "/api/set?ha_report=5")
+    c.check(status == 400, "invalid reporting interval refused")
+    status, _, _ = http("POST", "/api/set?ha_report=0")
+    c.check(status == 200, "web: reporting off accepted")
+    await expect("HA Reporting", eq("Off"), "HA select follows the web UI (Off)")
+    await expect("Output Voltage", lambda v: isinstance(v, float) and math.isnan(v), "measurements unavailable when off")
+    n0 = counts.get(vkey, 0)
+    await asyncio.sleep(2.5)
+    c.check(counts.get(vkey, 0) == n0, "no measurement updates while off")
+    c.check(state()["online"] and state()["output"]["voltage"] is not None, "web UI still gets readings")
+    client.select_command(hkey, "10s")
+    await expect("Output Voltage", lambda v: isinstance(v, float) and not math.isnan(v), "reporting resumes at once")
+    c.check(state()["link"]["ha_report_s"] == 10, "web state follows the HA select (10 s)")
+    n0 = counts.get(vkey, 0)
+    await asyncio.sleep(4)
+    c.check(counts.get(vkey, 0) - n0 == 0, f"no update within 10 s ({counts.get(vkey, 0) - n0} in 4 s)")
+    client.select_command(hkey, "1s")
+    await expect("HA Reporting", eq("1s"), "back to 1s")
+
     print("Link settings (web):")
     status, _, _ = http("POST", "/api/link?baud=12345")
     c.check(status == 400, "invalid baud rate refused")
@@ -349,6 +395,8 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device) -> int
     await asyncio.sleep(1.5)
     st = state()
     c.check(st["link"]["address"] == 2 and not st["online"], "address 2 persisted across restart")
+    c.check(st["link"]["interval_ms"] == 200, "poll interval persisted across restart")
+    c.check(st["link"]["ha_report_s"] == 1, "HA reporting persisted across restart")
     status, _, _ = http("POST", "/api/link?reset=1")
     c.check(status == 200, "reset to YAML link settings")
     for _ in range(40):
@@ -357,6 +405,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device) -> int
             break
         await asyncio.sleep(0.25)
     c.check(st["online"] and st["link"]["address"] == 1 and not st["link"]["overridden"], "back online at address 1")
+    c.check(st["link"]["interval_ms"] == 1000 and not st["link"]["interval_overridden"], "poll interval back to 1000 ms")
     return c.failures
 
 

@@ -35,6 +35,18 @@ void Riden::setup() {
     this->apply_link_(saved.address, saved.baud_rate);
     this->link_overridden_ = saved.address != this->yaml_address_ || saved.baud_rate != this->yaml_baud_rate_;
   }
+  // Separate preference so the link settings above keep their stored format.
+  this->yaml_update_interval_ = this->get_update_interval();
+  this->poll_pref_ = global_preferences->make_preference<uint32_t>(fnv1_hash("riden_poll_v1"));
+  uint32_t interval = 0;
+  if (this->poll_pref_.load(&interval) && interval >= POLL_INTERVAL_MIN_MS && interval <= POLL_INTERVAL_MAX_MS) {
+    ESP_LOGI(TAG, "Using stored poll interval: %" PRIu32 " ms", interval);
+    this->apply_poll_interval_(interval);
+  }
+  this->ha_report_pref_ = global_preferences->make_preference<uint32_t>(fnv1_hash("riden_ha_report_v1"));
+  uint32_t report = 0;
+  if (this->ha_report_pref_.load(&report) && ha_report_index(report) >= 0)
+    this->ha_report_s_ = report;
 #ifdef USE_TIME
   if (this->time_ != nullptr) {
     this->time_->add_on_time_sync_callback([this]() { this->clock_sync_pending_ = true; });
@@ -42,6 +54,8 @@ void Riden::setup() {
 #endif
   if (this->connected_ != nullptr)
     this->connected_->publish_initial_state(false);
+  // Entities that don't depend on the PSU (HA reporting select) publish their state now.
+  this->defer([this]() { this->notify_listeners_(); });
 }
 
 void Riden::dump_config() {
@@ -51,10 +65,14 @@ void Riden::dump_config() {
                 "  Baud rate: %" PRIu32 "%s\n"
                 "  Response timeout: %" PRIu32 " ms\n"
                 "  Turnaround time: %" PRIu32 " ms\n"
-                "  Settings polled every %u updates",
+                "  Settings polled every %u updates\n"
+                "  Home Assistant reporting: %s",
                 this->address_, this->parent_->get_baud_rate(), this->link_overridden_ ? " (set via web UI)" : "",
-                this->response_timeout_, this->turnaround_time_, this->config_poll_divider_);
+                this->response_timeout_, this->turnaround_time_, this->config_poll_divider_,
+                HA_REPORT_LABELS[std::max(0, ha_report_index(this->ha_report_s_))]);
   LOG_UPDATE_INTERVAL(this);
+  if (this->interval_overridden_)
+    ESP_LOGCONFIG(TAG, "  (poll interval set via web UI)");
 #ifdef USE_TIME
   ESP_LOGCONFIG(TAG, "  Clock sync: %s", this->time_ != nullptr ? "enabled" : "disabled");
 #endif
@@ -315,6 +333,8 @@ void Riden::finish_success_(const std::vector<uint16_t> &values) {
   {
     LockGuard guard(this->state_mutex_);
     this->requests_ok_++;
+    const float rtt = float(this->last_done_ - this->sent_at_);
+    this->response_ms_ = this->response_ms_ == 0 ? rtt : this->response_ms_ * 0.9f + rtt * 0.1f;
     // For a write the PSU accepted, reflect the written values right away.
     const std::vector<uint16_t> &data = done.kind == RequestKind::WRITE ? done.values : values;
     for (size_t i = 0; i < data.size(); i++) {
@@ -413,12 +433,19 @@ void Riden::set_online_(bool online) {
     this->connected_->publish_state(online);
 }
 
-void Riden::publish_unavailable_(const char *status) {
+void Riden::publish_measurements_unavailable_() {
+  // Publish fresh values as soon as readings come back.
+  this->last_status_publish_ = 0;
+  this->last_battery_publish_ = 0;
   for (auto *s : {this->output_voltage_, this->output_current_, this->output_power_, this->input_voltage_,
                   this->temperature_, this->probe_temperature_, this->battery_voltage_, this->charge_, this->energy_}) {
     if (s != nullptr)
       s->publish_state(NAN);
   }
+}
+
+void Riden::publish_unavailable_(const char *status) {
+  this->publish_measurements_unavailable_();
   if (this->status_ != nullptr)
     this->status_->publish_state(status);
 }
@@ -532,16 +559,20 @@ void Riden::handle_status_() {
   const uint16_t protection = r[reg::PROTECTION];
   const bool cc = r[reg::CV_CC] == 1;
 
-  if (this->output_voltage_ != nullptr)
-    this->output_voltage_->publish_state(this->decode(Scale::VOLTAGE, r[reg::V_OUT]));
-  if (this->output_current_ != nullptr)
-    this->output_current_->publish_state(this->decode(Scale::CURRENT, r[reg::I_OUT]));
-  if (this->output_power_ != nullptr)
-    this->output_power_->publish_state(combine32(r[reg::P_OUT_HI], r[reg::P_OUT_LO]) / this->model_.p_div);
-  if (this->input_voltage_ != nullptr)
-    this->input_voltage_->publish_state(r[reg::V_IN] / this->model_.v_in_div);
-  if (this->temperature_ != nullptr)
-    this->temperature_->publish_state(decode_temperature(r[reg::TEMP_INT_SIGN], r[reg::TEMP_INT_VALUE]));
+  // Measurements are rate-limited for Home Assistant; the state flags below only
+  // publish on change, so they stay immediate.
+  if (this->sensors_due_(this->last_status_publish_)) {
+    if (this->output_voltage_ != nullptr)
+      this->output_voltage_->publish_state(this->decode(Scale::VOLTAGE, r[reg::V_OUT]));
+    if (this->output_current_ != nullptr)
+      this->output_current_->publish_state(this->decode(Scale::CURRENT, r[reg::I_OUT]));
+    if (this->output_power_ != nullptr)
+      this->output_power_->publish_state(combine32(r[reg::P_OUT_HI], r[reg::P_OUT_LO]) / this->model_.p_div);
+    if (this->input_voltage_ != nullptr)
+      this->input_voltage_->publish_state(r[reg::V_IN] / this->model_.v_in_div);
+    if (this->temperature_ != nullptr)
+      this->temperature_->publish_state(decode_temperature(r[reg::TEMP_INT_SIGN], r[reg::TEMP_INT_VALUE]));
+  }
 
   if (this->constant_current_ != nullptr)
     this->constant_current_->publish_state(output_on && cc);
@@ -574,6 +605,8 @@ void Riden::handle_battery_() {
   const auto &r = this->regs_;
   if (this->battery_mode_ != nullptr)
     this->battery_mode_->publish_state(r[reg::BATTERY_MODE] != 0);
+  if (!this->sensors_due_(this->last_battery_publish_))
+    return;
   if (this->battery_voltage_ != nullptr)
     this->battery_voltage_->publish_state(this->decode(Scale::VOLTAGE, r[reg::V_BAT]));
   if (this->probe_temperature_ != nullptr) {
@@ -598,6 +631,10 @@ void Riden::snapshot(Snapshot &out) {
   out.baud_rate = this->parent_->get_baud_rate();
   out.link_overridden = this->link_overridden_;
   out.update_interval_ms = this->get_update_interval();
+  out.default_interval_ms = this->yaml_update_interval_;
+  out.interval_overridden = this->interval_overridden_;
+  out.response_ms = this->response_ms_;
+  out.ha_report_s = this->ha_report_s_;
   out.requests_ok = this->requests_ok_;
   out.requests_failed = this->requests_failed_;
 }
@@ -631,7 +668,63 @@ void Riden::set_link_settings(uint8_t address, uint32_t baud_rate) {
   this->set_online_(false);
 }
 
-void Riden::reset_link_settings() { this->set_link_settings(this->yaml_address_, this->yaml_baud_rate_); }
+void Riden::reset_link_settings() {
+  this->set_link_settings(this->yaml_address_, this->yaml_baud_rate_);
+  this->set_poll_interval(this->yaml_update_interval_);
+}
+
+void Riden::apply_poll_interval_(uint32_t ms) {
+  {
+    LockGuard guard(this->state_mutex_);
+    this->set_update_interval(ms);
+    this->interval_overridden_ = ms != this->yaml_update_interval_;
+  }
+  this->start_poller();  // replaces the running interval
+}
+
+void Riden::set_poll_interval(uint32_t ms) {
+  ms = std::max(POLL_INTERVAL_MIN_MS, std::min(POLL_INTERVAL_MAX_MS, ms));
+  ESP_LOGI(TAG, "Poll interval: %" PRIu32 " ms", ms);
+  this->apply_poll_interval_(ms);
+  this->poll_pref_.save(&ms);
+  global_preferences->sync();
+}
+
+void Riden::set_ha_report_interval(uint32_t seconds) {
+  const int index = ha_report_index(seconds);
+  if (index < 0)
+    return;
+  ESP_LOGI(TAG, "Home Assistant reporting: %s", HA_REPORT_LABELS[index]);
+  {
+    LockGuard guard(this->state_mutex_);
+    this->ha_report_s_ = seconds;
+  }
+  this->ha_report_pref_.save(&seconds);
+  global_preferences->sync();
+  if (seconds == 0) {
+    // Off: don't leave the last values standing in Home Assistant.
+    this->publish_measurements_unavailable_();
+  } else {
+    // Report with the new interval from the next poll on.
+    this->last_status_publish_ = 0;
+    this->last_battery_publish_ = 0;
+  }
+  this->notify_listeners_();
+}
+
+// True when the rate-limited sensors should publish now (and records the time).
+bool Riden::sensors_due_(uint32_t &last_publish) {
+  if (this->ha_report_s_ == 0)
+    return false;  // reporting off
+  const uint32_t now = millis();
+  const uint32_t interval = this->ha_report_s_ * 1000;
+  // Half a poll of slack: with 250 ms polls and a 1 s interval, publish every 1 s, not every 1.25 s.
+  const uint32_t slack = std::min(this->get_update_interval(), interval) / 2;
+  if (last_publish != 0 && now - last_publish + slack < interval)
+    return false;
+  last_publish = now != 0 ? now : 1;
+  return true;
+}
 
 void Riden::notify_listeners_() {
   for (auto *l : this->listeners_)

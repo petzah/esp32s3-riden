@@ -27,7 +27,9 @@ struct Command {
     WRITE,       // write `values` starting at `reg`
     SYNC_CLOCK,  // push the time to the PSU clock
     SET_LINK,    // change Modbus address / baud rate
-    RESET_LINK,  // back to the YAML link settings
+    RESET_LINK,  // back to the YAML link settings and poll interval
+    SET_INTERVAL,  // change the poll interval (`interval_ms`)
+    SET_HA_REPORT,  // Home Assistant reporting interval (`report_s`, 0 = off)
     SET_WIFI,    // store new WiFi credentials and reconnect
     SET_REMOTE,  // `flag`: true = remote control (keypad locked), false = paused (keypad usable)
   };
@@ -36,6 +38,8 @@ struct Command {
   std::vector<uint16_t> values{};
   uint8_t address{0};
   uint32_t baud_rate{0};
+  uint32_t interval_ms{0};
+  uint32_t report_s{0};
   std::string ssid{};
   std::string password{};
   bool flag{false};
@@ -316,6 +320,14 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle) {
   j.boolean(s.link_overridden);
   j.key("interval_ms");
   j.integer(s.update_interval_ms);
+  j.key("interval_default_ms");
+  j.integer(s.default_interval_ms);
+  j.key("interval_overridden");
+  j.boolean(s.interval_overridden);
+  j.key("response_ms");
+  j.number(s.response_ms, 1);
+  j.key("ha_report_s");
+  j.integer(s.ha_report_s);
   j.key("ok");
   j.integer(s.requests_ok);
   j.key("failed");
@@ -488,8 +500,18 @@ inline bool parse_set(const ParamGetter &get, const Snapshot &s, std::vector<Com
   }
   if (get("sync_clock", text))
     cmds.push_back({Command::SYNC_CLOCK});
-  // Everything above talks to the PSU; pausing/resuming remote control does not.
+  // Everything above talks to the PSU; HA reporting and pausing/resuming remote control do not.
   const bool needs_psu = !cmds.empty();
+  if (get("ha_report", text)) {
+    uint32_t v;
+    if (!parse_uint(text, v) || riden::ha_report_index(v) < 0) {
+      error = "ha_report must be one of 0, 1, 10, 60, 600, 3600, 86400 (seconds)";
+      return false;
+    }
+    Command cmd{Command::SET_HA_REPORT};
+    cmd.report_s = v;
+    cmds.push_back(cmd);
+  }
   if (get("remote", text)) {
     bool b;
     if (!parse_bool(text, b)) {
@@ -551,7 +573,8 @@ inline bool parse_preset(const ParamGetter &get, const Snapshot &s, std::vector<
   return true;
 }
 
-// Validates a POST to api/link: address and/or baud, or reset=1.
+// Validates a POST to api/link: address and/or baud and/or interval (ms), or reset=1.
+// The interval alone doesn't touch the link (no reconnect).
 inline bool parse_link(const ParamGetter &get, const Snapshot &s, std::vector<Command> &out, std::string &error) {
   using namespace detail;
   std::string text;
@@ -564,6 +587,15 @@ inline bool parse_link(const ParamGetter &get, const Snapshot &s, std::vector<Co
   cmd.baud_rate = s.baud_rate;
   bool any = false;
   uint32_t v;
+  Command interval{Command::SET_INTERVAL};
+  if (get("interval", text)) {
+    if (!parse_uint(text, v) || v < riden::POLL_INTERVAL_MIN_MS || v > riden::POLL_INTERVAL_MAX_MS) {
+      error = "interval must be between " + std::to_string(riden::POLL_INTERVAL_MIN_MS) + " and " +
+              std::to_string(riden::POLL_INTERVAL_MAX_MS) + " ms";
+      return false;
+    }
+    interval.interval_ms = v;
+  }
   if (get("address", text)) {
     if (!parse_uint(text, v) || v < 1 || v > 247) {
       error = "address must be between 1 and 247";
@@ -585,11 +617,15 @@ inline bool parse_link(const ParamGetter &get, const Snapshot &s, std::vector<Co
     cmd.baud_rate = v;
     any = true;
   }
-  if (!any) {
+  if (!any && interval.interval_ms == 0) {
     error = "no known parameter";
     return false;
   }
-  out.push_back(cmd);
+  // Only reconnect when the address or baud rate actually change.
+  if (any && (cmd.address != s.address || cmd.baud_rate != s.baud_rate))
+    out.push_back(cmd);
+  if (interval.interval_ms != 0)
+    out.push_back(interval);
   return true;
 }
 

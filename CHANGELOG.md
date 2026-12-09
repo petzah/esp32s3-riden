@@ -4,8 +4,23 @@ The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagg
 
 ## Unreleased
 
-- Web UI: the keypad button now reads **Release and Unlock Keypad** /
+### Faster polling
+- Poll interval is now a setting in the web UI's Dongle tab (100–10000 ms, stored on
+  the dongle; "Reset to firmware defaults" restores it). Default 250 ms, was 1 s.
+- Default baud rate is now 115200 (set the same in the PSU menu), was 19200.
+- New **HA Reporting** setting: how often measurements go to Home Assistant,
+  whatever the poll rate. Choose Off, 1s, 10s, 1min, 10min, 1h or 24h. It's a
+  select entity in Home Assistant and a field on the web UI's Dongle tab, stored
+  on the dongle. The default is 1 minute (`ha_reporting: 1min`); before this, Home Assistant got every poll. Status flags (output, CC,
+  OVP, OCP, …) are still sent immediately. Off marks the measurements unavailable.
+- Dongle tab shows the PSU's average response time.
+- Web UI refreshes as often as the dongle polls (up to 5×/s). Charts keep 2 hours
+  and draw long ranges efficiently without losing peaks.
+
+### Web UI
+- The keypad button now reads **Release and Unlock Keypad** /
   **Take over and Lock keypad**, so it says what happens to remote control.
+- "Temperature" is now "Internal Temperature".
 
 ## 1.4.0 – 2026-12-09
 

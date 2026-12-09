@@ -233,6 +233,23 @@ inline int decimals_for(float divisor) {
 }
 
 // A consistent copy of the hub state, safe to hand to another thread.
+// Poll interval range accepted at runtime (web UI).
+static const uint32_t POLL_INTERVAL_MIN_MS = 100;
+static const uint32_t POLL_INTERVAL_MAX_MS = 10000;
+
+// How often measurements are reported to Home Assistant (0 = off).
+static const size_t HA_REPORT_OPTIONS = 7;
+static const uint32_t HA_REPORT_SECONDS[HA_REPORT_OPTIONS] = {0, 1, 10, 60, 600, 3600, 86400};
+static const char *const HA_REPORT_LABELS[HA_REPORT_OPTIONS] = {"Off", "1s", "10s", "1min", "10min", "1h", "24h"};
+// Index of a reporting interval in HA_REPORT_SECONDS, or -1.
+inline int ha_report_index(uint32_t seconds) {
+  for (size_t i = 0; i < HA_REPORT_OPTIONS; i++) {
+    if (HA_REPORT_SECONDS[i] == seconds)
+      return int(i);
+  }
+  return -1;
+}
+
 struct Snapshot {
   bool online{false};
   bool model_detected{false};
@@ -244,6 +261,10 @@ struct Snapshot {
   uint32_t baud_rate{0};
   bool link_overridden{false};  // address/baud differ from the YAML (set via web UI)
   uint32_t update_interval_ms{0};
+  uint32_t default_interval_ms{0};   // from the YAML
+  bool interval_overridden{false};   // poll interval set via web UI
+  float response_ms{0};              // average PSU round-trip time (request sent -> reply parsed)
+  uint32_t ha_report_s{60};          // Home Assistant reporting interval, 0 = off
   uint32_t requests_ok{0};
   uint32_t requests_failed{0};
 

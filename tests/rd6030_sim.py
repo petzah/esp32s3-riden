@@ -79,10 +79,12 @@ class Psu:
         self.mwh += v * i * dt / 3.6
         mah, mwh = int(self.mah), int(self.mwh)
         r[38], r[39], r[40], r[41] = mah >> 16, mah & 0xFFFF, mwh >> 16, mwh & 0xFFFF
-        # OVP trips if the OVP limit is below the set voltage while on
-        r[16] = 1 if on and r[82] < r[8] else 0
-        if r[16]:
-            r[18] = 0
+        # OVP trips if the OVP limit is below the set voltage while on. Like the real PSU
+        # the flag stays latched (output off) until the limit is raised again.
+        if on and r[82] < r[8]:
+            r[16], r[18] = 1, 0
+        elif r[16] == 1 and r[82] >= r[8]:
+            r[16] = 0
 
     def handle(self, req: bytes):
         if len(req) < 8 or crc16(req) != 0 or req[0] != 1:
