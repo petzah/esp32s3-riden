@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 1.5.1 – 2026-12-09
 
 ### Fixed
 - OVP/OCP after a preset recall. Recalling M1–M9 makes that preset's own OVP/OCP
