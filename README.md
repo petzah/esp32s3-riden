@@ -14,6 +14,9 @@ ESPHome **external component** (`components/riden`) that:
 - decodes the temperature **sign register** properly (negative probe readings work)
 - sends writes **ahead of polling** and merges rapid changes (a dragged slider
   causes one or two writes, not dozens)
+- polls fast (every 250 ms by default at 115200 baud) while sending Home
+  Assistant only as much as you want (**HA Reporting**: off, every second up to
+  once a day)
 - notices when the PSU stops answering (sensors go *unavailable*, Status shows
   `Disconnected`) and detects the model again when it comes back
 - **syncs the PSU clock** from Home Assistant on connect and at every time sync
@@ -24,7 +27,7 @@ ESPHome **external component** (`components/riden`) that:
 
 ## Screenshots
 
-The web interface running on a real RD6030 (v1.3.0), driving a load at 25 V.
+The web interface (v1.5.0) running on a real RD6030, driving a load at 25 V and polling every 250 ms.
 Serial number, WiFi network and IP address are masked.
 
 ![Control tab: live readouts, setpoints, measurements, and voltage/current, power, energy, charge and temperature charts](docs/screenshots/control.png)
@@ -35,7 +38,7 @@ Serial number, WiFi network and IP address are masked.
 
 | Dongle | Phone, dark mode |
 |---|---|
-| ![Dongle tab: PSU link, WiFi and status](docs/screenshots/dongle.png) | <img src="docs/screenshots/phone-dark.png" alt="Control tab on a phone in dark mode" width="300"> |
+| ![Dongle tab: PSU link with poll interval, Home Assistant reporting, WiFi and status](docs/screenshots/dongle.png) | <img src="docs/screenshots/phone-dark.png" alt="Control tab on a phone in dark mode" width="300"> |
 
 ## Entities
 
@@ -60,20 +63,44 @@ Remote Control back on, or change any setting from the web UI or Home Assistant
 (which resumes it automatically). Meanwhile readings show as unavailable and
 Status reads `Front panel`. After a reboot the dongle always starts polling again.
 
+## Polling speed and Home Assistant reporting
+
+How often the dongle reads the PSU and how often Home Assistant hears about it
+are separate settings:
+
+| Setting | Where | Default | Range |
+|---|---|---|---|
+| Poll interval | web UI, Dongle tab → PSU link | 250 ms | 100–10000 ms |
+| HA Reporting | Home Assistant select **HA Reporting**, or web UI, Dongle tab → Home Assistant | 1min | Off, 1s, 10s, 1min, 10min, 1h, 24h |
+
+Both are stored on the dongle and survive reboots and updates. The YAML values
+(`update_interval`, `ha_reporting`) are only the defaults.
+
+A real RD6030 takes about 65–75 ms to answer a request (shown as **PSU response**
+on the Dongle tab). Each poll makes two requests, and every 10th poll makes three
+more for the settings and presets. At 250 ms that comes to about 8 requests per
+second, close to what the PSU can do, so going much lower gains little.
+
+HA Reporting only covers the measurements (voltages, current, power,
+temperatures, Ah, Wh). Output on/off, CC, OVP/OCP, keypad lock and every setting
+still reach Home Assistant at once. With **Off**, the measurements show as
+unavailable in Home Assistant, while the web UI keeps updating at full speed.
+
 ## Web interface
 
 Open `http://rd6030.local/` (or the dongle's IP address). The page lives in the
-firmware (about 7 KB gzipped) and loads nothing from the internet. It has four tabs:
+firmware (about 11 KB gzipped) and loads nothing from the internet. It has four tabs:
 
 | Tab | What you can do |
 |---|---|
-| Control | Live V / A / W readouts, CV/CC/OVP/OCP badge, output on/off, voltage/current setpoints, OVP/OCP limits, input voltage, temperatures, Ah/Wh, and a live V/A chart (1 min – 2 h, kept in the browser) |
+| Control | Live V / A / W readouts, CV/CC/OVP/OCP badge, output on/off, voltage/current setpoints, OVP/OCP limits, input voltage, internal and probe temperature, Ah/Wh, keypad release, and live charts of V/A, power, energy, charge and temperature (1 min – 2 h, kept in the browser, refreshed at the poll rate) |
 | Presets | Edit the stored presets M1–M9 (V, I, OVP, OCP) and recall them |
 | Settings | All the PSU menu options: key beep, output on at power-up, confirm preset recall, keep output on at recall, boot logo, backlight, language, plus syncing the clock |
-| Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), request statistics and PSU response time, model/firmware/serial, uptime, WiFi signal |
+| Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval, request statistics and PSU response time, model/firmware/serial, uptime, WiFi signal |
 
-Home Assistant and the web page work side by side. A change made in either one
-shows up in the other on the next poll.
+Home Assistant and the web page work side by side. A setting changed in either
+one shows up in the other on the next poll. Measurements reach Home Assistant at
+the **HA Reporting** interval.
 
 ```yaml
 riden_web:
