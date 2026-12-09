@@ -2,6 +2,15 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+### Security
+- Close an open firmware-upload path. The captive portal pulls in ESPHome's HTTP
+  firmware upload (`POST /update`); without `web_server` in the config nothing
+  restricted it, so since 1.0.0 anyone on the local network could upload firmware
+  without a password or encryption. `riden_web` now limits it to while the
+  password-protected setup hotspot is active. The encrypted ESPHome OTA is unaffected.
+
 ## 1.2.0 – 2026-12-09
 
 ### Web interface

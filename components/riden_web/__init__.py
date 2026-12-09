@@ -99,6 +99,13 @@ async def to_code(config):
     if CORE.is_host:
         cg.add(var.set_port(config[CONF_PORT]))
 
+    if "web_server" not in CORE.config:
+        # captive_portal always pulls in ESPHome's HTTP firmware upload (POST /update).
+        # Without web_server nothing sets this flag, and the upload would be open,
+        # unauthenticated and unencrypted, on the normal network. With it, uploads only
+        # work while the (password-protected) setup hotspot is active.
+        cg.add_define("USE_WEBSERVER_OTA_DISABLED")
+
     data = gzip.compress(INDEX_HTML.read_bytes(), compresslevel=9, mtime=0)
     array = ",".join(str(b) for b in data)
     cg.add_global(

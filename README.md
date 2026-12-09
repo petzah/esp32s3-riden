@@ -60,6 +60,10 @@ Notes:
   `web_server: auth:`, which then protects both pages.
 - Control requests have to be `POST` requests, and ESPHome rejects requests coming
   from other websites. So a random web page you open can't switch your PSU on.
+- Firmware updates go through ESPHome's encrypted OTA. The HTTP firmware upload
+  that the captive portal brings along only works while the password-protected
+  setup hotspot is active (`riden_web` sets ESPHome's `USE_WEBSERVER_OTA_DISABLED`
+  flag when `web_server` isn't used).
 - The page is also always available at `/psu/`. While the dongle's setup hotspot
   is active, ESPHome's WiFi setup page takes over `/` (phones need that for the
   sign-in popup), but the PSU page stays at `http://192.168.4.1/psu/`.
