@@ -2,6 +2,13 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+### Web interface
+- Output power chart under the voltage/current chart, sharing its time window,
+  with peak and average power for the visible window. The Power readout uses the
+  chart's colour.
+
 ## 1.0.0 – 2026-12-09
 
 First release. Tested on a real RD6030 (PSU firmware 1.47) with an ESP32-S3 Super Mini.

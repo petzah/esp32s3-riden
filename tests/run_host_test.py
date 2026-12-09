@@ -252,6 +252,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device) -> int
     c.check(st["dongle"]["version"] == "0.0.0-test" and st["dongle"]["project"] == "test.riden-host",
             f"state: release version ({st['dongle']['version']})")
     c.check('id="ver"' in page and "dversion" in page, "page shows the release version")
+    c.check('id="pchart"' in page, "page has the power chart")
 
     status, _, body = http("POST", "/api/set?voltage=7.5")
     c.check(status == 200 and json.loads(body)["ok"], "POST voltage=7.5 accepted")

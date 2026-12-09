@@ -7,9 +7,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232563eb'/%3E%3Cpath d='M9 2 4 9h3l-1 5 5-7H8z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--fg:#1d2330;--muted:#6b7280;--line:#e3e6eb;--accent:#2563eb;
---cv:#16a34a;--cc:#d97706;--bad:#dc2626;--off:#6b7280;--v:#2563eb;--i:#d97706;--radius:10px}
+--cv:#16a34a;--cc:#d97706;--bad:#dc2626;--off:#6b7280;--v:#2563eb;--i:#d97706;--p:#7c3aed;--radius:10px}
 @media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2027;--fg:#e6e9ee;--muted:#9aa3af;--line:#2b323c;
---accent:#60a5fa;--v:#60a5fa;--i:#fbbf24}}
+--accent:#60a5fa;--v:#60a5fa;--i:#fbbf24;--p:#c084fc}}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
 header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -30,7 +30,7 @@ main{max-width:980px;margin:0 auto;padding:16px;display:grid;gap:16px}
 .ro .val{font-size:clamp(30px,7vw,52px);font-weight:600;line-height:1.1}
 .ro .unit{font-size:.45em;color:var(--muted);margin-left:4px}
 .ro .lbl{color:var(--muted);font-size:13px}
-#v{color:var(--v)}#i{color:var(--i)}
+#v{color:var(--v)}#i{color:var(--i)}#p{color:var(--p)}
 .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .badge{padding:4px 10px;border-radius:999px;font-weight:700;font-size:14px;color:#fff;background:var(--off);min-width:52px;text-align:center}
 .badge.CV{background:var(--cv)}.badge.CC{background:var(--cc)}.badge.OVP,.badge.OCP{background:var(--bad)}
@@ -48,6 +48,10 @@ button:disabled{opacity:.5;cursor:default}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0}
 dt{color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nums}
 canvas{width:100%;height:240px;display:block}
+canvas#pchart{height:170px}
+.subbar{display:flex;gap:14px;align-items:center;margin:14px 0 6px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.subbar b{display:inline-block;width:12px;height:3px;vertical-align:middle;margin-right:5px}
+#pstats{margin-left:auto;font-variant-numeric:tabular-nums}
 .chartbar{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
 .chartbar .legend{margin-right:auto;display:flex;gap:14px;font-size:13px;color:var(--muted);white-space:nowrap}
 .seg{display:flex;gap:4px}
@@ -140,6 +144,8 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
       <button class="b ghost" id="clear" style="padding:4px 10px;font-size:13px">Clear</button>
     </div>
     <canvas id="chart"></canvas>
+    <div class="subbar"><span><b style="background:var(--p)"></b>Power</span><span id="pstats"></span></div>
+    <canvas id="pchart"></canvas>
   </section>
 </main>
 
@@ -218,7 +224,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
 const $ = id => document.getElementById(id);
 let S = null;               // last state
 const dirty = new Set();    // inputs the user is editing
-const hist = [];            // [t, V, A]
+const hist = [];            // [t, V, A, W]
 const HIST_MAX = 7200;
 let range = 300;
 
@@ -332,7 +338,7 @@ function render(s) {
   }
 
   if (s.online && o.voltage !== null && o.current !== null) {
-    hist.push([Date.now() / 1000, o.voltage, o.current]);
+    hist.push([Date.now() / 1000, o.voltage, o.current, o.power !== null ? o.power : o.voltage * o.current]);
     if (hist.length > HIST_MAX) hist.shift();
   }
   drawChart();
@@ -362,39 +368,54 @@ function renderPresets(s) {
 }
 
 function drawChart() {
-  const c = $("chart"), dpr = window.devicePixelRatio || 1;
-  const w = c.clientWidth, h = c.clientHeight;
+  const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n);
+  const t0 = Date.now() / 1000 - range;
+  const pts = hist.filter(p => p[0] >= t0);
+  const peak = k => Math.max(0, ...pts.map(p => p[k]));
+  plot($("chart"), pts, t0, [
+    {idx: 1, col: col("--v"), side: "l", max: niceMax(Math.max(1, peak(1)))},
+    {idx: 2, col: col("--i"), side: "r", max: niceMax(Math.max(0.1, peak(2)))},
+  ]);
+  plot($("pchart"), pts, t0, [{idx: 3, col: col("--p"), side: "l", max: niceMax(Math.max(1, peak(3)))}]);
+  // Peak and average over the samples in the visible window.
+  $("pstats").textContent = pts.length
+    ? "peak " + peak(3).toFixed(2) + " W · avg " + (pts.reduce((a, p) => a + p[3], 0) / pts.length).toFixed(2) + " W"
+    : "";
+}
+
+// Draw time series onto a canvas: one axis on the left ("l") and optionally one on the right ("r").
+function plot(c, pts, t0, series) {
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (!w || !h) return;  // hidden tab
   if (c.width !== w * dpr || c.height !== h * dpr) { c.width = w * dpr; c.height = h * dpr; }
   const g = c.getContext("2d");
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
   const css = getComputedStyle(document.documentElement);
-  const colV = css.getPropertyValue("--v"), colI = css.getPropertyValue("--i");
   const colLine = css.getPropertyValue("--line"), colMuted = css.getPropertyValue("--muted");
   const pad = {l: 46, r: 46, t: 8, b: 22};
-  const now = Date.now() / 1000, t0 = now - range;
-  const pts = hist.filter(p => p[0] >= t0);
-  const vmax = niceMax(Math.max(1, ...pts.map(p => p[1])));
-  const imax = niceMax(Math.max(0.1, ...pts.map(p => p[2])));
   const X = t => pad.l + (t - t0) / range * (w - pad.l - pad.r);
   const Y = (v, m) => h - pad.b - v / m * (h - pad.t - pad.b);
   g.font = "11px system-ui,sans-serif"; g.lineWidth = 1;
   for (let k = 0; k <= 4; k++) {
     const y = Y(k / 4, 1);
     g.strokeStyle = colLine; g.beginPath(); g.moveTo(pad.l, y); g.lineTo(w - pad.r, y); g.stroke();
-    g.fillStyle = colV; g.textAlign = "right"; g.fillText(tick(vmax * k / 4, vmax / 4), pad.l - 6, y + 4);
-    g.fillStyle = colI; g.textAlign = "left"; g.fillText(tick(imax * k / 4, imax / 4), w - pad.r + 6, y + 4);
+    for (const s of series) {
+      g.fillStyle = s.col;
+      g.textAlign = s.side === "l" ? "right" : "left";
+      g.fillText(tick(s.max * k / 4, s.max / 4), s.side === "l" ? pad.l - 6 : w - pad.r + 6, y + 4);
+    }
   }
   g.fillStyle = colMuted; g.textAlign = "center";
   for (let k = 0; k <= 4; k++) {
     const secs = range * (1 - k / 4);
     g.fillText(secs === 0 ? "now" : "-" + (secs >= 60 ? (secs / 60) + "m" : secs + "s"), X(t0 + range * k / 4), h - 6);
   }
-  for (const [idx, m, col] of [[1, vmax, colV], [2, imax, colI]]) {
-    g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
+  for (const s of series) {
+    g.strokeStyle = s.col; g.lineWidth = 2; g.beginPath();
     let prev = null;
     for (const p of pts) {
-      const x = X(p[0]), y = Y(p[idx], m);
+      const x = X(p[0]), y = Y(p[s.idx], s.max);
       if (prev === null || p[0] - prev > 5) g.moveTo(x, y); else g.lineTo(x, y);  // gap if data missing
       prev = p[0];
     }
