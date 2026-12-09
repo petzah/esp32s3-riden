@@ -27,7 +27,7 @@ ESPHome **external component** (`components/riden`) that:
 
 ## Screenshots
 
-The web interface (v1.6.0) running on a real RD6030, driving a load at 25 V and polling every 250 ms. The pointer is over the V/A chart, so the crosshair runs through all the charts and the tooltip shows that moment's readings.
+The web interface (v1.8.0) running on a real RD6030, driving a load at 25 V and polling every 250 ms. The smoother left part of the charts came from the dongle's RAM history, recorded before the page was opened; the rest is the page's own 250 ms samples. The pointer is over the V/A chart, so the crosshair runs through all the charts and the tooltip shows that moment's readings.
 Serial number, WiFi network and IP address are masked.
 
 ![Control tab: live readouts, setpoints, measurements, and voltage/current, power, energy, charge and temperature charts with a hover crosshair and tooltip](docs/screenshots/control.png)
