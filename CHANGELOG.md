@@ -2,6 +2,15 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## 1.7.1 – 2026-12-09
+
+### Fixed
+- Probe Temperature no longer flashes −89 °C with no probe plugged in. Without a
+  probe, an RD6030 (firmware 1.47) reports −191 °C most of the time and exactly
+  −89 °C for a poll or two every few seconds. Only −191 was caught. Readings below
+  −50 °C now count as "no probe connected" (unavailable in Home Assistant, "–" in
+  the web UI).
+
 ## 1.7.0 – 2026-12-09
 
 ### Web UI

@@ -126,8 +126,9 @@ inline float decode_temperature(uint16_t sign, uint16_t value) {
   return sign == 0 ? float(value) : -float(value);
 }
 
-// With no probe plugged in, the PSU reports an impossible value (-191 C seen on an RD6030).
-static const float NO_PROBE_BELOW = -100.0f;
+// With no probe plugged in, the PSU reports impossible values: on an RD6030 (fw 1.47) mostly
+// -191 C, and for a poll or two every few seconds exactly -89 C. No real reading is that cold.
+static const float NO_PROBE_BELOW = -50.0f;
 inline bool temperature_valid(float t) { return t >= NO_PROBE_BELOW; }
 
 inline uint32_t combine32(uint16_t hi, uint16_t lo) { return (uint32_t(hi) << 16) | lo; }

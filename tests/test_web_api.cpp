@@ -84,6 +84,11 @@ int main(int argc, char **argv) {
   np.regs[35] = 191;
   CHECK(render_state(np, info).find("\"temp_ext\":null") != std::string::npos);
   CHECK(riden::temperature_valid(-4) && !riden::temperature_valid(-191));
+  // ...and now and then exactly -89 C
+  CHECK(!riden::temperature_valid(-89) && riden::temperature_valid(-40));
+  np.regs[34] = 1;
+  np.regs[35] = 89;
+  CHECK(render_state(np, info).find("\"temp_ext\":null") != std::string::npos);
 
   // JSON string escaping
   JsonWriter j;
