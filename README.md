@@ -52,10 +52,10 @@ The stock Riden firmware locks the PSU's keypad while anything polls it over the
 interface, and releases it a few seconds after the last request. SHIFT + . can't
 unlock it while the dongle is polling. To use the front panel:
 
-- web UI: **Unlock keypad** (next to the output button), or
+- web UI: **Release and Unlock Keypad** (next to the output button), or
 - Home Assistant: switch **Remote Control** off.
 
-The dongle then stops talking to the PSU until you press **Lock keypad**, turn
+The dongle then stops talking to the PSU until you press **Take over and Lock keypad**, turn
 Remote Control back on, or change any setting from the web UI or Home Assistant
 (which resumes it automatically). Meanwhile readings show as unavailable and
 Status reads `Front panel`. After a reboot the dongle always starts polling again.

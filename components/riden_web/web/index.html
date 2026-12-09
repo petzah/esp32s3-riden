@@ -101,7 +101,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
 
 <div id="localbanner" class="banner hidden">Keypad unlocked: the dongle has stopped talking to the PSU, so the
   PSU releases its keypad lock within a few seconds. Readings here and in Home Assistant are paused.
-  <b>Lock keypad</b>, or changing any setting, resumes remote control.</div>
+  <b>Take over and Lock keypad</b>, or changing any setting, resumes remote control.</div>
 
 <main id="tab-control">
   <section class="card">
@@ -113,7 +113,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
     <div class="row" style="margin-top:14px">
       <button id="outbtn" disabled>OUTPUT</button>
       <span class="badge" id="mode">–</span>
-      <button id="lockbtn" class="b ghost" disabled>Unlock keypad</button>
+      <button id="lockbtn" class="b ghost" disabled>Release and Unlock Keypad</button>
       <span id="lock" class="note hidden">Keypad locked by remote control</span>
     </div>
   </section>
@@ -285,7 +285,7 @@ function render(s) {
   $("localbanner").classList.toggle("hidden", !paused);
   const lb = $("lockbtn");
   lb.disabled = !s.detected;
-  lb.textContent = paused ? "Lock keypad" : "Unlock keypad";
+  lb.textContent = paused ? "Take over and Lock keypad" : "Release and Unlock Keypad";
   lb.title = paused ? "Resume remote control (the PSU locks its keypad again)"
                     : "Pause remote control so the PSU's front panel can be used";
   // While paused the values are stale: show dashes instead.

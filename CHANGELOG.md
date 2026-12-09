@@ -2,6 +2,11 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- Web UI: the keypad button now reads **Release and Unlock Keypad** /
+  **Take over and Lock keypad**, so it says what happens to remote control.
+
 ## 1.4.0 – 2026-12-09
 
 ### Keypad unlock
