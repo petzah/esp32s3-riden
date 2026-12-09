@@ -59,7 +59,7 @@ static riden::Snapshot rd6030() {
 
 int main(int argc, char **argv) {
   riden::Snapshot s = rd6030();
-  DongleInfo info{"rd6030", "2026.11.2", 3600, true, -61};
+  DongleInfo info{"rd6030", "2026.11.2", "", "", 3600, true, -61};
   std::string json = render_state(s, info);
   if (argc > 1 && std::strcmp(argv[1], "--dump") == 0) {
     std::puts(json.c_str());
@@ -77,6 +77,7 @@ int main(int argc, char **argv) {
   CHECK(json.find("\"presets\":[[1.00,2.00,3.00,4.00],null,") != std::string::npos);
   CHECK(json.find("\"buzzer\":null") != std::string::npos);  // settings not read yet
   CHECK(json.find("\"rssi\":-61") != std::string::npos);
+  CHECK(json.find("\"project\":\"\",\"version\":\"\"") != std::string::npos);  // no project set
 
   // No probe connected: the PSU reports -191 C -> null
   riden::Snapshot np = s;
@@ -173,8 +174,10 @@ int main(int argc, char **argv) {
   CHECK(!parse_wifi(params({{"ssid", ""}}), true, cmds, err));
   CHECK(!parse_wifi(params({{"ssid", std::string(33, 'x')}}), true, cmds, err));
   CHECK(!parse_wifi(params({{"ssid", "Lab"}}), false, cmds, err));
-  DongleInfo winfo{"rd6030", "2026.11.2", 1, true, -50, true, true, false, "Lab \"5G\"", "192.168.1.50"};
+  DongleInfo winfo{"rd6030", "2026.11.2", "petzah.esp32-ruiden", "1.0.0", 1, true, -50, true, true, false,
+                   "Lab \"5G\"", "192.168.1.50"};
   std::string wjson = render_state(s, winfo);
+  CHECK(wjson.find("\"project\":\"petzah.esp32-ruiden\",\"version\":\"1.0.0\"") != std::string::npos);
   CHECK(wjson.find("\"wifi\":{\"connected\":true,\"ap\":false,\"ssid\":\"Lab \\\"5G\\\"\",\"ip\":\"192.168.1.50\"}") !=
         std::string::npos);
   CHECK(json.find("\"wifi\":null") != std::string::npos);

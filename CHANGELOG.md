@@ -1,0 +1,29 @@
+# Changelog
+
+The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
+
+## 1.0.0 – 2026-12-09
+
+First release. Tested on a real RD6030 (PSU firmware 1.47) with an ESP32-S3 Super Mini.
+
+### ESPHome component (`components/riden`)
+- Own Modbus RTU master: one transaction at a time, CRC/exception checks, timeouts,
+  writes retried and sent ahead of polling, rapid changes merged.
+- Model auto-detection and scaling: RD6006/6006P, RK6006, RD6012/6012P, RD6018/6018P,
+  RD6024, RD6030.
+- Home Assistant entities: measurements, setpoints, OVP/OCP, output, PSU menu
+  settings, preset recall, status, diagnostics.
+- Disconnect detection with automatic model re-detection; PSU clock sync.
+- Rebooting the dongle never changes the PSU output.
+- An unconnected temperature probe (reported as -191 °C) shows as unavailable.
+
+### Web interface (`components/riden_web`)
+- Self-contained page at `/` and `/psu/`: control and live chart, presets M1–M9,
+  PSU menu settings, Modbus link settings, WiFi, status and release version.
+- POST-only control API with origin check; optional login.
+- Reachable at `http://192.168.4.1/psu/` while the setup hotspot is active.
+
+### Device configuration (`rd6030.yaml`)
+- WiFi provisioned on the device: Improv over USB, setup hotspot with captive
+  portal, or the web UI. Stored credentials survive firmware updates.
+- Encrypted API and OTA.

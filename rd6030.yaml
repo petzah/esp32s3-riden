@@ -7,6 +7,9 @@
 # PSU settings (System menu): Interface = TTL, Baudrate = ${baud_rate}, Address = 1
 
 substitutions:
+  # Release version: the single source. Shown in the web UI and in Home Assistant's
+  # device info. Bump it together with CHANGELOG.md and tag the commit vX.Y.Z.
+  version: "1.0.0"
   name: rd6030
   friendly_name: RD6030
   # Must match the "Baudrate" in the PSU menu.
@@ -24,8 +27,8 @@ esphome:
   friendly_name: ${friendly_name}
   comment: Riden RD6030 bench power supply
   project:
-    name: "local.riden-esphome"
-    version: "1.0.0"
+    name: "petzah.esp32-ruiden"
+    version: ${version}
 
 esp32:
   board: esp32-s3-devkitc-1

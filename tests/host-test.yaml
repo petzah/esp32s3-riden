@@ -2,6 +2,9 @@
 # See tests/README.md.
 esphome:
   name: riden-host-test
+  project:
+    name: "test.riden-host"
+    version: "0.0.0-test"
 
 host:
 

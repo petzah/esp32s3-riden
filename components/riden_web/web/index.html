@@ -17,6 +17,8 @@ header h1{font-size:17px;margin:0;font-weight:600}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--bad);display:inline-block}
 .dot.ok{background:var(--cv)}
 #conn{color:var(--muted);font-size:13px}
+.ver{color:var(--muted);font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+.ver:empty{display:none}
 nav{display:flex;gap:4px;margin-left:auto}
 nav button{background:none;border:0;padding:7px 12px;border-radius:8px;color:var(--muted);font:inherit;cursor:pointer}
 nav button.active{background:var(--bg);color:var(--fg);font-weight:600}
@@ -81,6 +83,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
   <span class="dot" id="dot"></span>
   <h1 id="title">Riden PSU</h1>
   <span id="conn">connecting…</span>
+  <span id="ver" class="ver"></span>
   <nav id="tabs">
     <button data-tab="control" class="active">Control</button>
     <button data-tab="presets">Presets</button>
@@ -193,8 +196,9 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
     <section class="card">
       <h2>Status</h2>
       <dl>
+        <dt>Dongle firmware</dt><dd id="dversion">–</dd>
         <dt>Model</dt><dd id="model">–</dd>
-        <dt>Firmware</dt><dd id="fw">–</dd>
+        <dt>PSU firmware</dt><dd id="fw">–</dd>
         <dt>Serial</dt><dd id="serial">–</dd>
         <dt>Requests</dt><dd id="reqs">–</dd>
         <dt>Poll interval</dt><dd id="interval">–</dd>
@@ -312,6 +316,10 @@ function render(s) {
   $("interval").textContent = (l.interval_ms / 1000) + " s";
   $("dname").textContent = s.dongle.name;
   $("esphome").textContent = s.dongle.esphome;
+  const ver = s.dongle.version;
+  $("ver").textContent = ver ? "v" + ver : "";
+  $("ver").title = s.dongle.project ? s.dongle.project + " " + ver : "";
+  $("dversion").textContent = ver ? ver + (s.dongle.project ? " (" + s.dongle.project + ")" : "") : "–";
   $("uptime").textContent = duration(s.dongle.uptime);
   $("rssi").textContent = s.dongle.rssi === null ? "–" : s.dongle.rssi + " dBm";
   const w = s.wifi;

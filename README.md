@@ -234,6 +234,18 @@ Tested with ESPHome 2026.11.2. The simulator follows the published register
 map. It has not been checked against a real RD6030, so the first run on the
 real PSU is still the real test.
 
+## Releases
+
+The release version is set once, in `rd6030.yaml` (`substitutions: version`). The
+firmware reports it in Home Assistant's device info, in the startup log, and on
+the web page (badge next to the title, and Dongle → Status). To make a release:
+
+1. Bump `version` in `rd6030.yaml` and add an entry to `CHANGELOG.md`.
+2. Commit, then `git tag -a vX.Y.Z -m "vX.Y.Z"` and push the tag.
+
+Release builds aren't attached to GitHub releases, because a built image embeds
+your `secrets.yaml` (API key, hotspot password). Build your own with `esphome compile rd6030.yaml`.
+
 ## Credits
 
 - [wildekek/rdtech-esphome](https://github.com/wildekek/rdtech-esphome): the ESPHome entity layout

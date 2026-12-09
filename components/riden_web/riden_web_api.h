@@ -177,6 +177,8 @@ inline void temperature(JsonWriter &j, const Snapshot &s, const char *k, uint16_
 struct DongleInfo {
   const char *name{""};
   const char *esphome_version{""};
+  const char *project_name{""};     // esphome: project: name, "" if not set
+  const char *project_version{""};  // esphome: project: version (the release version)
   uint32_t uptime_s{0};
   bool has_rssi{false};
   int rssi{0};
@@ -322,6 +324,10 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle) {
   j.string(dongle.name);
   j.key("esphome");
   j.string(dongle.esphome_version);
+  j.key("project");
+  j.string(dongle.project_name);
+  j.key("version");
+  j.string(dongle.project_version);
   j.key("uptime");
   j.integer(dongle.uptime_s);
   j.key("rssi");

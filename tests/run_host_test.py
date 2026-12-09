@@ -249,6 +249,9 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device) -> int
     c.check(st["presets"][0] == [5.0, 1.0, 6.0, 2.0], f"state: preset M1 read ({st['presets'][0]})")
     c.check(len(st["presets"]) == 9 and all(p is not None for p in st["presets"]), "state: all 9 presets read")
     c.check(st["settings"]["backlight"] == 5 and st["settings"]["buzzer"] is False, "state: settings match HA changes")
+    c.check(st["dongle"]["version"] == "0.0.0-test" and st["dongle"]["project"] == "test.riden-host",
+            f"state: release version ({st['dongle']['version']})")
+    c.check('id="ver"' in page and "dversion" in page, "page shows the release version")
 
     status, _, body = http("POST", "/api/set?voltage=7.5")
     c.check(status == 200 and json.loads(body)["ok"], "POST voltage=7.5 accepted")

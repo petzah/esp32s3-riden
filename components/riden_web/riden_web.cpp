@@ -59,6 +59,10 @@ bool RidenWeb::match(const char *url, size_t len, std::string &sub, std::string 
 void RidenWeb::dongle_info_(DongleInfo &info) {
   info.name = App.get_name().c_str();
   info.esphome_version = ESPHOME_VERSION;
+#ifdef ESPHOME_PROJECT_VERSION
+  info.project_name = ESPHOME_PROJECT_NAME;
+  info.project_version = ESPHOME_PROJECT_VERSION;
+#endif
   info.uptime_s = static_cast<uint32_t>(millis_64() / 1000);
 #ifdef USE_WIFI
   auto *wifi = wifi::global_wifi_component;
@@ -204,6 +208,9 @@ void RidenWeb::dump_config() {
                 this->base_path_.c_str(), ALIAS_PATH, this->username_ != nullptr ? "yes" : "no");
 #ifdef USE_HOST
   ESP_LOGCONFIG(TAG, "  Port: %u", this->port_);
+#endif
+#ifdef ESPHOME_PROJECT_VERSION
+  ESP_LOGCONFIG(TAG, "  Release: %s %s", ESPHOME_PROJECT_NAME, ESPHOME_PROJECT_VERSION);
 #endif
 }
 
