@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 1.6.0 – 2026-12-09
 
 ### Web UI
 - Chart hover, like Grafana: a crosshair at the same moment on every chart and a
