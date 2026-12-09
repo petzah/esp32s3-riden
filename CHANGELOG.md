@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 1.1.0 – 2026-12-09
 
 ### Web interface
 - Output power chart under the voltage/current chart, sharing its time window,
