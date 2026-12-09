@@ -2,6 +2,13 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+### Web interface
+- Temperature chart: internal and probe temperature on a shared °C axis that may go
+  below 0. A disconnected probe leaves a gap and shows "probe not connected".
+- The "Probe" measurement is now labelled "Probe Temperature".
+
 ## 1.2.1 – 2026-12-09
 
 ### Security

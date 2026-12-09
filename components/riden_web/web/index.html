@@ -7,9 +7,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232563eb'/%3E%3Cpath d='M9 2 4 9h3l-1 5 5-7H8z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--fg:#1d2330;--muted:#6b7280;--line:#e3e6eb;--accent:#2563eb;
---cv:#16a34a;--cc:#d97706;--bad:#dc2626;--off:#6b7280;--v:#2563eb;--i:#d97706;--p:#7c3aed;--e:#0d9488;--q:#db2777;--radius:10px}
+--cv:#16a34a;--cc:#d97706;--bad:#dc2626;--off:#6b7280;--v:#2563eb;--i:#d97706;--p:#7c3aed;--e:#0d9488;--q:#db2777;--t:#dc2626;--tp:#0891b2;--radius:10px}
 @media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2027;--fg:#e6e9ee;--muted:#9aa3af;--line:#2b323c;
---accent:#60a5fa;--v:#60a5fa;--i:#fbbf24;--p:#c084fc;--e:#2dd4bf;--q:#f472b6}}
+--accent:#60a5fa;--v:#60a5fa;--i:#fbbf24;--p:#c084fc;--e:#2dd4bf;--q:#f472b6;--t:#f87171;--tp:#22d3ee}}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
 header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -48,7 +48,7 @@ button:disabled{opacity:.5;cursor:default}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0}
 dt{color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nums}
 canvas{width:100%;height:240px;display:block}
-canvas#pchart,canvas#echart,canvas#qchart{height:170px}
+canvas#pchart,canvas#echart,canvas#qchart,canvas#tchart{height:170px}
 .subbar{display:flex;gap:14px;align-items:center;margin:14px 0 6px;font-size:13px;color:var(--muted);flex-wrap:wrap}
 .subbar b{display:inline-block;width:12px;height:3px;vertical-align:middle;margin-right:5px}
 .subbar .stats{margin-left:auto;font-variant-numeric:tabular-nums}
@@ -126,7 +126,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
       <dl>
         <dt>Input voltage</dt><dd id="vin">–</dd>
         <dt>Temperature</dt><dd id="tint">–</dd>
-        <dt>Probe</dt><dd id="text">–</dd>
+        <dt>Probe Temperature</dt><dd id="text">–</dd>
         <dt>Charge</dt><dd id="ah">–</dd>
         <dt>Energy</dt><dd id="wh">–</dd>
         <dt>Battery</dt><dd id="bat">–</dd>
@@ -150,6 +150,8 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
     <canvas id="echart"></canvas>
     <div class="subbar"><span><b style="background:var(--q)"></b>Charge</span><span class="stats" id="qstats"></span></div>
     <canvas id="qchart"></canvas>
+    <div class="subbar"><span><b style="background:var(--t)"></b>Temperature</span><span><b style="background:var(--tp)"></b>Probe Temperature</span><span class="stats" id="tstats"></span></div>
+    <canvas id="tchart"></canvas>
   </section>
 </main>
 
@@ -228,7 +230,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
 const $ = id => document.getElementById(id);
 let S = null;               // last state
 const dirty = new Set();    // inputs the user is editing
-const hist = [];            // [t, V, A, W, Wh, Ah]  (Wh/Ah null if not read yet)
+const hist = [];            // [t, V, A, W, Wh, Ah, °C, probe °C]  (null if not read / no probe)
 const HIST_MAX = 7200;
 let range = 300;
 
@@ -343,7 +345,7 @@ function render(s) {
 
   if (s.online && o.voltage !== null && o.current !== null) {
     hist.push([Date.now() / 1000, o.voltage, o.current, o.power !== null ? o.power : o.voltage * o.current,
-               s.battery.wh, s.battery.ah]);
+               s.battery.wh, s.battery.ah, o.temp_int, o.temp_ext]);
     if (hist.length > HIST_MAX) hist.shift();
   }
   drawChart();
@@ -384,6 +386,7 @@ function drawChart() {
   plot($("pchart"), pts, t0, [{idx: 3, col: col("--p"), side: "l", max: niceMax(Math.max(1, peak(3)))}]);
   counterChart($("echart"), $("estats"), pts, t0, 4, col("--e"), "Wh");
   counterChart($("qchart"), $("qstats"), pts, t0, 5, col("--q"), "Ah");
+  tempChart(pts, t0, col);
   // Peak and average over the samples in the visible window.
   $("pstats").textContent = pts.length
     ? "peak " + peak(3).toFixed(2) + " W · avg " + (pts.reduce((a, p) => a + p[3], 0) / pts.length).toFixed(2) + " W"
@@ -402,10 +405,25 @@ function counterChart(c, statsEl, pts, t0, idx, color, unit) {
     (delta >= 0 ? "+" : "") + delta.toFixed(3) + " " + unit + " in window";
 }
 
-// Axis bounds on 4 even, "nice" steps covering lo..hi (at least `span` wide), never below 0.
-function niceRange(lo, hi, span) {
+// Internal and probe temperature on one shared °C axis (labels in neutral colour).
+// The axis may go below 0; a missing probe leaves no line.
+function tempChart(pts, t0, col) {
+  const vals = pts.flatMap(p => [p[6], p[7]]).filter(v => v !== null && v !== undefined);
+  const [min, max] = vals.length ? niceRange(Math.min(...vals), Math.max(...vals), 10, true) : [0, 40];
+  const muted = col("--muted");
+  plot($("tchart"), pts, t0, [
+    {idx: 6, col: col("--t"), side: "l", min, max, labelCol: muted},
+    {idx: 7, col: col("--tp"), side: "l", min, max, labels: false},
+  ]);
+  const last = pts.length ? pts[pts.length - 1] : null, f = v => v === null || v === undefined ? null : v.toFixed(0) + " °C";
+  $("tstats").textContent = !last ? "" : "now " + (f(last[6]) || "–") + " · probe " + (f(last[7]) || "not connected");
+}
+
+// Axis bounds on 4 even, "nice" steps covering lo..hi (at least `span` wide), not below 0
+// unless `allowNegative`.
+function niceRange(lo, hi, span, allowNegative) {
   if (hi - lo < span) { const mid = (lo + hi) / 2; lo = mid - span / 2; hi = mid + span / 2; }
-  lo = Math.max(0, lo);
+  if (!allowNegative) lo = Math.max(0, lo);
   let step = niceMax((hi - lo) / 4), start = Math.floor(lo / step + 1e-9) * step;
   while (start + 4 * step < hi - 1e-9) { step = niceMax(step * 1.01); start = Math.floor(lo / step + 1e-9) * step; }
   return [start, start + 4 * step];
@@ -430,8 +448,9 @@ function plot(c, pts, t0, series) {
     const y = Y(k / 4, 1);
     g.strokeStyle = colLine; g.beginPath(); g.moveTo(pad.l, y); g.lineTo(w - pad.r, y); g.stroke();
     for (const s of series) {
+      if (s.labels === false) continue;  // shares another series' axis
       const lo = s.min || 0, step = (s.max - lo) / 4;
-      g.fillStyle = s.col;
+      g.fillStyle = s.labelCol || s.col;
       g.textAlign = s.side === "l" ? "right" : "left";
       g.fillText(tick(lo + step * k, step), s.side === "l" ? pad.l - 6 : w - pad.r + 6, y + 4);
     }
