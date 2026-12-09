@@ -170,7 +170,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device) -> int
     await expect("Output", eq(False), "output off")
     await expect("Preset", eq("M1"), "preset M1")
     await expect("Status", eq("Off"), "status Off")
-    await expect("Temperature", approx(31), "internal temperature 31 C")
+    await expect("Internal Temperature", approx(31), "internal temperature 31 C")
     await expect("Probe Temperature", approx(-4), "probe temperature -4 C (sign register)")
     await expect("Input Voltage", approx(62.5), "input voltage 62.50 V")
     await expect("Charge", approx(1.5, 0.0006), "charge 1.500 Ah")

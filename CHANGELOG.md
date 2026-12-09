@@ -20,7 +20,9 @@ The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagg
 ### Web UI
 - The keypad button now reads **Release and Unlock Keypad** /
   **Take over and Lock keypad**, so it says what happens to remote control.
-- "Temperature" is now "Internal Temperature".
+- "Temperature" is now "Internal Temperature", in the web UI and in Home Assistant.
+  Home Assistant creates a new entity for it (`sensor.rd6030_internal_temperature`).
+  The old `sensor.rd6030_temperature` keeps its history and can be deleted.
 
 ## 1.4.0 – 2026-12-09
 

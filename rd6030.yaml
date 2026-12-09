@@ -125,7 +125,7 @@ sensor:
     input_voltage:
       name: Input Voltage
     temperature:
-      name: Temperature
+      name: Internal Temperature
     probe_temperature:
       name: Probe Temperature
       disabled_by_default: true
