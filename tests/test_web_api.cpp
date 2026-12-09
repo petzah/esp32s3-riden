@@ -174,10 +174,10 @@ int main(int argc, char **argv) {
   CHECK(!parse_wifi(params({{"ssid", ""}}), true, cmds, err));
   CHECK(!parse_wifi(params({{"ssid", std::string(33, 'x')}}), true, cmds, err));
   CHECK(!parse_wifi(params({{"ssid", "Lab"}}), false, cmds, err));
-  DongleInfo winfo{"rd6030", "2026.11.2", "petzah.esp32-ruiden", "1.0.0", 1, true, -50, true, true, false,
+  DongleInfo winfo{"rd6030", "2026.11.2", "petzah.esp32s3-riden", "1.0.0", 1, true, -50, true, true, false,
                    "Lab \"5G\"", "192.168.1.50"};
   std::string wjson = render_state(s, winfo);
-  CHECK(wjson.find("\"project\":\"petzah.esp32-ruiden\",\"version\":\"1.0.0\"") != std::string::npos);
+  CHECK(wjson.find("\"project\":\"petzah.esp32s3-riden\",\"version\":\"1.0.0\"") != std::string::npos);
   CHECK(wjson.find("\"wifi\":{\"connected\":true,\"ap\":false,\"ssid\":\"Lab \\\"5G\\\"\",\"ip\":\"192.168.1.50\"}") !=
         std::string::npos);
   CHECK(json.find("\"wifi\":null") != std::string::npos);

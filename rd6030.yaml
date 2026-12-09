@@ -27,7 +27,7 @@ esphome:
   friendly_name: ${friendly_name}
   comment: Riden RD6030 bench power supply
   project:
-    name: "petzah.esp32-ruiden"
+    name: "petzah.esp32s3-riden"
     version: ${version}
 
 esp32:

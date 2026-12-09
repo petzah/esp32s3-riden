@@ -22,6 +22,21 @@ ESPHome **external component** (`components/riden`) that:
 - includes its own **web interface** (`components/riden_web`) for controlling
   and configuring the PSU directly from a browser, with or without Home Assistant
 
+## Screenshots
+
+The web interface running on a real RD6030 (v1.3.0), driving a load at 25 V.
+Serial number, WiFi network and IP address are masked.
+
+![Control tab: live readouts, setpoints, measurements, and voltage/current, power, energy, charge and temperature charts](docs/screenshots/control.png)
+
+| Presets | Settings |
+|---|---|
+| ![Presets tab: stored presets M1–M9 with save and recall](docs/screenshots/presets.png) | ![Settings tab: the PSU menu options](docs/screenshots/settings.png) |
+
+| Dongle | Phone, dark mode |
+|---|---|
+| ![Dongle tab: PSU link, WiFi and status](docs/screenshots/dongle.png) | <img src="docs/screenshots/phone-dark.png" alt="Control tab on a phone in dark mode" width="300"> |
+
 ## Entities
 
 | Kind | Entities |
