@@ -269,7 +269,7 @@ function render(s) {
   $("mode").textContent = mode; $("mode").className = "badge " + mode;
   $("lock").classList.toggle("hidden", !o.keypad_locked);
 
-  for (const [k, v, d, max] of [["voltage", o.v_set, vd, info.v_max], ["current", o.i_set, id, info.i_max],
+  for (const [k, v, d, max] of [["voltage", o.v_set, vd, info.v_max * 1.02], ["current", o.i_set, id, info.i_max * 1.02],
                                 ["ovp", o.ovp, vd, info.v_max * 1.1], ["ocp", o.ocp, id, info.i_max * 1.1]]) {
     const el = $("in-" + k);
     el.step = Math.pow(10, -d).toFixed(d); el.max = max.toFixed(2);

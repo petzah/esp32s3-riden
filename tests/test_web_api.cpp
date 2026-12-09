@@ -78,6 +78,12 @@ int main(int argc, char **argv) {
   CHECK(json.find("\"buzzer\":null") != std::string::npos);  // settings not read yet
   CHECK(json.find("\"rssi\":-61") != std::string::npos);
 
+  // No probe connected: the PSU reports -191 C -> null
+  riden::Snapshot np = s;
+  np.regs[35] = 191;
+  CHECK(render_state(np, info).find("\"temp_ext\":null") != std::string::npos);
+  CHECK(riden::temperature_valid(-4) && !riden::temperature_valid(-191));
+
   // JSON string escaping
   JsonWriter j;
   j.begin_object();
@@ -99,9 +105,12 @@ int main(int argc, char **argv) {
   CHECK(cmds.size() == 2 && cmds[0].reg == 8 && cmds[0].values[0] == 2345 && cmds[1].reg == 9 &&
         cmds[1].values[0] == 150);
 
-  // Range checks
+  // Range checks (setpoints may go 2 % over the rating: 61.2 V / 30.6 A)
   cmds.clear();
-  CHECK(!parse_set(params({{"voltage", "60.5"}}), s, cmds, err) && cmds.empty());
+  CHECK(!parse_set(params({{"voltage", "61.5"}}), s, cmds, err) && cmds.empty());
+  CHECK(!parse_set(params({{"current", "30.7"}}), s, cmds, err) && cmds.empty());
+  CHECK(parse_set(params({{"current", "30.1"}}), s, cmds, err) && cmds.back().values[0] == 3010);
+  cmds.clear();
   CHECK(!parse_set(params({{"current", "-1"}}), s, cmds, err));
   CHECK(!parse_set(params({{"current", "abc"}}), s, cmds, err));
   CHECK(!parse_set(params({{"voltage", "nan"}}), s, cmds, err));
@@ -131,6 +140,9 @@ int main(int argc, char **argv) {
   CHECK(parse_preset(params({{"n", "2"}, {"v", "5"}, {"i", "1"}, {"ovp", "6"}, {"ocp", "2"}}), s, cmds, err));
   CHECK(cmds.size() == 1 && cmds[0].reg == 88 && cmds[0].values.size() == 4 && cmds[0].values[0] == 500 &&
         cmds[0].values[3] == 200);
+  // Factory RD6030 preset values (30.1 A) must save unchanged
+  CHECK(parse_preset(params({{"n", "9"}, {"v", "5"}, {"i", "30.1"}, {"ovp", "62"}, {"ocp", "30.2"}}), s, cmds, err));
+  CHECK(cmds.back().reg == 116 && cmds.back().values[1] == 3010);
   CHECK(!parse_preset(params({{"n", "0"}, {"v", "5"}, {"i", "1"}, {"ovp", "6"}, {"ocp", "2"}}), s, cmds, err));
   CHECK(!parse_preset(params({{"n", "2"}, {"v", "5"}, {"i", "1"}, {"ovp", "6"}}), s, cmds, err));
 

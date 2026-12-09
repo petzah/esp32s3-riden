@@ -543,8 +543,10 @@ void Riden::handle_battery_() {
     this->battery_mode_->publish_state(r[reg::BATTERY_MODE] != 0);
   if (this->battery_voltage_ != nullptr)
     this->battery_voltage_->publish_state(this->decode(Scale::VOLTAGE, r[reg::V_BAT]));
-  if (this->probe_temperature_ != nullptr)
-    this->probe_temperature_->publish_state(decode_temperature(r[reg::TEMP_EXT_SIGN], r[reg::TEMP_EXT_VALUE]));
+  if (this->probe_temperature_ != nullptr) {
+    float t = decode_temperature(r[reg::TEMP_EXT_SIGN], r[reg::TEMP_EXT_VALUE]);
+    this->probe_temperature_->publish_state(temperature_valid(t) ? t : NAN);  // NAN: no probe connected
+  }
   if (this->charge_ != nullptr)
     this->charge_->publish_state(combine32(r[reg::AH_HI], r[reg::AH_LO]) / 1000.0f);
   if (this->energy_ != nullptr)

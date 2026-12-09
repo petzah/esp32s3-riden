@@ -164,8 +164,9 @@ inline void raw(JsonWriter &j, const Snapshot &s, const char *k, uint16_t r) {
 
 inline void temperature(JsonWriter &j, const Snapshot &s, const char *k, uint16_t sign_reg) {
   j.key(k);
-  if (has(s, sign_reg) && has(s, sign_reg + 1)) {
-    j.number(riden::decode_temperature(s.regs[sign_reg], s.regs[sign_reg + 1]), 0);
+  float t = riden::decode_temperature(s.regs[sign_reg], s.regs[sign_reg + 1]);
+  if (has(s, sign_reg) && has(s, sign_reg + 1) && riden::temperature_valid(t)) {
+    j.number(t, 0);
   } else {
     j.null();
   }
@@ -398,7 +399,10 @@ inline std::string fmt(const char *format, ...) {
 
 }  // namespace detail
 
-// Limits accepted for OVP/OCP, relative to the rated output.
+// Limits accepted relative to the rated output. The PSU enforces its own limits;
+// these only catch typos. Setpoints may exceed the rating slightly: an RD6030's
+// factory presets hold 30.1 A.
+static const float SETPOINT_HEADROOM = 1.02f;
 static const float PROTECTION_HEADROOM = 1.1f;
 
 // Validates a POST to api/set. Every present parameter becomes one command;
@@ -413,8 +417,8 @@ inline bool parse_set(const ParamGetter &get, const Snapshot &s, std::vector<Com
   };
   const ModelInfo &m = s.model;
   const Scaled scaled_params[] = {
-      {"voltage", reg::V_SET, true, m.v_max},
-      {"current", reg::I_SET, false, m.i_max},
+      {"voltage", reg::V_SET, true, m.v_max * SETPOINT_HEADROOM},
+      {"current", reg::I_SET, false, m.i_max * SETPOINT_HEADROOM},
       {"ovp", reg::OVP, true, m.v_max * PROTECTION_HEADROOM},
       {"ocp", reg::OCP, false, m.i_max * PROTECTION_HEADROOM},
   };
@@ -507,8 +511,8 @@ inline bool parse_preset(const ParamGetter &get, const Snapshot &s, std::vector<
     float max;
   };
   const Field fields[] = {
-      {"v", true, m.v_max},
-      {"i", false, m.i_max},
+      {"v", true, m.v_max * SETPOINT_HEADROOM},
+      {"i", false, m.i_max * SETPOINT_HEADROOM},
       {"ovp", true, m.v_max * PROTECTION_HEADROOM},
       {"ocp", false, m.i_max * PROTECTION_HEADROOM},
   };

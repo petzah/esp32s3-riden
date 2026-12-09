@@ -258,7 +258,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device) -> int
     status, _, body = http("GET", "/api/set?voltage=7")
     c.check(status == 405, f"GET on a control endpoint refused ({status})")
     status, _, body = http("POST", "/api/set?voltage=99")
-    c.check(status == 400 and "between 0 and 60" in json.loads(body)["error"], "out-of-range voltage refused")
+    c.check(status == 400 and "between 0 and 61.20" in json.loads(body)["error"], "out-of-range voltage refused")
     status, _, body = http("POST", "/api/set?voltage=5&backlight=9")
     c.check(status == 400, "request with one bad parameter refused")
 
