@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 1.7.0 – 2026-12-09
 
 ### Web UI
 - New **Input Voltage** chart, below Power, with now/min/max for the visible
