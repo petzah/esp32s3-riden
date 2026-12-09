@@ -47,7 +47,12 @@ button.b.ghost{background:none;color:var(--accent)}
 button:disabled{opacity:.5;cursor:default}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0}
 dt{color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nums}
-canvas{width:100%;height:240px;display:block}
+canvas{width:100%;height:240px;display:block;touch-action:pan-y}
+#tip{position:fixed;z-index:20;pointer-events:none;display:none;background:var(--card);color:var(--fg);border:1px solid var(--line);
+  border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.5;box-shadow:0 4px 14px rgba(0,0,0,.18);white-space:nowrap}
+#tip .t{color:var(--muted)}
+#tip b{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+#tip .v{font-variant-numeric:tabular-nums;font-weight:600;margin-left:10px;float:right}
 canvas#pchart,canvas#echart,canvas#qchart,canvas#tchart{height:170px}
 .subbar{display:flex;gap:14px;align-items:center;margin:14px 0 6px;font-size:13px;color:var(--muted);flex-wrap:wrap}
 .subbar b{display:inline-block;width:12px;height:3px;vertical-align:middle;margin-right:5px}
@@ -158,6 +163,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
     <div class="subbar"><span><b style="background:var(--t)"></b>Internal Temperature</span><span><b style="background:var(--tp)"></b>Probe Temperature</span><span class="stats" id="tstats"></span></div>
     <canvas id="tchart"></canvas>
   </section>
+  <div id="tip"></div>
 </main>
 
 <main id="tab-presets" class="hidden">
@@ -417,14 +423,17 @@ function drawChart() {
   const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n);
   const t0 = Date.now() / 1000 - range;
   const pts = hist.filter(p => p[0] >= t0);
+  const vdec = S && S.info.v_decimals !== undefined ? S.info.v_decimals : 2, idec = S && S.info.i_decimals !== undefined ? S.info.i_decimals : 2;
+  hoverT = hover ? t0 + hover.frac * range : null;
+  $("tip").style.display = "none";  // shown again by the hovered chart's plot()
   const peak = k => Math.max(0, ...pts.map(p => p[k]));
   plot($("chart"), pts, t0, [
-    {idx: 1, col: col("--v"), side: "l", max: niceMax(Math.max(1, peak(1)))},
-    {idx: 2, col: col("--i"), side: "r", max: niceMax(Math.max(0.1, peak(2)))},
+    {idx: 1, col: col("--v"), side: "l", max: niceMax(Math.max(1, peak(1))), name: "Voltage", unit: "V", dec: vdec},
+    {idx: 2, col: col("--i"), side: "r", max: niceMax(Math.max(0.1, peak(2))), name: "Current", unit: "A", dec: idec},
   ]);
-  plot($("pchart"), pts, t0, [{idx: 3, col: col("--p"), side: "l", max: niceMax(Math.max(1, peak(3)))}]);
-  counterChart($("echart"), $("estats"), pts, t0, 4, col("--e"), "Wh");
-  counterChart($("qchart"), $("qstats"), pts, t0, 5, col("--q"), "Ah");
+  plot($("pchart"), pts, t0, [{idx: 3, col: col("--p"), side: "l", max: niceMax(Math.max(1, peak(3))), name: "Power", unit: "W", dec: 2}]);
+  counterChart($("echart"), $("estats"), pts, t0, 4, col("--e"), "Wh", "Energy");
+  counterChart($("qchart"), $("qstats"), pts, t0, 5, col("--q"), "Ah", "Charge");
   tempChart(pts, t0, col);
   // Peak and average over the samples in the visible window.
   $("pstats").textContent = pts.length
@@ -434,11 +443,12 @@ function drawChart() {
 
 // A cumulative counter (Wh, Ah): the axis spans the visible values rather than starting at 0,
 // so a small rise on top of a large total stays visible.
-function counterChart(c, statsEl, pts, t0, idx, color, unit) {
+function counterChart(c, statsEl, pts, t0, idx, color, unit, name) {
   const vals = pts.map(p => p[idx]).filter(v => v !== null && v !== undefined);
-  if (!vals.length) { statsEl.textContent = ""; plot(c, pts, t0, [{idx, col: color, side: "l", min: 0, max: 1}]); return; }
+  const info = {name, unit, dec: 3};
+  if (!vals.length) { statsEl.textContent = ""; plot(c, pts, t0, [{idx, col: color, side: "l", min: 0, max: 1, ...info}]); return; }
   const [min, max] = niceRange(Math.min(...vals), Math.max(...vals), 0.04);
-  plot(c, pts, t0, [{idx, col: color, side: "l", min, max}]);
+  plot(c, pts, t0, [{idx, col: color, side: "l", min, max, ...info}]);
   const delta = vals[vals.length - 1] - vals[0];
   statsEl.textContent = "now " + vals[vals.length - 1].toFixed(3) + " " + unit + " · " +
     (delta >= 0 ? "+" : "") + delta.toFixed(3) + " " + unit + " in window";
@@ -451,8 +461,8 @@ function tempChart(pts, t0, col) {
   const [min, max] = vals.length ? niceRange(Math.min(...vals), Math.max(...vals), 10, true) : [0, 40];
   const muted = col("--muted");
   plot($("tchart"), pts, t0, [
-    {idx: 6, col: col("--t"), side: "l", min, max, labelCol: muted},
-    {idx: 7, col: col("--tp"), side: "l", min, max, labels: false},
+    {idx: 6, col: col("--t"), side: "l", min, max, labelCol: muted, name: "Internal", unit: "°C", dec: 0},
+    {idx: 7, col: col("--tp"), side: "l", min, max, labels: false, name: "Probe", unit: "°C", dec: 0},
   ]);
   const last = pts.length ? pts[pts.length - 1] : null, f = v => v === null || v === undefined ? null : v.toFixed(0) + " °C";
   $("tstats").textContent = !last ? "" : "now " + (f(last[6]) || "–") + " · probe " + (f(last[7]) || "not connected");
@@ -527,7 +537,85 @@ function plot(c, pts, t0, series) {
     flush();
     g.stroke();
   }
+  c._view = {pad, w};
+  if (hoverT !== null) crosshair(c, g, pts, series, X, Y, h, pad, gap, colMuted);
 }
+
+// ---- hover: a crosshair at the same time on every chart, values in a tooltip (like Grafana) ----
+let hover = null;   // {frac: 0..1 across the plot area, canvas, x, y (client coords)}
+let hoverT = null;  // the time under the pointer, set by drawChart()
+let hoverFrame = 0;
+
+// The sample closest to time t (pts is sorted by time), or null.
+function nearest(pts, t) {
+  let lo = 0, hi = pts.length - 1;
+  if (hi < 0) return null;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (pts[mid][0] < t) lo = mid + 1; else hi = mid; }
+  return lo > 0 && t - pts[lo - 1][0] < pts[lo][0] - t ? pts[lo - 1] : pts[lo];
+}
+
+function crosshair(c, g, pts, series, X, Y, h, pad, gap, colMuted) {
+  const p = nearest(pts, hoverT);
+  const ok = p && Math.abs(p[0] - hoverT) <= gap;  // no sample near the pointer: no values
+  const x = ok ? X(p[0]) : X(hoverT);
+  g.save();
+  g.strokeStyle = colMuted; g.lineWidth = 1; g.setLineDash([4, 3]);
+  g.beginPath(); g.moveTo(x, pad.t); g.lineTo(x, h - pad.b); g.stroke();
+  g.restore();
+  const rows = [];
+  for (const s of series) {
+    const v = ok ? p[s.idx] : null;
+    if (v === null || v === undefined) { rows.push([s, null]); continue; }
+    const lo = s.min || 0, y = Y(v - lo, s.max - lo);
+    g.fillStyle = s.col; g.beginPath(); g.arc(x, y, 3.5, 0, 2 * Math.PI); g.fill();
+    g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--card"); g.lineWidth = 1.5; g.stroke();
+    rows.push([s, v]);
+  }
+  if (hover && hover.canvas === c) showTip(ok ? p[0] : hoverT, rows);
+}
+
+function showTip(t, rows) {
+  const tip = $("tip"), d = new Date(t * 1000), ago = Math.max(0, Math.round(Date.now() / 1000 - t));
+  const pad2 = n => String(n).padStart(2, "0");
+  const agoText = ago < 60 ? ago + " s ago" : Math.floor(ago / 60) + " min " + pad2(ago % 60) + " s ago";
+  let html = '<div class="t">' + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds()) + " · " + agoText + "</div>";
+  for (const [s, v] of rows) {
+    html += '<div><b style="background:' + s.col + '"></b>' + s.name + '<span class="v">' +
+      (v === null ? "–" : v.toFixed(s.dec) + " " + s.unit) + "</span></div>";
+  }
+  tip.innerHTML = html;
+  tip.style.display = "block";
+  // Next to the pointer, flipped to stay on screen.
+  const r = tip.getBoundingClientRect();
+  let left = hover.x + 14, top = hover.y + 14;
+  if (left + r.width > innerWidth - 4) left = hover.x - r.width - 14;
+  if (top + r.height > innerHeight - 4) top = hover.y - r.height - 14;
+  tip.style.left = Math.max(4, left) + "px"; tip.style.top = Math.max(4, top) + "px";
+}
+
+function redrawSoon() {
+  if (!hoverFrame) hoverFrame = requestAnimationFrame(() => { hoverFrame = 0; drawChart(); });
+}
+
+for (const id of ["chart", "pchart", "echart", "qchart", "tchart"]) {
+  const c = $(id);
+  const track = e => {
+    const v = c._view;
+    if (!v) return;
+    const x = e.clientX - c.getBoundingClientRect().left;
+    const frac = (x - v.pad.l) / (v.w - v.pad.l - v.pad.r);
+    hover = frac < 0 || frac > 1 ? null : {frac, canvas: c, x: e.clientX, y: e.clientY};
+    redrawSoon();
+  };
+  c.addEventListener("pointermove", track);
+  c.addEventListener("pointerdown", track);
+  c.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { hover = null; redrawSoon(); } });
+}
+// Touch: the crosshair stays after lifting the finger until you tap elsewhere or scroll.
+document.addEventListener("pointerdown", e => {
+  if (hover && !(e.target instanceof HTMLCanvasElement)) { hover = null; redrawSoon(); }
+});
+addEventListener("scroll", () => { if (hover && hover.canvas) { hover = null; redrawSoon(); } }, {passive: true});
 
 // Format an axis value with just enough decimals for the tick step (2.5 -> "2.5", 5 -> "5").
 function tick(v, step) {

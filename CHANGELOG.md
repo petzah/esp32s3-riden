@@ -2,6 +2,13 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+### Web UI
+- Chart hover, like Grafana: a crosshair at the same moment on every chart and a
+  tooltip with the time and that chart's values (V/A, W, Wh, Ah, °C). On a phone,
+  tap or drag sideways on a chart; tap elsewhere to hide it.
+
 ## 1.5.1 – 2026-12-09
 
 ### Fixed

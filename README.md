@@ -89,11 +89,11 @@ unavailable in Home Assistant, while the web UI keeps updating at full speed.
 ## Web interface
 
 Open `http://rd6030.local/` (or the dongle's IP address). The page lives in the
-firmware (about 11 KB gzipped) and loads nothing from the internet. It has four tabs:
+firmware (about 13 KB gzipped) and loads nothing from the internet. It has four tabs:
 
 | Tab | What you can do |
 |---|---|
-| Control | Live V / A / W readouts, CV/CC/OVP/OCP badge, output on/off, voltage/current setpoints, OVP/OCP limits, input voltage, internal and probe temperature, Ah/Wh, keypad release, and live charts of V/A, power, energy, charge and temperature (1 min – 2 h, kept in the browser, refreshed at the poll rate) |
+| Control | Live V / A / W readouts, CV/CC/OVP/OCP badge, output on/off, voltage/current setpoints, OVP/OCP limits, input voltage, internal and probe temperature, Ah/Wh, keypad release, and live charts of V/A, power, energy, charge and temperature (1 min – 2 h, kept in the browser, refreshed at the poll rate; hover or tap for the values at any moment) |
 | Presets | Edit the stored presets M1–M9 (V, I, OVP, OCP) and recall them |
 | Settings | All the PSU menu options: key beep, output on at power-up, confirm preset recall, keep output on at recall, boot logo, backlight, language, plus syncing the clock |
 | Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval, request statistics and PSU response time, model/firmware/serial, uptime, WiFi signal |
