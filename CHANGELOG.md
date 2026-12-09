@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 1.4.0 – 2026-12-09
 
 ### Keypad unlock
 - The stock Riden firmware locks the front-panel keypad while it is being polled
