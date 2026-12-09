@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 1.2.0 – 2026-12-09
 
 ### Web interface
 - Energy (Wh) and charge (Ah) charts under the power chart, sharing its time window.
