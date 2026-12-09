@@ -102,11 +102,31 @@ Home Assistant and the web page work side by side. A setting changed in either
 one shows up in the other on the next poll. Measurements reach Home Assistant at
 the **HA Reporting** interval.
 
+### Chart history
+
+The charts keep up to 2 hours, from two sources:
+
+- **The browser** saves its own samples, taken at the poll rate, in its
+  localStorage. A refresh, or closing and reopening the page, keeps them. Each
+  browser keeps its own copy.
+- **The dongle** keeps a coarser history in RAM: one sample every 5 s (V/A/W and
+  input voltage averaged over those 5 s), 2 hours deep, about 40 KB. It is
+  **never written to flash** and is lost when the dongle restarts. When a page
+  opens, it fetches this history (`GET /api/history`) and uses it to fill the time
+  when no page was open.
+
+**Clear** empties the chart in that browser, and the dongle's older samples aren't
+merged back on the next load. Nothing is recorded while the PSU is disconnected or
+the keypad is released, so those times show as gaps.
+
 ```yaml
 riden_web:
   path: /                # default; use e.g. /psu if you also keep ESPHome's web_server
   username: admin        # optional login (Basic auth)
   password: !secret web_password
+  history:               # RAM only; interval: 0s turns it off
+    interval: 5s         # one averaged sample per interval (at least 1s)
+    length: 2h           # at most 2880 samples (length / interval)
 ```
 
 Notes:

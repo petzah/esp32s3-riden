@@ -1,5 +1,6 @@
 #include "riden_web.h"
 
+#include <algorithm>
 #include <cinttypes>
 
 #include "esphome/core/application.h"
@@ -111,6 +112,17 @@ void RidenWeb::handle(bool is_post, const std::string &prefix, const std::string
     response.body = render_state(snap, info);
     return;
   }
+  if (sub == "/api/history") {
+    std::string text;
+    uint32_t after = 0, limit = 0;
+    if (params("after", text) && !detail::parse_uint(text, after))
+      after = 0;
+    if (params("limit", text) && !detail::parse_uint(text, limit))
+      limit = 0;
+    LockGuard guard(this->history_mutex_);
+    response.body = render_history(this->history_, snap, millis(), this->history_interval_ms_, after, limit);
+    return;
+  }
 
   bool (*parser)(const ParamGetter &, const riden::Snapshot &, std::vector<Command> &, std::string &) = nullptr;
   if (sub == "/api/set") {
@@ -194,10 +206,53 @@ void RidenWeb::execute_(const Command &command) {
   }
 }
 
+void RidenWeb::init_history_() {
+  if (this->history_interval_ms_ == 0 || this->history_samples_ == 0)
+    return;
+  LockGuard guard(this->history_mutex_);
+  this->history_.init(this->history_samples_);
+  this->last_sample_ms_ = millis();
+}
+
+// Once a second, add the current readings to the bucket; once per history interval,
+// store the bucket as one sample. Nothing is recorded while the PSU is offline or the
+// keypad is released, so those times stay gaps.
+void RidenWeb::record_history_() {
+  if (this->history_.capacity() == 0)
+    return;
+  const uint32_t now = millis();
+  auto *psu = this->parent_;
+  if (now - this->last_reading_ms_ >= std::min<uint32_t>(1000, this->history_interval_ms_)) {
+    this->last_reading_ms_ = now;
+    if (psu->is_online() && psu->is_model_detected() && psu->is_remote_control() &&
+        psu->has_register(riden::reg::V_OUT) && psu->has_register(riden::reg::V_IN)) {
+      this->bucket_.add(psu->get_register(riden::reg::V_OUT), psu->get_register(riden::reg::I_OUT),
+                        riden::combine32(psu->get_register(riden::reg::P_OUT_HI), psu->get_register(riden::reg::P_OUT_LO)),
+                        psu->get_register(riden::reg::V_IN));
+    }
+  }
+  if (now - this->last_sample_ms_ < this->history_interval_ms_)
+    return;
+  this->last_sample_ms_ = now;
+  if (this->bucket_.empty())
+    return;
+  const HistorySample sample = this->bucket_.take(
+      now, riden::combine32(psu->get_register(riden::reg::AH_HI), psu->get_register(riden::reg::AH_LO)),
+      riden::combine32(psu->get_register(riden::reg::WH_HI), psu->get_register(riden::reg::WH_LO)),
+      history_temperature(psu->get_register(riden::reg::TEMP_INT_SIGN), psu->get_register(riden::reg::TEMP_INT_VALUE)),
+      psu->has_register(riden::reg::TEMP_EXT_VALUE)
+          ? history_temperature(psu->get_register(riden::reg::TEMP_EXT_SIGN),
+                                psu->get_register(riden::reg::TEMP_EXT_VALUE))
+          : HISTORY_NO_TEMP);
+  LockGuard guard(this->history_mutex_);
+  this->history_.push(sample);
+}
+
 void RidenWeb::loop() {
 #ifdef USE_HOST
   this->host_server_poll_();
 #endif
+  this->record_history_();
   std::vector<Command> commands;
   {
     LockGuard guard(this->pending_mutex_);
@@ -213,8 +268,10 @@ void RidenWeb::dump_config() {
   ESP_LOGCONFIG(TAG,
                 "Riden web UI:\n"
                 "  Path: %s/ (also %s/)\n"
-                "  Authentication: %s",
-                this->base_path_.c_str(), ALIAS_PATH, this->username_ != nullptr ? "yes" : "no");
+                "  Authentication: %s\n"
+                "  History (RAM): %u samples, every %" PRIu32 " ms",
+                this->base_path_.c_str(), ALIAS_PATH, this->username_ != nullptr ? "yes" : "no",
+                unsigned(this->history_.capacity()), this->history_interval_ms_);
 #ifdef USE_HOST
   ESP_LOGCONFIG(TAG, "  Port: %u", this->port_);
 #endif
@@ -284,6 +341,7 @@ class RidenWebHandler : public AsyncWebHandler {
 };
 
 void RidenWeb::setup() {
+  this->init_history_();
   auto *base = web_server_base::global_web_server_base;
 #ifdef USE_WEBSERVER_AUTH
   if (this->username_ != nullptr) {
@@ -306,6 +364,7 @@ void RidenWeb::setup() {
 #ifdef USE_HOST
 
 void RidenWeb::setup() {
+  this->init_history_();
   this->listen_fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
   int one = 1;
   setsockopt(this->listen_fd_, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));

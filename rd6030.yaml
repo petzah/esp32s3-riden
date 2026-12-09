@@ -84,6 +84,11 @@ improv_serial:
 # PSU web UI on http://rd6030.local/ (control, chart, presets, PSU menu settings,
 # link settings). Works without Home Assistant and without internet access.
 riden_web:
+  # Measurement history kept in RAM only (never in flash) for the web UI's charts,
+  # so they show what happened while no page was open. ~40 KB of RAM.
+  history:
+    interval: 5s
+    length: 2h
   # Uncomment to require a login:
   # username: admin
   # password: !secret web_password

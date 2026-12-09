@@ -8,6 +8,7 @@
 #include "esphome/core/helpers.h"
 #include "esphome/components/riden/riden.h"
 
+#include "history.h"
 #include "riden_web_api.h"
 
 namespace esphome {
@@ -25,6 +26,7 @@ struct HttpResponse {
 // Web UI for a Riden PSU: serves the page and a small JSON API.
 //   GET  <path>/            the UI
 //   GET  <path>/api/state   full state as JSON
+//   GET  <path>/api/history recent measurements kept in RAM: after=<seq>, limit=<n> (paged)
 //   POST <path>/api/set     voltage, current, ovp, ocp, output, buzzer, logo, boot_power,
 //                           take_ok, take_out, backlight, language, recall, sync_clock,
 //                           remote (0 = pause polling so the PSU keypad unlocks, 1 = resume)
@@ -54,6 +56,11 @@ class RidenWeb : public Component, public Parented<riden::Riden> {
     this->index_size_ = size;
   }
   void set_port(uint16_t port) { this->port_ = port; }
+  // RAM history: one averaged sample every `interval_ms`, `samples` kept (0 = off).
+  void set_history(uint32_t interval_ms, size_t samples) {
+    this->history_interval_ms_ = interval_ms;
+    this->history_samples_ = samples;
+  }
 
   const std::string &get_base_path() const { return this->base_path_; }
   const char *get_username() const { return this->username_; }
@@ -70,6 +77,8 @@ class RidenWeb : public Component, public Parented<riden::Riden> {
   void queue_(std::vector<Command> &commands);
   void dongle_info_(DongleInfo &info);
   void execute_(const Command &command);
+  void init_history_();
+  void record_history_();
 #ifdef USE_HOST
   void host_server_poll_();
   int listen_fd_{-1};
@@ -84,6 +93,15 @@ class RidenWeb : public Component, public Parented<riden::Riden> {
 
   Mutex pending_mutex_;
   std::vector<Command> pending_;
+
+  // History in RAM only. Written by loop(), read by the HTTP task.
+  uint32_t history_interval_ms_{5000};
+  size_t history_samples_{1440};
+  Mutex history_mutex_;
+  HistoryBuffer history_;
+  HistoryBucket bucket_;
+  uint32_t last_reading_ms_{0};
+  uint32_t last_sample_ms_{0};
 };
 
 }  // namespace riden_web

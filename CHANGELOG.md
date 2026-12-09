@@ -2,6 +2,18 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+### Chart history survives a refresh
+- **Browser:** the web UI saves its chart history (up to 2 h at the poll rate) in
+  localStorage and restores it when the page is reloaded or reopened.
+- **Dongle:** the dongle keeps its own history **in RAM only (never in flash)**: one
+  averaged sample every 5 s, 2 h deep (about 40 KB, lost on restart). Served at
+  `GET /api/history`. A page that opens fills the time no page was open from it.
+  Configure with `riden_web: history: {interval, length}`, or `interval: 0s` to
+  turn it off.
+- **Clear** also forgets the stored history in that browser.
+
 ## 1.7.1 – 2026-12-09
 
 ### Fixed

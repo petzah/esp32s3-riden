@@ -46,6 +46,40 @@ def _register_sockets(config):
     return config
 
 
+CONF_HISTORY = "history"
+CONF_INTERVAL = "interval"
+CONF_LENGTH = "length"
+# Same bound as HISTORY_MAX_SAMPLES in history.h (about 80 KB of RAM).
+HISTORY_MAX_SAMPLES = 2880
+
+
+def _validate_history(config):
+    interval = config[CONF_INTERVAL].total_milliseconds
+    if interval == 0:
+        return config
+    if interval < 1000:
+        raise cv.Invalid("history interval must be 0s (off) or at least 1s", path=[CONF_INTERVAL])
+    samples = config[CONF_LENGTH].total_milliseconds // interval
+    if not 1 <= samples <= HISTORY_MAX_SAMPLES:
+        raise cv.Invalid(
+            f"history length / interval gives {samples} samples; allowed 1..{HISTORY_MAX_SAMPLES}",
+            path=[CONF_LENGTH],
+        )
+    return config
+
+
+# Measurement history kept in RAM only (never written to flash), so a page opened
+# later can show what happened while no page was open. Lost when the dongle restarts.
+HISTORY_SCHEMA = cv.All(
+    cv.Schema(
+        {
+            cv.Optional(CONF_INTERVAL, default="5s"): cv.positive_time_period_milliseconds,
+            cv.Optional(CONF_LENGTH, default="2h"): cv.positive_time_period_milliseconds,
+        }
+    ),
+    _validate_history,
+)
+
 CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
@@ -56,6 +90,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Inclusive(CONF_PASSWORD, "auth"): cv.string_strict,
             # Host (test) builds only; on ESP32 the web_server_base port applies.
             cv.Optional(CONF_PORT, default=8080): cv.port,
+            cv.Optional(CONF_HISTORY, default={}): HISTORY_SCHEMA,
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.only_on(["esp32", "host"]),
@@ -98,6 +133,10 @@ async def to_code(config):
         cg.add(var.set_credentials(config[CONF_USERNAME], config[CONF_PASSWORD]))
     if CORE.is_host:
         cg.add(var.set_port(config[CONF_PORT]))
+    history = config[CONF_HISTORY]
+    interval = history[CONF_INTERVAL].total_milliseconds
+    samples = history[CONF_LENGTH].total_milliseconds // interval if interval else 0
+    cg.add(var.set_history(interval, samples))
 
     if "web_server" not in CORE.config:
         # captive_portal always pulls in ESPHome's HTTP firmware upload (POST /update).

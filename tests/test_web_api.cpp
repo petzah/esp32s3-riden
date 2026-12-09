@@ -6,6 +6,7 @@
 #include <string>
 
 #include "../components/riden_web/riden_web_api.h"
+#include "../components/riden_web/history.h"
 
 using namespace esphome;
 using namespace esphome::riden_web;
@@ -247,6 +248,55 @@ int main(int argc, char **argv) {
   CHECK(wjson.find("\"wifi\":{\"connected\":true,\"ap\":false,\"ssid\":\"Lab \\\"5G\\\"\",\"ip\":\"192.168.1.50\"}") !=
         std::string::npos);
   CHECK(json.find("\"wifi\":null") != std::string::npos);
+
+  // History ring buffer (dongle RAM)
+  {
+    HistoryBuffer h;
+    h.init(3);
+    CHECK(h.size() == 0 && h.index_after(0) == 0);
+    auto sample = [](uint32_t t, uint16_t v) {
+      HistorySample x{};
+      x.t_ms = t;
+      x.v = v;
+      x.t_ext = HISTORY_NO_TEMP;
+      return x;
+    };
+    for (uint32_t k = 1; k <= 5; k++)
+      h.push(sample(k * 1000, uint16_t(k * 100)));  // seq 1..5, keeps 3..5
+    CHECK(h.size() == 3 && h.total() == 5 && h.first_seq() == 3);
+    CHECK(h.at(0).v == 300 && h.at(2).v == 500);
+    CHECK(h.index_after(0) == 0 && h.index_after(3) == 1 && h.index_after(5) == 3 && h.index_after(9) == 3);
+
+    HistoryBucket b;
+    CHECK(b.empty());
+    b.add(1200, 100, 1200, 6200);
+    b.add(1200, 300, 3600, 6100);
+    HistorySample avg = b.take(7000, 1500, 18000, 31, HISTORY_NO_TEMP);
+    CHECK(b.empty() && avg.v == 1200 && avg.i == 200 && avg.p == 2400 && avg.vin == 6150 && avg.ah == 1500);
+    CHECK(history_temperature(0, 31) == 31 && history_temperature(1, 89) == HISTORY_NO_TEMP);
+
+    riden::Snapshot hs = rd6030();
+    hs.regs[14] = 0;
+    h.init(4);
+    avg.t_ms = 1000;
+    h.push(avg);
+    avg.t_ms = 6000;
+    avg.t_ext = -4;
+    h.push(avg);
+    std::string hj = render_history(h, hs, 11000, 5000, 0, 1);
+    CHECK(hj.find("\"step_s\":5,\"size\":2,\"next\":1,\"more\":true") != std::string::npos);
+    CHECK(hj.find("[[10.0,12.00,2.00,24.00,18.000,1.500,31,null,61.50]]") != std::string::npos);
+    hj = render_history(h, hs, 11000, 5000, 1, 0);
+    CHECK(hj.find("\"next\":2,\"more\":false,\"samples\":[[5.0,") != std::string::npos);
+    CHECK(hj.find(",31,-4,61.50]]") != std::string::npos);
+    hj = render_history(h, hs, 11000, 5000, 2, 0);  // nothing newer
+    CHECK(hj.find("\"next\":2,\"more\":false,\"samples\":[]") != std::string::npos);
+    hs.model_detected = false;  // can't decode yet
+    CHECK(render_history(h, hs, 11000, 5000, 0, 0).find("\"samples\":[]") != std::string::npos);
+    h.init(0);  // history off
+    h.push(avg);
+    CHECK(h.size() == 0);
+  }
 
   if (failures == 0)
     std::printf("All web API tests passed\n");

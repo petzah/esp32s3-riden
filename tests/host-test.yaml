@@ -86,6 +86,9 @@ switch:
 
 riden_web:
   port: 18080
+  history:
+    interval: 1s
+    length: 10min
 
 select:
   - platform: riden

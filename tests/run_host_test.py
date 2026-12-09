@@ -399,6 +399,29 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device) -> int
     client.select_command(hkey, "1s")
     await expect("HA Reporting", eq("1s"), "back to 1s")
 
+    print("History in RAM (web):")
+    status, _, body = http("GET", "/api/history")
+    h = json.loads(body)
+    c.check(status == 200 and h["step_s"] == 1 and h["size"] >= 5, f"history recorded ({h['size']} samples, 1 s step)")
+    ages = [x[0] for x in h["samples"]]
+    c.check(ages == sorted(ages, reverse=True) and len(h["samples"][0]) == 9, "samples oldest first, 9 columns")
+    st = state()
+    last = h["samples"][-1]
+    c.check(abs(last[1] - st["output"]["voltage"]) < 0.5 and last[8] == st["output"]["v_in"],
+            f"latest sample matches the PSU ({last[1]} V, V in {last[8]})")
+    c.check(last[7] == -4, "probe temperature in the history")
+    status, _, body = http("GET", f"/api/history?after={h['next'] - 2}&limit=1")
+    p = json.loads(body)
+    c.check(len(p["samples"]) == 1 and p["next"] == h["next"] - 1 and p["more"], "paging with after/limit")
+    http("POST", "/api/set?remote=0")
+    await asyncio.sleep(1.5)  # the sample being collected may still land
+    n0 = json.loads(http("GET", "/api/history")[2])["size"]
+    await asyncio.sleep(3)
+    n1 = json.loads(http("GET", "/api/history")[2])["size"]
+    c.check(n1 == n0, f"nothing recorded while the keypad is released ({n0} -> {n1})")
+    http("POST", "/api/set?remote=1")
+    await expect("Remote Control", eq(True), "remote control back on")
+
     print("Link settings (web):")
     status, _, _ = http("POST", "/api/link?baud=12345")
     c.check(status == 400, "invalid baud rate refused")

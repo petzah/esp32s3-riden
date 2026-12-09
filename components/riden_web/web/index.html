@@ -256,7 +256,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
 const $ = id => document.getElementById(id);
 let S = null;               // last state
 const dirty = new Set();    // inputs the user is editing
-const hist = [];            // [t, V, A, W, Wh, Ah, °C, probe °C, V in]  (null if not read / no probe)
+const hist = [];            // [t, V, A, W, Wh, Ah, °C, probe °C, V in, from dongle]  (null if not read / no probe)
 const HIST_SECS = 7200;     // longest chart range
 const HIST_MAX = 40000;     // hard cap on samples (2 h at 200 ms)
 let pollMs = 1000;          // the dongle's poll interval, from the state
@@ -525,12 +525,13 @@ function plot(c, pts, t0, series) {
   }
   // A gap in the line where samples are missing (several polls in a row).
   const gap = Math.max(5, 3 * pollMs / 1000);
+  const coarseGap = Math.max(gap, 3 * dongleStep);  // samples from the dongle's history are further apart
   for (const s of series) {
     g.strokeStyle = s.col; g.lineWidth = 2; g.beginPath();
     const lo = s.min || 0;
     // Many samples per pixel (fast polling, long range): draw each pixel column's
     // first/min/max/last instead of every sample, so peaks survive and drawing stays cheap.
-    let prev = null, col = null, last = 0, mn = 0, mx = 0;
+    let prev = null, prevCoarse = false, col = null, last = 0, mn = 0, mx = 0;
     const flush = () => {
       if (col === null) return;
       g.lineTo(col, Y(mn - lo, s.max - lo)); g.lineTo(col, Y(mx - lo, s.max - lo)); g.lineTo(col, Y(last - lo, s.max - lo));
@@ -539,7 +540,7 @@ function plot(c, pts, t0, series) {
       const v = p[s.idx];
       if (v === null || v === undefined) { flush(); col = null; prev = null; continue; }
       const x = X(p[0]), y = Y(v - lo, s.max - lo), px = Math.round(x);
-      if (prev === null || p[0] - prev > gap) {
+      if (prev === null || p[0] - prev > (p[9] || prevCoarse ? coarseGap : gap)) {
         flush(); g.moveTo(x, y); col = px; last = mn = mx = v;
       } else if (px === col) {
         last = v; if (v < mn) mn = v; if (v > mx) mx = v;
@@ -547,12 +548,13 @@ function plot(c, pts, t0, series) {
         flush(); g.lineTo(x, y); col = px; last = mn = mx = v;
       }
       prev = p[0];
+      prevCoarse = !!p[9];
     }
     flush();
     g.stroke();
   }
   c._view = {pad, w};
-  if (hoverT !== null) crosshair(c, g, pts, series, X, Y, h, pad, gap, colMuted);
+  if (hoverT !== null) crosshair(c, g, pts, series, X, Y, h, pad, gap, coarseGap, colMuted);
 }
 
 // ---- hover: a crosshair at the same time on every chart, values in a tooltip (like Grafana) ----
@@ -568,9 +570,9 @@ function nearest(pts, t) {
   return lo > 0 && t - pts[lo - 1][0] < pts[lo][0] - t ? pts[lo - 1] : pts[lo];
 }
 
-function crosshair(c, g, pts, series, X, Y, h, pad, gap, colMuted) {
+function crosshair(c, g, pts, series, X, Y, h, pad, gap, coarseGap, colMuted) {
   const p = nearest(pts, hoverT);
-  const ok = p && Math.abs(p[0] - hoverT) <= gap;  // no sample near the pointer: no values
+  const ok = p && Math.abs(p[0] - hoverT) <= (p[9] ? coarseGap : gap);  // no sample near the pointer: no values
   const x = ok ? X(p[0]) : X(hoverT);
   g.save();
   g.strokeStyle = colMuted; g.lineWidth = 1; g.setLineDash([4, 3]);
@@ -735,8 +737,90 @@ document.querySelectorAll("#range button").forEach(b => b.onclick = () => {
 document.querySelectorAll("#range button").forEach(x => x.classList.toggle("active", x === b));
   drawChart();
 });
-$("clear").onclick = () => { hist.length = 0; drawChart(); };
+$("clear").onclick = () => {
+  hist.length = 0;
+  try {
+    localStorage.removeItem(STORE_KEY);
+    localStorage.setItem(CLEARED_KEY, String(Date.now() / 1000));  // don't merge older dongle samples back
+  } catch (e) {}
+  drawChart();
+};
 window.addEventListener("resize", drawChart);
+
+// ---- history across page loads: this browser's own samples in localStorage, plus the ----
+// ---- dongle's coarser history (kept in its RAM) to fill the time no page was open.    ----
+const STORE_KEY = "riden.hist.v1", CLEARED_KEY = "riden.cleared";
+let dongleStep = 5;  // seconds between the dongle's history samples (from /api/history)
+
+const r3 = v => v === null || v === undefined ? null : Math.round(v * 1000) / 1000;
+
+function saveHist() {
+  try {
+    if (!hist.length) { localStorage.removeItem(STORE_KEY); return; }
+    const t0 = hist[0][0];
+    // Times as tenths of a second since the first sample keep the stored text small
+    // (2 h at 4 samples/s is about 2 MB). If the browser's quota is exceeded, keep every 4th.
+    for (const every of [1, 4]) {
+      const rows = [];
+      for (let k = 0; k < hist.length; k += every) {
+        const p = hist[k];
+        rows.push([Math.round((p[0] - t0) * 10), r3(p[1]), r3(p[2]), r3(p[3]), r3(p[4]), r3(p[5]), r3(p[6]), r3(p[7]),
+                   r3(p[8]), p[9] ? 1 : 0]);
+      }
+      try { localStorage.setItem(STORE_KEY, JSON.stringify({v: 1, t0, rows})); return; } catch (e) { /* quota */ }
+    }
+  } catch (e) { /* storage unavailable (private mode): keep going without */ }
+}
+
+function restoreHist() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+    if (!d || d.v !== 1 || !Array.isArray(d.rows)) return;
+    const cutoff = Date.now() / 1000 - HIST_SECS;
+    for (const r of d.rows) {
+      const t = d.t0 + r[0] / 10;
+      if (t >= cutoff) hist.push([t, ...r.slice(1, 9), r[9] ? 1 : 0]);
+    }
+  } catch (e) {}
+}
+
+// Fetch the dongle's history (paged) and add its samples where this browser has none.
+async function loadDongleHistory() {
+  let cleared = 0;
+  try { cleared = Number(localStorage.getItem(CLEARED_KEY)) || 0; } catch (e) {}
+  const add = [];
+  let after = 0;
+  for (let page = 0; page < 30; page++) {
+    let h;
+    try {
+      const r = await fetch("api/history?after=" + after, {cache: "no-store"});
+      if (!r.ok) return;
+      h = await r.json();
+    } catch (e) { return; }
+    const now = Date.now() / 1000;
+    if (h.step_s) dongleStep = h.step_s;
+    for (const x of h.samples) {
+      const t = now - x[0];
+      if (t > cleared && t >= now - HIST_SECS) add.push([t, ...x.slice(1, 9), 1]);
+    }
+    after = h.next;
+    if (!h.more) break;
+  }
+  if (!add.length) return;
+  const own = hist.slice();
+  const fill = add.filter(p => { const q = nearest(own, p[0]); return !q || Math.abs(q[0] - p[0]) > dongleStep; });
+  if (!fill.length) return;
+  hist.push(...fill);
+  hist.sort((a, b) => a[0] - b[0]);
+  if (hist.length > HIST_MAX) hist.splice(0, hist.length - HIST_MAX);
+  drawChart();
+}
+
+restoreHist();
+loadDongleHistory();
+setInterval(saveHist, 30000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveHist(); });
+addEventListener("pagehide", saveHist);
 
 // Refresh as often as the dongle polls the PSU (200 ms .. 1 s).
 (async function loop() {
