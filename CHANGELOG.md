@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 1.8.0 – 2026-12-09
 
 ### Chart history survives a refresh
 - **Browser:** the web UI saves its chart history (up to 2 h at the poll rate) in
