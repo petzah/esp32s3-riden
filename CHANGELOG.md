@@ -2,6 +2,12 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## 1.3.1 – 2026-12-09
+
+- Repository renamed to `esp32s3-riden`; the firmware's ESPHome project name is now
+  `petzah.esp32s3-riden` (shown in Home Assistant's device info and the web UI).
+- README: screenshots of the web interface on a real RD6030.
+
 ## 1.3.0 – 2026-12-09
 
 ### Web interface
