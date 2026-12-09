@@ -7,9 +7,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232563eb'/%3E%3Cpath d='M9 2 4 9h3l-1 5 5-7H8z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--fg:#1d2330;--muted:#6b7280;--line:#e3e6eb;--accent:#2563eb;
---cv:#16a34a;--cc:#d97706;--bad:#dc2626;--off:#6b7280;--v:#2563eb;--i:#d97706;--p:#7c3aed;--e:#0d9488;--q:#db2777;--t:#dc2626;--tp:#0891b2;--radius:10px}
+--cv:#16a34a;--cc:#d97706;--bad:#dc2626;--off:#6b7280;--v:#2563eb;--i:#d97706;--p:#7c3aed;--e:#0d9488;--q:#db2777;--t:#dc2626;--tp:#0891b2;--vin:#65a30d;--radius:10px}
 @media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2027;--fg:#e6e9ee;--muted:#9aa3af;--line:#2b323c;
---accent:#60a5fa;--v:#60a5fa;--i:#fbbf24;--p:#c084fc;--e:#2dd4bf;--q:#f472b6;--t:#f87171;--tp:#22d3ee}}
+--accent:#60a5fa;--v:#60a5fa;--i:#fbbf24;--p:#c084fc;--e:#2dd4bf;--q:#f472b6;--t:#f87171;--tp:#22d3ee;--vin:#a3e635}}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
 header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -156,6 +156,8 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
     <canvas id="chart"></canvas>
     <div class="subbar"><span><b style="background:var(--p)"></b>Power</span><span class="stats" id="pstats"></span></div>
     <canvas id="pchart"></canvas>
+    <div class="subbar"><span><b style="background:var(--vin)"></b>Input Voltage</span><span class="stats" id="vinstats"></span></div>
+    <canvas id="vinchart"></canvas>
     <div class="subbar"><span><b style="background:var(--e)"></b>Energy</span><span class="stats" id="estats"></span></div>
     <canvas id="echart"></canvas>
     <div class="subbar"><span><b style="background:var(--q)"></b>Charge</span><span class="stats" id="qstats"></span></div>
@@ -254,7 +256,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
 const $ = id => document.getElementById(id);
 let S = null;               // last state
 const dirty = new Set();    // inputs the user is editing
-const hist = [];            // [t, V, A, W, Wh, Ah, °C, probe °C]  (null if not read / no probe)
+const hist = [];            // [t, V, A, W, Wh, Ah, °C, probe °C, V in]  (null if not read / no probe)
 const HIST_SECS = 7200;     // longest chart range
 const HIST_MAX = 40000;     // hard cap on samples (2 h at 200 ms)
 let pollMs = 1000;          // the dongle's poll interval, from the state
@@ -387,7 +389,7 @@ function render(s) {
 
   if (s.online && !paused && o.voltage !== null && o.current !== null) {
     hist.push([Date.now() / 1000, o.voltage, o.current, o.power !== null ? o.power : o.voltage * o.current,
-               s.battery.wh, s.battery.ah, o.temp_int, o.temp_ext]);
+               s.battery.wh, s.battery.ah, o.temp_int, o.temp_ext, o.v_in]);
     const cutoff = Date.now() / 1000 - HIST_SECS;
     let drop = Math.max(0, hist.length - HIST_MAX);
     while (drop < hist.length && hist[drop][0] < cutoff) drop++;
@@ -432,6 +434,7 @@ function drawChart() {
     {idx: 2, col: col("--i"), side: "r", max: niceMax(Math.max(0.1, peak(2))), name: "Current", unit: "A", dec: idec},
   ]);
   plot($("pchart"), pts, t0, [{idx: 3, col: col("--p"), side: "l", max: niceMax(Math.max(1, peak(3))), name: "Power", unit: "W", dec: 2}]);
+  inputChart(pts, t0, col("--vin"));
   counterChart($("echart"), $("estats"), pts, t0, 4, col("--e"), "Wh", "Energy");
   counterChart($("qchart"), $("qstats"), pts, t0, 5, col("--q"), "Ah", "Charge");
   tempChart(pts, t0, col);
@@ -452,6 +455,17 @@ function counterChart(c, statsEl, pts, t0, idx, color, unit, name) {
   const delta = vals[vals.length - 1] - vals[0];
   statsEl.textContent = "now " + vals[vals.length - 1].toFixed(3) + " " + unit + " · " +
     (delta >= 0 ? "+" : "") + delta.toFixed(3) + " " + unit + " in window";
+}
+
+// Input voltage: the axis spans the visible values (at least 1 V), so ripple and sag show.
+function inputChart(pts, t0, color) {
+  const vals = pts.map(p => p[8]).filter(v => v !== null && v !== undefined);
+  const info = {idx: 8, col: color, side: "l", name: "Input", unit: "V", dec: 2};
+  if (!vals.length) { $("vinstats").textContent = ""; plot($("vinchart"), pts, t0, [{...info, min: 0, max: 1}]); return; }
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const [min, max] = niceRange(lo, hi, 1);
+  plot($("vinchart"), pts, t0, [{...info, min, max}]);
+  $("vinstats").textContent = "now " + vals[vals.length - 1].toFixed(2) + " V · min " + lo.toFixed(2) + " · max " + hi.toFixed(2) + " V";
 }
 
 // Internal and probe temperature on one shared °C axis (labels in neutral colour).
@@ -597,7 +611,7 @@ function redrawSoon() {
   if (!hoverFrame) hoverFrame = requestAnimationFrame(() => { hoverFrame = 0; drawChart(); });
 }
 
-for (const id of ["chart", "pchart", "echart", "qchart", "tchart"]) {
+for (const id of ["chart", "pchart", "vinchart", "echart", "qchart", "tchart"]) {
   const c = $(id);
   const track = e => {
     const v = c._view;

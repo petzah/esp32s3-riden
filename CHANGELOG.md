@@ -2,6 +2,13 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+### Web UI
+- New **Input Voltage** chart, below Power, with now/min/max for the visible
+  window. Its axis spans the visible values (at least 1 V), so supply sag under
+  load shows. Hover works on it like on the other charts.
+
 ## 1.6.0 – 2026-12-09
 
 ### Web UI
