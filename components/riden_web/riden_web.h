@@ -26,7 +26,8 @@ struct HttpResponse {
 //   GET  <path>/            the UI
 //   GET  <path>/api/state   full state as JSON
 //   POST <path>/api/set     voltage, current, ovp, ocp, output, buzzer, logo, boot_power,
-//                           take_ok, take_out, backlight, language, recall, sync_clock
+//                           take_ok, take_out, backlight, language, recall, sync_clock,
+//                           remote (0 = pause polling so the PSU keypad unlocks, 1 = resume)
 //   POST <path>/api/preset  n, v, i, ovp, ocp
 //   POST <path>/api/link    address, baud | reset=1
 //   POST <path>/api/wifi    ssid, password

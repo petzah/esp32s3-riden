@@ -176,6 +176,9 @@ void RidenWeb::execute_(const Command &command) {
     case Command::RESET_LINK:
       this->parent_->reset_link_settings();
       break;
+    case Command::SET_REMOTE:
+      this->parent_->set_remote_control(command.flag);
+      break;
     case Command::SET_WIFI:
 #ifdef USE_WIFI
       ESP_LOGI(TAG, "Saving WiFi network '%s' and reconnecting", command.ssid.c_str());

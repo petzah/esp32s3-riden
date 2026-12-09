@@ -54,6 +54,7 @@ class Psu:
         r[19] = 1
         self.mah, self.mwh = 1500.0, 18000.0  # counters behind regs 38-41 (milli-units)
         self.last = time.monotonic()
+        self.last_request = 0.0  # keypad-lock model: locked while polled, released after 3 s quiet
 
     def refresh(self):
         r = self.r
@@ -86,6 +87,12 @@ class Psu:
     def handle(self, req: bytes):
         if len(req) < 8 or crc16(req) != 0 or req[0] != 1:
             return None
+        # Like the stock Riden firmware: remote requests lock the keypad; the lock is
+        # released a few seconds after the last request. The first reply after a quiet
+        # period still shows the released state.
+        now = time.monotonic()
+        self.r[15] = 1 if now - self.last_request < 3.0 else 0
+        self.last_request = now
         fc = req[1]
         start = (req[2] << 8) | req[3]
         if fc == 0x03:

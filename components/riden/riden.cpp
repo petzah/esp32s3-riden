@@ -86,6 +86,8 @@ void Riden::dump_config() {
 // ---------------------------------------------------------------------------
 
 void Riden::update() {
+  if (this->paused_)
+    return;  // keypad released: stay silent
   if (!this->model_detected_) {
     // Nothing else is meaningful until we know the scaling.
     this->enqueue_poll_(RequestKind::INFO);
@@ -148,6 +150,10 @@ void Riden::enqueue_poll_(RequestKind kind) {
 }
 
 void Riden::enqueue_write_(uint16_t start, std::vector<uint16_t> values) {
+  if (this->paused_) {
+    ESP_LOGI(TAG, "Write to register %u: resuming remote control", start);
+    this->set_remote_control(true);
+  }
   if (!this->online_) {
     ESP_LOGW(TAG, "Power supply is not connected, dropping write to register %u", start);
     return;
@@ -401,20 +407,43 @@ void Riden::set_online_(bool online) {
         v = false;
     }
     this->queue_.clear();
-    this->publish_unavailable_();
+    this->publish_unavailable_("Disconnected");
   }
   if (this->connected_ != nullptr)
     this->connected_->publish_state(online);
 }
 
-void Riden::publish_unavailable_() {
+void Riden::publish_unavailable_(const char *status) {
   for (auto *s : {this->output_voltage_, this->output_current_, this->output_power_, this->input_voltage_,
                   this->temperature_, this->probe_temperature_, this->battery_voltage_, this->charge_, this->energy_}) {
     if (s != nullptr)
       s->publish_state(NAN);
   }
   if (this->status_ != nullptr)
-    this->status_->publish_state("Disconnected");
+    this->status_->publish_state(status);
+}
+
+void Riden::set_remote_control(bool enabled) {
+  if (enabled != this->paused_)
+    return;  // already in that mode
+  {
+    LockGuard guard(this->state_mutex_);
+    this->paused_ = !enabled;
+  }
+  if (!enabled) {
+    ESP_LOGI(TAG, "Remote control paused: the PSU releases its keypad lock in a few seconds");
+    // Drop pending requests; a transaction already in flight finishes normally.
+    while (this->queue_.size() > (this->busy_ ? 1u : 0u))
+      this->queue_.pop_back();
+    this->publish_unavailable_("Front panel");
+  } else {
+    ESP_LOGI(TAG, "Remote control resumed");
+    this->consecutive_failures_ = 0;
+    this->enqueue_poll_(this->model_detected_ ? RequestKind::STATUS : RequestKind::INFO);
+    if (this->model_detected_)
+      this->enqueue_poll_(RequestKind::BATTERY);
+  }
+  this->notify_listeners_();
 }
 
 // ---------------------------------------------------------------------------
@@ -496,6 +525,8 @@ void Riden::handle_info_() {
 }
 
 void Riden::handle_status_() {
+  if (this->paused_)
+    return;  // a request finished after pausing; keep entities unavailable
   const auto &r = this->regs_;
   const bool output_on = r[reg::OUTPUT] != 0;
   const uint16_t protection = r[reg::PROTECTION];
@@ -538,6 +569,8 @@ void Riden::handle_status_() {
 }
 
 void Riden::handle_battery_() {
+  if (this->paused_)
+    return;
   const auto &r = this->regs_;
   if (this->battery_mode_ != nullptr)
     this->battery_mode_->publish_state(r[reg::BATTERY_MODE] != 0);
@@ -557,6 +590,7 @@ void Riden::snapshot(Snapshot &out) {
   LockGuard guard(this->state_mutex_);
   out.online = this->online_;
   out.model_detected = this->model_detected_;
+  out.paused = this->paused_;
   out.model = this->model_;
   memcpy(out.regs, this->regs_, sizeof(out.regs));
   memcpy(out.valid, this->valid_, sizeof(out.valid));

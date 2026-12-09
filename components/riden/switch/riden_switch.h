@@ -29,5 +29,22 @@ class RidenSwitch : public switch_::Switch, public RidenListener, public Parente
   bool published_{false};
 };
 
+// Remote control on (polling; the PSU keypad is locked) / off (silent; keypad usable).
+class RidenRemoteControlSwitch : public switch_::Switch, public RidenListener, public Parented<Riden> {
+ public:
+  void on_riden_update() override {
+    bool value = this->parent_->is_remote_control();
+    if (!this->published_ || value != this->state) {
+      this->published_ = true;
+      this->publish_state(value);
+    }
+  }
+
+ protected:
+  void write_state(bool state) override { this->parent_->set_remote_control(state); }
+
+  bool published_{false};
+};
+
 }  // namespace riden
 }  // namespace esphome

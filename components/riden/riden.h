@@ -95,6 +95,13 @@ class Riden : public PollingComponent, public uart::UARTDevice {
   // Push the current time to the PSU clock (requires a time source).
   void sync_clock();
 
+  // Pause (false) or resume (true) all communication with the PSU. The stock Riden
+  // firmware locks the front-panel keypad while it is being polled and releases it a
+  // few seconds after the last request, so pausing is how the keypad gets unlocked.
+  // Any register write resumes remote control.
+  void set_remote_control(bool enabled);
+  bool is_remote_control() const { return !this->paused_; }
+
   // Thread-safe copy of the current state (for the web UI, which runs in the HTTP task).
   void snapshot(Snapshot &out);
 
@@ -128,7 +135,7 @@ class Riden : public PollingComponent, public uart::UARTDevice {
   void handle_status_();
   void handle_battery_();
   void notify_listeners_();
-  void publish_unavailable_();
+  void publish_unavailable_(const char *status);
   void apply_link_(uint8_t address, uint32_t baud_rate);
 
   // config
@@ -162,6 +169,7 @@ class Riden : public PollingComponent, public uart::UARTDevice {
   // device state
   bool online_{false};
   bool model_detected_{false};
+  bool paused_{false};
   bool clock_sync_pending_{false};
   ModelInfo model_{model_from_id(0)};
   uint16_t regs_[REGISTER_CACHE_SIZE]{};

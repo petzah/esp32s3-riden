@@ -43,8 +43,22 @@ Serial number, WiFi network and IP address are masked.
 |---|---|
 | Sensors | Output voltage / current / power, input voltage, internal and probe temperature, battery voltage, charge (Ah), energy (Wh) |
 | Controls | Voltage setpoint, current setpoint, OVP limit, OCP limit, backlight (0–5), output on/off, buzzer, output on power-up, boot logo, confirm preset recall, keep output on at recall, preset M1–M9 recall, sync clock |
-| Status | Status (`Off`/`CV`/`CC`/`OVP`/`OCP`/`Disconnected`), constant current, OVP/OCP tripped, keypad locked, battery mode, PSU connected |
+| Status | Status (`Off`/`CV`/`CC`/`OVP`/`OCP`/`Disconnected`/`Front panel`), constant current, OVP/OCP tripped, keypad locked, battery mode, PSU connected |
 | Diagnostics | Model, firmware version, serial number, WiFi signal, IP |
+
+## Front-panel keypad lock
+
+The stock Riden firmware locks the PSU's keypad while anything polls it over the
+interface, and releases it a few seconds after the last request. SHIFT + . can't
+unlock it while the dongle is polling. To use the front panel:
+
+- web UI: **Unlock keypad** (next to the output button), or
+- Home Assistant: switch **Remote Control** off.
+
+The dongle then stops talking to the PSU until you press **Lock keypad**, turn
+Remote Control back on, or change any setting from the web UI or Home Assistant
+(which resumes it automatically). Meanwhile readings show as unavailable and
+Status reads `Front panel`. After a reboot the dongle always starts polling again.
 
 ## Web interface
 

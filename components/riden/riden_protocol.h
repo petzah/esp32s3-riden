@@ -236,6 +236,7 @@ inline int decimals_for(float divisor) {
 struct Snapshot {
   bool online{false};
   bool model_detected{false};
+  bool paused{false};  // remote control paused so the PSU keypad can be used
   ModelInfo model{model_from_id(0)};
   uint16_t regs[REGISTER_CACHE_SIZE]{};
   bool valid[REGISTER_CACHE_SIZE]{};

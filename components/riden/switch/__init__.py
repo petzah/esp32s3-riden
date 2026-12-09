@@ -6,6 +6,12 @@ from esphome.const import ENTITY_CATEGORY_CONFIG
 from .. import CONF_RIDEN_ID, RIDEN_COMPONENT_SCHEMA, RidenListener, riden_ns
 
 RidenSwitch = riden_ns.class_("RidenSwitch", switch.Switch, RidenListener)
+RidenRemoteControlSwitch = riden_ns.class_(
+    "RidenRemoteControlSwitch", switch.Switch, RidenListener
+)
+
+# Off = the dongle stops polling so the PSU releases its front-panel keypad lock.
+CONF_REMOTE_CONTROL = "remote_control"
 
 CONF_OUTPUT = "output"
 CONF_BUZZER = "buzzer"
@@ -35,8 +41,15 @@ def _schema(icon, category):
 
 CONFIG_SCHEMA = RIDEN_COMPONENT_SCHEMA.extend(
     {
-        cv.Optional(key): _schema(icon, category)
-        for key, (_, icon, category) in SWITCHES.items()
+        **{
+            cv.Optional(key): _schema(icon, category)
+            for key, (_, icon, category) in SWITCHES.items()
+        },
+        cv.Optional(CONF_REMOTE_CONTROL): switch.switch_schema(
+            RidenRemoteControlSwitch,
+            icon="mdi:remote",
+            default_restore_mode="DISABLED",
+        ),
     }
 )
 
@@ -49,4 +62,8 @@ async def to_code(config):
         var = await switch.new_switch(config[key])
         cg.add(var.set_parent(hub))
         cg.add(var.set_register(register))
+        cg.add(hub.add_listener(var))
+    if CONF_REMOTE_CONTROL in config:
+        var = await switch.new_switch(config[CONF_REMOTE_CONTROL])
+        cg.add(var.set_parent(hub))
         cg.add(hub.add_listener(var))

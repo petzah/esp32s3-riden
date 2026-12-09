@@ -2,6 +2,16 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+### Keypad unlock
+- The stock Riden firmware locks the front-panel keypad while it is being polled
+  (SHIFT + . can't unlock it) and releases it a few seconds after the last request.
+  New **Unlock keypad / Lock keypad** button in the web UI and **Remote Control**
+  switch in Home Assistant: unlocking pauses all communication with the PSU (readings
+  show as unavailable, Status "Front panel"); locking, or any setting change from the
+  web UI or Home Assistant, resumes it. The dongle always starts with remote control on.
+
 ## 1.3.1 – 2026-12-09
 
 - Repository renamed to `esp32s3-riden`; the firmware's ESPHome project name is now

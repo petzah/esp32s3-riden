@@ -189,6 +189,9 @@ switch:
   - platform: riden
     output:
       name: Output
+    # Off: the dongle stops polling so the PSU releases its keypad lock (front-panel use).
+    remote_control:
+      name: Remote Control
     buzzer:
       name: Buzzer
     output_on_boot:

@@ -136,6 +136,18 @@ int main(int argc, char **argv) {
   cmds.clear();
   CHECK(!parse_set(params({{"output", "1"}}), off, cmds, err) && cmds.empty());
 
+  // Remote control (keypad unlock): no PSU access needed, so allowed while offline
+  cmds.clear();
+  CHECK(parse_set(params({{"remote", "0"}}), off, cmds, err) && cmds.size() == 1 &&
+        cmds[0].type == Command::SET_REMOTE && !cmds[0].flag);
+  CHECK(parse_set(params({{"remote", "1"}}), s, cmds, err) && cmds.back().flag);
+  CHECK(!parse_set(params({{"remote", "maybe"}}), s, cmds, err));
+  CHECK(!parse_set(params({{"remote", "0"}, {"output", "1"}}), off, cmds, err));  // output needs the PSU
+  riden::Snapshot ps = s;
+  ps.paused = true;
+  CHECK(render_state(ps, info).find("\"paused\":true") != std::string::npos);
+  CHECK(json.find("\"paused\":false") != std::string::npos);
+
   // Presets
   cmds.clear();
   CHECK(parse_preset(params({{"n", "2"}, {"v", "5"}, {"i", "1"}, {"ovp", "6"}, {"ocp", "2"}}), s, cmds, err));

@@ -75,6 +75,7 @@ number:
 switch:
   - platform: riden
     output: {name: Output}
+    remote_control: {name: Remote Control}
     buzzer: {name: Buzzer}
     output_on_boot: {name: Output On Power-Up}
     boot_logo: {name: Boot Logo}

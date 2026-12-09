@@ -29,6 +29,7 @@ struct Command {
     SET_LINK,    // change Modbus address / baud rate
     RESET_LINK,  // back to the YAML link settings
     SET_WIFI,    // store new WiFi credentials and reconnect
+    SET_REMOTE,  // `flag`: true = remote control (keypad locked), false = paused (keypad usable)
   };
   Type type;
   uint16_t reg{0};
@@ -37,6 +38,7 @@ struct Command {
   uint32_t baud_rate{0};
   std::string ssid{};
   std::string password{};
+  bool flag{false};
 };
 
 // Looks up a request parameter; returns false if absent.
@@ -205,6 +207,8 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle) {
   j.boolean(s.online);
   j.key("detected");
   j.boolean(s.model_detected);
+  j.key("paused");
+  j.boolean(s.paused);
 
   j.key("info");
   j.begin_object();
@@ -484,12 +488,24 @@ inline bool parse_set(const ParamGetter &get, const Snapshot &s, std::vector<Com
   }
   if (get("sync_clock", text))
     cmds.push_back({Command::SYNC_CLOCK});
+  // Everything above talks to the PSU; pausing/resuming remote control does not.
+  const bool needs_psu = !cmds.empty();
+  if (get("remote", text)) {
+    bool b;
+    if (!parse_bool(text, b)) {
+      error = "remote must be 0 or 1";
+      return false;
+    }
+    Command cmd{Command::SET_REMOTE};
+    cmd.flag = b;
+    cmds.push_back(cmd);
+  }
 
   if (cmds.empty()) {
     error = "no known parameter";
     return false;
   }
-  if (!s.online) {
+  if (needs_psu && !s.online) {
     error = "power supply not connected";
     return false;
   }

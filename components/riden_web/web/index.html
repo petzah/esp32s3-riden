@@ -33,7 +33,7 @@ main{max-width:980px;margin:0 auto;padding:16px;display:grid;gap:16px}
 #v{color:var(--v)}#i{color:var(--i)}#p{color:var(--p)}
 .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .badge{padding:4px 10px;border-radius:999px;font-weight:700;font-size:14px;color:#fff;background:var(--off);min-width:52px;text-align:center}
-.badge.CV{background:var(--cv)}.badge.CC{background:var(--cc)}.badge.OVP,.badge.OCP{background:var(--bad)}
+.badge.CV{background:var(--cv)}.badge.CC{background:var(--cc)}.badge.OVP,.badge.OCP{background:var(--bad)}.badge.LOCAL{background:var(--accent)}
 #outbtn{font:inherit;font-weight:700;font-size:18px;padding:12px 28px;border-radius:var(--radius);border:2px solid var(--line);
 background:var(--bg);color:var(--fg);cursor:pointer;min-width:150px}
 #outbtn.on{background:var(--cv);border-color:var(--cv);color:#fff}
@@ -99,6 +99,10 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
 <div id="apbanner" class="banner hidden">The dongle is in WiFi setup mode (own hotspot).
   Set the WiFi network under <b>Dongle</b>, or keep using this page over the hotspot.</div>
 
+<div id="localbanner" class="banner hidden">Keypad unlocked: the dongle has stopped talking to the PSU, so the
+  PSU releases its keypad lock within a few seconds. Readings here and in Home Assistant are paused.
+  <b>Lock keypad</b>, or changing any setting, resumes remote control.</div>
+
 <main id="tab-control">
   <section class="card">
     <div class="readouts">
@@ -109,7 +113,8 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
     <div class="row" style="margin-top:14px">
       <button id="outbtn" disabled>OUTPUT</button>
       <span class="badge" id="mode">–</span>
-      <span id="lock" class="note hidden">Keypad locked</span>
+      <button id="lockbtn" class="b ghost" disabled>Unlock keypad</button>
+      <span id="lock" class="note hidden">Keypad locked by remote control</span>
     </div>
   </section>
 
@@ -276,14 +281,23 @@ function render(s) {
   $("title").textContent = info.model ? "Riden " + info.model : "Riden PSU";
   document.title = (info.model || "Riden PSU") + (o.voltage !== null && s.online ? " · " + o.voltage.toFixed(vd) + " V" : "");
 
-  setVal("v", o.voltage, vd); setVal("i", o.current, id); setVal("p", o.power, 2);
+  const paused = !!s.paused;
+  $("localbanner").classList.toggle("hidden", !paused);
+  const lb = $("lockbtn");
+  lb.disabled = !s.detected;
+  lb.textContent = paused ? "Lock keypad" : "Unlock keypad";
+  lb.title = paused ? "Resume remote control (the PSU locks its keypad again)"
+                    : "Pause remote control so the PSU's front panel can be used";
+  // While paused the values are stale: show dashes instead.
+  setVal("v", paused ? null : o.voltage, vd); setVal("i", paused ? null : o.current, id);
+  setVal("p", paused ? null : o.power, 2);
   const btn = $("outbtn");
   btn.disabled = !s.online || o.on === null;
   btn.classList.toggle("on", !!o.on);
   btn.textContent = o.on ? "OUTPUT ON" : "OUTPUT OFF";
-  const mode = s.online ? (o.mode || "–") : "–";
+  const mode = paused ? "LOCAL" : s.online ? (o.mode || "–") : "–";
   $("mode").textContent = mode; $("mode").className = "badge " + mode;
-  $("lock").classList.toggle("hidden", !o.keypad_locked);
+  $("lock").classList.toggle("hidden", paused || !o.keypad_locked);
 
   for (const [k, v, d, max] of [["voltage", o.v_set, vd, info.v_max * 1.02], ["current", o.i_set, id, info.i_max * 1.02],
                                 ["ovp", o.ovp, vd, info.v_max * 1.1], ["ocp", o.ocp, id, info.i_max * 1.1]]) {
@@ -298,6 +312,7 @@ function render(s) {
   $("wh").textContent = fmt(s.battery.wh, 3, "Wh");
   $("bat").textContent = s.battery.mode ? "charging · " + fmt(s.battery.voltage, vd, "V") : (s.battery.mode === null ? "–" : "off");
   $("preset").textContent = o.preset ? "M" + o.preset : "–";
+  if (paused) for (const id of ["vin", "tint", "text", "ah", "wh", "bat", "preset"]) $(id).textContent = "–";
 
   renderPresets(s);
 
@@ -343,7 +358,7 @@ function render(s) {
     $("wifiip").textContent = w.ip || "–";
   }
 
-  if (s.online && o.voltage !== null && o.current !== null) {
+  if (s.online && !paused && o.voltage !== null && o.current !== null) {
     hist.push([Date.now() / 1000, o.voltage, o.current, o.power !== null ? o.power : o.voltage * o.current,
                s.battery.wh, s.battery.ah, o.temp_int, o.temp_ext]);
     if (hist.length > HIST_MAX) hist.shift();
@@ -510,6 +525,7 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
 document.addEventListener("input", e => { if (e.target.matches("input[type=number],select")) dirty.add(e.target); });
 
 $("outbtn").onclick = () => S && post("set", {output: S.output.on ? 0 : 1});
+$("lockbtn").onclick = () => S && post("set", {remote: S.paused ? 1 : 0});
 
 document.querySelectorAll("[data-set]").forEach(b => {
   const key = b.dataset.set, el = $("in-" + key);
