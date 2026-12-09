@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 1.5.0 – 2026-12-09
 
 ### Faster polling
 - Poll interval is now a setting in the web UI's Dongle tab (100–10000 ms, stored on
