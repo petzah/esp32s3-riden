@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 1.3.0 – 2026-12-09
 
 ### Web interface
 - Temperature chart: internal and probe temperature on a shared °C axis that may go
