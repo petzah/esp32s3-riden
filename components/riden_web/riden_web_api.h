@@ -257,8 +257,9 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle) {
   scaled32(j, s, "power", reg::P_OUT_HI, m.p_div, pd);
   scaled(j, s, "v_set", reg::V_SET, m.v_div, vd);
   scaled(j, s, "i_set", reg::I_SET, i_div, id);
-  scaled(j, s, "ovp", reg::OVP, m.v_div, vd);
-  scaled(j, s, "ocp", reg::OCP, i_div, id);
+  // The limits in force: a recalled preset's own, else M0's 82/83.
+  scaled(j, s, "ovp", riden::active_protection_register(s.regs, s.valid, false), m.v_div, vd);
+  scaled(j, s, "ocp", riden::active_protection_register(s.regs, s.valid, true), i_div, id);
   scaled(j, s, "v_in", reg::V_IN, m.v_in_div, 2);
   flag(j, s, "on", reg::OUTPUT);
   j.key("mode");
@@ -476,7 +477,14 @@ inline bool parse_set(const ParamGetter &get, const Snapshot &s, std::vector<Com
       return false;
     }
     float div = p.voltage ? m.v_div : s.current_div();
-    cmds.push_back({Command::WRITE, p.reg, {riden::encode_scaled(v, div)}});
+    const uint16_t raw = riden::encode_scaled(v, div);
+    cmds.push_back({Command::WRITE, p.reg, {raw}});
+    // OVP/OCP: 82/83 take effect at once; with a preset recalled, update its copy too.
+    if (p.reg == reg::OVP || p.reg == reg::OCP) {
+      const uint16_t active = riden::active_protection_register(s.regs, s.valid, p.reg == reg::OCP);
+      if (active != p.reg)
+        cmds.push_back({Command::WRITE, active, {raw}});
+    }
   }
   for (const auto &p : flags) {
     if (!get(p.name, text))

@@ -168,6 +168,31 @@ int main(int argc, char **argv) {
   CHECK(!parse_link(params({{"address", "248"}}), s, cmds, err));
   cmds.clear();
   CHECK(parse_link(params({{"reset", "1"}}), off, cmds, err) && cmds[0].type == Command::RESET_LINK);
+  // OVP/OCP follow a recalled preset (fw 1.47 doesn't copy its limits into 82/83).
+  {
+    riden::Snapshot sp = rd6030();
+    sp.regs[82] = 6200;
+    sp.regs[83] = 3100;
+    sp.valid[82] = sp.valid[83] = true;
+    CHECK(render_state(sp, info).find("\"ovp\":62.00,\"ocp\":31.00") != std::string::npos);
+    cmds.clear();
+    CHECK(parse_set(params({{"ovp", "10"}}), sp, cmds, err) && cmds.size() == 1 && cmds[0].reg == 82);
+    sp.regs[19] = 1;  // M1 recalled
+    CHECK(render_state(sp, info).find("\"ovp\":3.00,\"ocp\":4.00") != std::string::npos);
+    cmds.clear();
+    CHECK(parse_set(params({{"ovp", "10"}}), sp, cmds, err));
+    CHECK(cmds.size() == 2 && cmds[0].reg == 82 && cmds[0].values[0] == 1000 && cmds[1].reg == 86 &&
+          cmds[1].values[0] == 1000);
+    cmds.clear();
+    CHECK(parse_set(params({{"ocp", "5"}}), sp, cmds, err) && cmds.size() == 2 && cmds[0].reg == 83 &&
+          cmds[1].reg == 87 && cmds[1].values[0] == 500);
+    sp.valid[86] = false;  // preset not read yet: fall back to 82
+    CHECK(riden::active_protection_register(sp.regs, sp.valid, false) == 82);
+    CHECK(riden::active_protection_register(sp.regs, sp.valid, true) == 87);
+    sp.regs[19] = 10;  // out of range
+    CHECK(riden::active_protection_register(sp.regs, sp.valid, true) == 83);
+  }
+
   // Home Assistant reporting: allowed values only, works while the PSU is offline.
   cmds.clear();
   CHECK(parse_set(params({{"ha_report", "600"}}), off, cmds, err));

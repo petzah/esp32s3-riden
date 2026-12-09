@@ -219,6 +219,17 @@ bool Riden::write_scaled(uint16_t reg, Scale scale, float value) {
   return true;
 }
 
+bool Riden::write_protection(bool current, float value) {
+  const Scale scale = current ? Scale::CURRENT : Scale::VOLTAGE;
+  const uint16_t m0 = current ? reg::OCP : reg::OVP;
+  const uint16_t active = this->active_protection_register(current);
+  if (!this->write_scaled(m0, scale, value))
+    return false;
+  if (active != m0)
+    this->write_scaled(active, scale, value);
+  return true;
+}
+
 void Riden::sync_clock() {
 #ifdef USE_TIME
   if (this->time_ == nullptr) {

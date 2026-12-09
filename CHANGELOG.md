@@ -2,6 +2,17 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+### Fixed
+- OVP/OCP after a preset recall. Recalling M1–M9 makes that preset's own OVP/OCP
+  the limits in force, and the PSU doesn't copy them into registers 82/83 (verified
+  on firmware 1.47 by [powerSupplyControl](https://github.com/phil16021/powerSupplyControl)).
+  Home Assistant's OVP/OCP Limit and the web UI now show the active preset's limits.
+  Changing them writes 82/83, which take effect at once, and the recalled preset's
+  copy, so a later recall doesn't bring back the old value. With M0 active, nothing
+  changes.
+
 ## 1.5.0 – 2026-12-09
 
 ### Faster polling

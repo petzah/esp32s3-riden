@@ -51,10 +51,23 @@ class Psu:
         r[66:73] = [0, 0, 0, 1, 0, 0, 3]
         r[80:84] = [1200, 500, 6200, 3100]
         r[84:88] = [500, 100, 600, 200]  # M1: 5.00 V, 1.00 A, OVP 6.00 V, OCP 2.00 A
-        r[19] = 1
+        for n in range(2, 10):  # M2..M9 as from the factory
+            r[80 + 4 * n:84 + 4 * n] = [500, 3010, 6200, 3020]
+        r[19] = 0  # M0 after power-on
+        # Protection limits in force. Like fw 1.47: recalling Mn (n >= 1) activates Mn's OVP/OCP
+        # without copying them into 82/83; writing 82/83 takes effect at once; writing the
+        # recalled preset's own copy has no effect until the next recall.
+        self.active_ovp, self.active_ocp = r[82], r[83]
         self.mah, self.mwh = 1500.0, 18000.0  # counters behind regs 38-41 (milli-units)
         self.last = time.monotonic()
         self.last_request = 0.0  # keypad-lock model: locked while polled, released after 3 s quiet
+
+    def wrote(self, start, count):
+        # Writing M0's OVP/OCP (82/83) changes the active limits at once.
+        if start <= 82 < start + count:
+            self.active_ovp = self.r[82]
+        if start <= 83 < start + count:
+            self.active_ocp = self.r[83]
 
     def refresh(self):
         r = self.r
@@ -81,9 +94,9 @@ class Psu:
         r[38], r[39], r[40], r[41] = mah >> 16, mah & 0xFFFF, mwh >> 16, mwh & 0xFFFF
         # OVP trips if the OVP limit is below the set voltage while on. Like the real PSU
         # the flag stays latched (output off) until the limit is raised again.
-        if on and r[82] < r[8]:
+        if on and self.active_ovp < r[8]:
             r[16], r[18] = 1, 0
-        elif r[16] == 1 and r[82] >= r[8]:
+        elif r[16] == 1 and self.active_ovp >= r[8]:
             r[16] = 0
 
     def handle(self, req: bytes):
@@ -108,15 +121,18 @@ class Psu:
             value = (req[4] << 8) | req[5]
             print(f"[sim] write reg {start} = {value}", flush=True)
             self.r[start] = value
+            self.wrote(start, 1)
             if start == 19 and 1 <= value <= 9:  # recall preset Mn
                 base = 80 + 4 * value
                 self.r[8], self.r[9] = self.r[base] or 500, self.r[base + 1] or 100
+                self.active_ovp, self.active_ocp = self.r[base + 2], self.r[base + 3]
             return req[:6] + with_crc(req[:6])[6:]
         if fc == 0x10:
             count = (req[4] << 8) | req[5]
             values = [int.from_bytes(req[7 + 2 * i:9 + 2 * i], "big") for i in range(count)]
             print(f"[sim] write regs {start}..{start + count - 1} = {values}", flush=True)
             self.r[start:start + count] = values
+            self.wrote(start, count)
             return with_crc(req[:6])
         return with_crc(bytes([1, fc | 0x80, 1]))
 

@@ -94,6 +94,14 @@ class Riden : public PollingComponent, public uart::UARTDevice {
   void write_registers(uint16_t start, const std::vector<uint16_t> &values);
   // Write a physical value (V, A, raw) using the detected model scaling.
   bool write_scaled(uint16_t reg, Scale scale, float value);
+  // Register holding the OVP (false) / OCP (true) limit in force (see active_protection_register).
+  uint16_t active_protection_register(bool current) const {
+    return riden::active_protection_register(this->regs_, this->valid_, current);
+  }
+  // Change the OVP (false) / OCP (true) limit in force: writes 82/83, which take effect at once,
+  // and with a preset Mn recalled also Mn's copy, so it reads back right and a later recall of
+  // Mn doesn't bring the old limit back.
+  bool write_protection(bool current, float value);
   // Push the current time to the PSU clock (requires a time source).
   void sync_clock();
 

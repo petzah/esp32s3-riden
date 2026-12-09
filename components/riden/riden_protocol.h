@@ -70,6 +70,21 @@ static const uint16_t REGISTER_CACHE_SIZE = 120;  // registers 0..119
 static const uint8_t NUM_PRESETS = 9;             // M1..M9 (M0 is the live setting)
 inline uint16_t preset_register(uint8_t n) { return reg::M0_V + 4 * n; }  // n = 0..9
 
+// The register holding the OVP (current = false) or OCP (current = true) limit that is in
+// force. Recalling preset Mn (n >= 1, register 19) makes Mn's own limits active, and the PSU
+// does not copy them into 82/83 (verified on an RD6030 with firmware 1.47). With M0 active,
+// or before the preset has been read, it is 82/83.
+inline uint16_t active_protection_register(const uint16_t *regs, const bool *valid, bool current) {
+  const uint16_t fallback = current ? reg::OCP : reg::OVP;
+  if (!valid[reg::PRESET])
+    return fallback;
+  const uint16_t n = regs[reg::PRESET];
+  if (n < 1 || n > NUM_PRESETS)
+    return fallback;
+  const uint16_t r = preset_register(uint8_t(n)) + (current ? 3 : 2);
+  return valid[r] ? r : fallback;
+}
+
 // ---------------------------------------------------------------------------
 // Model detection and value scaling
 // ---------------------------------------------------------------------------

@@ -99,4 +99,8 @@ async def to_code(config):
         cg.add(var.set_parent(hub))
         cg.add(var.set_register(register))
         cg.add(var.set_scale(scale))
+        if key in (CONF_OVER_VOLTAGE_PROTECTION, CONF_OVER_CURRENT_PROTECTION):
+            # The limit in force may live in a recalled preset: read the presets too.
+            cg.add(var.set_protection(key == CONF_OVER_CURRENT_PROTECTION))
+            cg.add(hub.set_poll_presets(True))
         cg.add(hub.add_listener(var))
