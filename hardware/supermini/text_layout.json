@@ -1,7 +1,7 @@
 {
   "_fab_texts": ["USB-C", "ANT"],
-  "Riden RD60xx dongle": [121.0, 106.2, 0.8],
-  "SuperMini carrier v1.1": [121.0, 108.2, 0.8],
-  "petzah/esp32s3-riden": [121.0, 110.2, 0.8],
-  "ANTENNA": [131.76, 109.25, 0.8]
+  "Riden RD60xx dongle": [121.0, 106.2, 1.0],
+  "SuperMini carrier v1.1": [121.0, 108.2, 1.0],
+  "petzah/esp32s3-riden": [121.0, 110.2, 1.0],
+  "ANTENNA": [131.76, 109.25, 1.0]
 }

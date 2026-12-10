@@ -65,7 +65,7 @@ print(f"EN: pad -> via A {A} -B.Cu-> {K} -45-> via B {B} -> JP1 {JP} -> GPIO1 {g
 old_txt = [t for t in drawings if isinstance(t, pcbnew.PCB_TEXT) and t.GetText() == "EN-IO1"]
 txt = pcbnew.PCB_TEXT(b); txt.SetText("EN-IO1"); txt.SetLayer(pcbnew.F_SilkS)
 txt.SetPosition(pcbnew.VECTOR2I(mm(JP[0]), mm(103.45)))   # below JP1, above via B
-txt.SetTextSize(pcbnew.VECTOR2I(mm(0.8), mm(0.8))); txt.SetTextThickness(mm(0.12)); b.Add(txt)
+txt.SetTextSize(pcbnew.VECTOR2I(mm(1.0), mm(1.0))); txt.SetTextThickness(mm(0.15)); b.Add(txt)   # JLCPCB: >= 1.0 mm / 0.153 mm
 
 cy = jp.GetBoundingBox(); cy.Inflate(mm(0.4))
 drop = [v for v in gnd_vias

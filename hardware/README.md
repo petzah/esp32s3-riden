@@ -123,7 +123,19 @@ Every LCSC number was checked against LCSC/JLCPCB; all parts were in stock on 20
 - **The module's position.** U1's KiCad origin is 0.25 mm from the module's centre; the preview
   shows whether it needs a nudge.
 
-Not on the boards (possible additions): ESD protection on USB D+/D−, and a fuse.
+**Super Mini carrier order (checked 2026-12-10):**
+- PCB: 2 layers, 34.76 × 18.5 mm, **1.6 mm**, HASL lead-free or ENIG, vias tented (the default).
+  No castellations, gold fingers or NPTH holes. The edge header's pads end 0.55 mm from the edge.
+- Assembly (optional): **Economic PCBA**, top side, 1 part. It takes boards from 10 × 10 mm without
+  edge rails; Standard PCBA would need 70 × 70 mm (rails added at extra cost). F1 = C269104
+  (Brightking SMD0805B050TF: 0.5 A hold, 1 A trip, 100 ms, 6 V), an extended part with a loading
+  fee; hand-soldering the 0805 instead saves the assembly costs on a small order.
+- Silkscreen meets JLCPCB's minimum (text ≥ 1.0 mm high, strokes ≥ 0.15 mm).
+- Hand-solder J1 (2×4 edge-straddle header), U1 (the Super Mini) and, only if you use it,
+  bridge JP1.
+
+Not on the boards (possible additions): ESD protection on USB D+/D−; a fuse on the S3-MINI board
+(the Super Mini carrier has F1).
 
 ## Tools
 
