@@ -529,12 +529,16 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     status, _, _ = http("POST", "/api/firmware?check=1")
     c.check(status == 200, "web: check accepted")
     f = await wait_firmware(lambda f: f["state"] == "none", 5)
-    c.check(f["state"] == "none", "no release file: up to date")
+    c.check(f["state"] == "none" and not f["check_failed"], "no release file: up to date")
+    latest_file.write_text("ERROR\n")  # release server unreachable
+    http("POST", "/api/firmware?check=1")
+    f = await wait_firmware(lambda f: f["check_failed"], 5)
+    c.check(f["check_failed"], "unreachable release server: check_failed (web UI: couldn't reach GitHub)")
     latest_file.write_text("0.0.1-test\n")
     http("POST", "/api/firmware?check=1")
     f = await wait_firmware(lambda f: f["state"] == "available", 5)
-    c.check(f["latest"] == "0.0.1-test" and f["release_url"].endswith("0.0.1-test"),
-            f"newer release found ({f['latest']})")
+    c.check(f["latest"] == "0.0.1-test" and f["release_url"].endswith("0.0.1-test") and not f["check_failed"],
+            f"newer release found ({f['latest']}), check_failed cleared")
     upd = by_name["Firmware"]
     ha_state = None
     for _ in range(20):

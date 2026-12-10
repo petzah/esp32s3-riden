@@ -211,6 +211,7 @@ struct FirmwareInfo {
   std::string latest{};  // "" until the first check
   std::string release_url{};
   std::string summary{};
+  bool check_failed{false};  // the last look for a release failed (e.g. no internet access)
   bool encryption{false};  // the API uses encryption (a key set by Home Assistant)
   bool ha_paired{false};   // a key has been set
 };
@@ -415,6 +416,8 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
   j.string(fw.release_url.c_str());
   j.key("summary");
   j.string(fw.summary.c_str());
+  j.key("check_failed");
+  j.boolean(fw.check_failed);
   j.end_object();
 
   j.key("ha");

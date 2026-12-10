@@ -5,13 +5,15 @@
 
 #include "esphome/core/component.h"
 #include "esphome/core/defines.h"
+#include "esphome/core/log.h"
 #include "esphome/components/update/update_entity.h"
 
 namespace esphome {
 namespace fake_update {
 
 // Test stand-in for http_request's update entity (which can't flash on the host):
-// check() reads the "latest release" version from a file (empty or missing: none);
+// check() reads the "latest release" version from a file (empty or missing: none;
+// "ERROR": the release server can't be reached);
 // perform() takes 3 s, then records the install in "<file>.installed".
 class FakeUpdate : public update::UpdateEntity, public Component {
  public:
@@ -28,6 +30,11 @@ class FakeUpdate : public update::UpdateEntity, public Component {
     std::ifstream in(this->file_);
     if (in)
       std::getline(in, latest);
+    if (latest == "ERROR") {
+      this->status_set_error(LOG_STR("Failed to fetch manifest"));  // as http_request's update does
+      return;
+    }
+    this->status_clear_error();
     this->update_info_.latest_version = latest;
     this->update_info_.release_url = latest.empty() ? "" : "https://example.invalid/releases/" + latest;
     this->state_ = latest.empty() || latest == this->update_info_.current_version ? update::UPDATE_STATE_NO_UPDATE

@@ -338,6 +338,7 @@ int main(int argc, char **argv) {
     std::string js = render_state(s, info);
     CHECK(js.find("\"firmware\":{\"updates\":false,\"state\":\"unknown\",\"progress\":null,") != std::string::npos);
     CHECK(js.find("\"latest\":null") != std::string::npos);
+    CHECK(js.find("\"check_failed\":false}") != std::string::npos);
     CHECK(js.find("\"ha\":{\"encryption\":false,\"paired\":false}") != std::string::npos);
     // available, then installing with progress; paired
     fw.state = FirmwareInfo::AVAILABLE;
@@ -348,6 +349,9 @@ int main(int argc, char **argv) {
     CHECK(js.find("\"state\":\"available\",\"progress\":null,\"current\":\"1.10.0\",\"latest\":\"1.11.0\"") !=
           std::string::npos);
     CHECK(js.find("\"ha\":{\"encryption\":true,\"paired\":true}") != std::string::npos);
+    fw.check_failed = true;
+    CHECK(render_state(s, info, fw).find("\"check_failed\":true}") != std::string::npos);
+    fw.check_failed = false;
     fw.state = FirmwareInfo::INSTALLING;
     fw.has_progress = true;
     fw.progress = 42.4f;

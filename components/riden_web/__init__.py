@@ -157,6 +157,7 @@ async def to_code(config):
     )
     cg.add(var.set_index(cg.RawExpression("RIDEN_WEB_INDEX_GZ"), len(data)))
     if CONF_UPDATE_ID in config:
-        cg.add(var.set_update(await cg.get_variable(config[CONF_UPDATE_ID])))
+        upd = await cg.get_variable(config[CONF_UPDATE_ID])
+        cg.add(var.set_update(upd, upd))
     # Show the progress of any firmware upload (only takes effect with ota:).
     ota.request_ota_state_listeners()

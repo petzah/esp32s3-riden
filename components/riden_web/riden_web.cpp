@@ -267,6 +267,16 @@ void RidenWeb::refresh_firmware_() {
   }
 #endif
   LockGuard guard(this->firmware_mutex_);
+#ifdef USE_UPDATE
+  // The update entity flags an error when it can't fetch the manifest (and clears it after a
+  // good check); after a failed install the flag is about that instead.
+  if (this->update_component_ != nullptr) {
+    const bool error = this->update_component_->status_has_error();
+    if (!error)
+      this->install_failed_ = false;
+    fw.check_failed = error && !this->install_failed_;
+  }
+#endif
   if (this->ota_active_) {
     // Any firmware upload (button, HA, ESPHome OTA): keep the progress the OTA listener reports.
     fw.state = FirmwareInfo::INSTALLING;
@@ -284,12 +294,14 @@ void RidenWeb::on_ota_global_state(ota::OTAState state, float progress, uint8_t 
     case ota::OTA_IN_PROGRESS:
     case ota::OTA_COMPLETED:  // the dongle restarts right after this
       this->ota_active_ = true;
+      this->install_failed_ = false;
       this->firmware_.state = FirmwareInfo::INSTALLING;
       this->firmware_.has_progress = true;
       this->firmware_.progress = state == ota::OTA_COMPLETED ? 100.0f : progress;
       break;
     default:  // aborted or failed: the next refresh shows the update entity's state again
       this->ota_active_ = false;
+      this->install_failed_ = true;
       this->firmware_.has_progress = false;
       this->last_firmware_refresh_ = 0;
       break;

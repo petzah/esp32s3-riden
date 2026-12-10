@@ -77,7 +77,11 @@ class RidenWeb : public Component,
 
 #ifdef USE_UPDATE
   // Firmware update entity (release manifest) behind the web UI's update button.
-  void set_update(update::UpdateEntity *update) { this->update_ = update; }
+  // `component` is the same object: its error flag tells a failed release check.
+  void set_update(update::UpdateEntity *update, Component *component) {
+    this->update_ = update;
+    this->update_component_ = component;
+  }
 #endif
 #ifdef USE_OTA_STATE_LISTENER
   // Shows the progress of any firmware update (the main loop is busy while it flashes).
@@ -118,9 +122,11 @@ class RidenWeb : public Component,
   Mutex firmware_mutex_;
   FirmwareInfo firmware_;
   uint32_t last_firmware_refresh_{0};
-  bool ota_active_{false};  // a firmware upload is running (guarded by firmware_mutex_)
+  bool ota_active_{false};      // a firmware upload is running (guarded by firmware_mutex_)
+  bool install_failed_{false};  // the last upload failed: the update's error flag is about that
 #ifdef USE_UPDATE
   update::UpdateEntity *update_{nullptr};
+  Component *update_component_{nullptr};
 #endif
 
   Mutex pending_mutex_;

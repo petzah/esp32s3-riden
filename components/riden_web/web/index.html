@@ -311,7 +311,7 @@ async function post(endpoint, params) {
 }
 
 // Firmware card. After "Update" the page reloads once the dongle runs the new version.
-let fwFrom = null;
+let fwFrom = null, fwCheckAt = 0;
 function renderFirmware(s) {
   const f = s.firmware, ha = s.ha;
   if (fwFrom !== null && s.dongle.version && s.dongle.version !== fwFrom) {
@@ -325,7 +325,8 @@ function renderFirmware(s) {
   $("fwcard").classList.toggle("hidden", !f.updates);
   if (!f.updates) return;
   $("fwcur").textContent = f.current || "–";
-  $("fwlatest").textContent = f.latest || (f.state === "unknown" ? "not checked yet" : "–");
+  const checking = Date.now() - fwCheckAt < 15000 && f.state !== "installing";
+  $("fwlatest").textContent = f.latest || (checking ? "checking…" : f.check_failed ? "couldn't check" : f.state === "unknown" ? "not checked yet" : "–");
   const installing = f.state === "installing";
   const avail = f.state === "available";
   const b = $("fwinstall");
@@ -337,6 +338,9 @@ function renderFirmware(s) {
   const notes = f.release_url ? ' <a href="' + encodeURI(f.release_url) + '" target="_blank" rel="noopener">Release notes</a>' : "";
   $("fwnote").innerHTML = installing
     ? "Installing" + (f.progress !== null ? " " + f.progress + " %" : "") + "… don't switch the PSU off. The dongle restarts when done."
+    : checking ? "Looking for a new release…"
+    : f.check_failed ? '<span class="warn">Couldn\'t reach GitHub.</span> Looking for updates needs internet access from the ' +
+        "dongle's network (HTTPS to github.com). Everything else works without it."
     : avail ? "A newer release is available." + notes
     : f.state === "none" ? "This is the latest release." + notes : "";
 }
@@ -764,7 +768,14 @@ $("hareport").onchange = async e => {
   dirty.delete(el);
   el.blur();
 };
-$("fwcheck").onclick = async () => { if (await post("firmware", {check: 1})) toast("Checking for a new release…", true); };
+$("fwcheck").onclick = async () => {
+  if (await post("firmware", {check: 1})) {
+    fwCheckAt = Date.now();
+    if (S) renderFirmware(S);
+    // A failed check only shows as the error flag: look again once it has had time.
+    setTimeout(() => { fwCheckAt = 0; poll(); }, 15000);
+  }
+};
 $("fwinstall").onclick = async () => {
   const f = S && S.firmware;
   if (!f || f.state !== "available") return;

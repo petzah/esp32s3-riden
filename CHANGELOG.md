@@ -2,6 +2,13 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## 2.0.1 – 2026-12-10
+
+- The web UI's Firmware card says **"Couldn't reach GitHub"** when looking for a
+  release fails, for example on a network without internet access. Before, it kept
+  showing "not checked yet". While a check runs it shows "checking…".
+- `GET api/state` has `firmware.check_failed`.
+
 ## 2.0.0 – 2026-12-10
 
 ### One generic firmware for every dongle (breaking)
