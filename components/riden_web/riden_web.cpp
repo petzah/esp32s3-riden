@@ -68,6 +68,7 @@ void RidenWeb::dongle_info_(DongleInfo &info) {
   info.project_version = ESPHOME_PROJECT_VERSION;
 #endif
   info.uptime_s = static_cast<uint32_t>(millis_64() / 1000);
+  info.boot_id = this->boot_id_;
 #ifdef USE_WIFI
   auto *wifi = wifi::global_wifi_component;
   if (wifi == nullptr)
@@ -453,6 +454,7 @@ class RidenWebHandler : public AsyncWebHandler {
 };
 
 void RidenWeb::setup() {
+  this->boot_id_ = random_uint32() & 0x7FFFFFFF;  // fits a JSON number on every client
   this->init_history_();
 #ifdef USE_OTA_STATE_LISTENER
   ota::get_global_ota_callback()->add_global_state_listener(this);
@@ -479,6 +481,7 @@ void RidenWeb::setup() {
 #ifdef USE_HOST
 
 void RidenWeb::setup() {
+  this->boot_id_ = random_uint32() & 0x7FFFFFFF;  // fits a JSON number on every client
   this->init_history_();
 #ifdef USE_OTA_STATE_LISTENER
   ota::get_global_ota_callback()->add_global_state_listener(this);

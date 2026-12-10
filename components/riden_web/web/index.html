@@ -310,15 +310,11 @@ async function post(endpoint, params) {
   } catch (e) { toast("Dongle not reachable"); return false; }
 }
 
-// Firmware card. After "Update" the page reloads once the dongle runs the new version.
-let fwFrom = null, fwCheckAt = 0;
+// Firmware card. Whenever the dongle restarts (after an update or otherwise) the page
+// reloads itself, see poll(), so it never keeps showing a stale "Installing…".
+let fwCheckAt = 0;
 function renderFirmware(s) {
   const f = s.firmware, ha = s.ha;
-  if (fwFrom !== null && s.dongle.version && s.dongle.version !== fwFrom) {
-    fwFrom = null;
-    toast("Updated to " + s.dongle.version + ", reloading", true);
-    setTimeout(() => location.reload(), 1500);
-  }
   $("hapair").textContent = !ha.encryption ? ""
     : ha.paired ? "Paired: Home Assistant has set an encryption key for this dongle."
     : "Not paired yet: add the dongle in Home Assistant (Settings → Devices → ESPHome); it sets an encryption key.";
@@ -713,16 +709,29 @@ function niceMax(v) {
 }
 
 let polling = false;
+let booted = null;  // the dongle's boot id at the last poll
 async function poll() {
   if (polling) return;
   polling = true;
   try {
     const r = await fetch("api/state", {cache: "no-store"});
     if (r.status === 401) { $("conn").textContent = "login required"; return; }
-    render(await r.json());
+    const s = await r.json();
+    // The dongle restarted (new boot id, e.g. after an update): reload, so the page comes
+    // from the running firmware and shows fresh state. History is saved on pagehide.
+    if (booted !== null && s.dongle.boot !== booted) {
+      location.reload();
+      return;
+    }
+    booted = s.dongle.boot;
+    render(s);
   } catch (e) {
     $("dot").classList.remove("ok");
     $("conn").textContent = "dongle not reachable";
+    if (S && S.firmware.state === "installing") {
+      $("fwinstall").textContent = "Restarting…";
+      $("fwnote").textContent = "The dongle is installing the update and restarting. This page reloads when it is back.";
+    }
   } finally { polling = false; }
 }
 
@@ -780,9 +789,7 @@ $("fwinstall").onclick = async () => {
   const f = S && S.firmware;
   if (!f || f.state !== "available") return;
   if (!confirm("Install firmware " + f.latest + "? The dongle restarts; the PSU output is not changed.")) return;
-  fwFrom = S.dongle.version;
   if (await post("firmware", {install: 1})) toast("Downloading " + f.latest + "…", true);
-  else fwFrom = null;
 };
 $("relcheck").onchange = async e => {
   const el = e.target;

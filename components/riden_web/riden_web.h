@@ -117,6 +117,7 @@ class RidenWeb : public Component,
   const uint8_t *index_data_{nullptr};
   size_t index_size_{0};
   uint16_t port_{80};
+  uint32_t boot_id_{0};  // random, picked in setup()
 
   // Firmware/pairing info for the HTTP task, refreshed on the main loop.
   Mutex firmware_mutex_;

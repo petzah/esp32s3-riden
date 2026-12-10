@@ -2,6 +2,17 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- The web page **reloads itself when the dongle restarts** (after an update or
+  otherwise), so it no longer keeps showing "Installing…". `GET api/state` has
+  `dongle.boot`, a random number that is new at every start. While the dongle is
+  away during an update, the Firmware card says "Restarting…".
+- Known limit of 2.0.3's downgrade protection: images built before 2.0.3 carry
+  ESPHome's version (2026.11.2) in place of the release version, so the check
+  takes them for newer and accepts them. Releases from 2.0.3 on are compared
+  correctly.
+
 ## 2.0.3 – 2026-12-10
 
 - **Downgrade protection:** the dongle refuses an update older than the running

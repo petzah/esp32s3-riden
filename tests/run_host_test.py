@@ -603,9 +603,11 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
 
     status, _, _ = http("POST", "/api/set?released_check=600")
     c.check(status == 200, "check every 10 min (to test it is stored)")
+    boot_before = state()["dongle"]["boot"]
     restart_device()
     await asyncio.sleep(1.5)
     st = state()
+    c.check(st["dongle"]["boot"] != boot_before, "new boot id after a restart (the web page reloads on it)")
     c.check(st["paused"], "keypad released after a plain restart (the update's saved mode was used up)")
     c.check(st["link"]["released_check_s"] == 600, "released check persisted across restart")
     status, _, _ = http("POST", "/api/set?remote=1")

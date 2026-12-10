@@ -197,6 +197,7 @@ struct DongleInfo {
   bool ap_active{false};
   std::string ssid{};
   std::string ip{};
+  uint32_t boot_id{0};  // random, new at every start: the page reloads when it changes
 };
 
 // Firmware updates (from the release manifest) and Home Assistant pairing.
@@ -408,6 +409,8 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
   j.string(dongle.project_version);
   j.key("uptime");
   j.integer(dongle.uptime_s);
+  j.key("boot");
+  j.integer(dongle.boot_id);
   j.key("rssi");
   if (dongle.has_rssi) {
     j.integer(dongle.rssi);
