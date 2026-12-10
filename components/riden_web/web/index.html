@@ -93,6 +93,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
 <header>
   <span class="dot" id="dot"></span>
   <h1 id="title">Riden PSU</h1>
+  <span id="hserial" class="ver" title="Serial Number"></span>
   <span id="conn">connecting…</span>
   <span id="ver" class="ver"></span>
   <nav id="tabs">
@@ -216,7 +217,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         <dt>Dongle firmware</dt><dd id="dversion">–</dd>
         <dt>Model</dt><dd id="model">–</dd>
         <dt>PSU firmware</dt><dd id="fw">–</dd>
-        <dt>Serial</dt><dd id="serial">–</dd>
+        <dt>Serial Number</dt><dd id="serial">–</dd>
         <dt>Requests</dt><dd id="reqs">–</dd>
         <dt>Poll interval</dt><dd id="interval">–</dd>
         <dt>PSU response</dt><dd id="rtt">–</dd>
@@ -438,7 +439,10 @@ function render(s) {
   if (document.activeElement !== $("relcheck")) $("relcheck").value = String(l.released_check_s);
   $("model").textContent = info.model ? info.model + (info.model_id !== null ? " (" + info.model_id + ")" : "") : "–";
   $("fw").textContent = info.firmware || "–";
-  $("serial").textContent = info.serial || "–";
+  // Serial number as the PSU shows it, plus hex: "00012345 (0x3039)".
+  const sn = info.serial ? info.serial + " (0x" + parseInt(info.serial, 10).toString(16) + ")" : "";
+  $("serial").textContent = sn || "–";
+  $("hserial").textContent = sn ? "S/N " + sn : "";
   $("reqs").textContent = l.ok + " ok · " + l.failed + " failed";
   $("interval").textContent = l.interval_ms + " ms";
   $("rtt").textContent = l.response_ms ? l.response_ms.toFixed(1) + " ms average" : "–";
