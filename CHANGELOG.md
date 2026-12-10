@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.0.0 – 2026-12-10
 
 ### One generic firmware for every dongle (breaking)
 - **No secrets are built in any more**, so one image fits every dongle and releases
