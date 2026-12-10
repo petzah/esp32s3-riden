@@ -48,7 +48,7 @@ CONFIG_SCHEMA = (
             # usable; turn on Remote Control (HA switch or web UI) to start polling.
             cv.Optional(CONF_REMOTE_CONTROL_ON_BOOT, default=False): cv.boolean,
             # While the keypad is released, read the PSU this often to see whether it answers.
-            # Each read locks the PSU keypad for a few seconds. Default only; changeable at runtime.
+            # Each read locks the PSU keypad for about 3 s. Default only; changeable at runtime.
             cv.Optional(CONF_RELEASED_CHECK, default="off"): cv.enum(RELEASED_CHECK, lower=True),
             cv.Optional(CONF_TIME_ID): cv.use_id(time.RealTimeClock),
         }

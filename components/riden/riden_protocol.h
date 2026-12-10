@@ -272,7 +272,7 @@ inline int ha_report_index(uint32_t seconds) {
 }
 
 // While the keypad is released: how often one read checks that the PSU answers (0 = never).
-// Each check locks the PSU keypad for a few seconds.
+// Each check locks the PSU keypad for about 3 s (measured on an RD6030, fw 1.47).
 static const size_t RELEASED_CHECK_OPTIONS = 4;
 static const uint32_t RELEASED_CHECK_SECONDS[RELEASED_CHECK_OPTIONS] = {0, 10, 60, 600};
 static const char *const RELEASED_CHECK_LABELS[RELEASED_CHECK_OPTIONS] = {"Off", "10s", "1min", "10min"};

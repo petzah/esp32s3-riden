@@ -9,7 +9,7 @@ The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagg
   the keypad is released, the dongle reads the PSU once per interval, so PSU
   Connected, model, firmware and serial stay current. Status stays `Front panel`,
   readings stay paused, and nothing is written. One failed check marks the PSU offline.
-- Each check locks the PSU keypad for a few seconds, which is why it is off by default.
+- Each check locks the PSU keypad for about 3 s (measured on the RD6030), which is why it is off by default.
 - Set it in the web UI (Dongle tab), with the Home Assistant select **Released
   Check**, or as the default with `riden: released_check:`. Stored on the dongle.
 - Model, firmware and serial are only sent to Home Assistant when they change.

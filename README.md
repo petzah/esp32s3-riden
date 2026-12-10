@@ -52,7 +52,7 @@ Serial number, WiFi network and IP address are masked.
 ## Front-panel keypad lock
 
 The stock Riden firmware locks the PSU's keypad while anything polls it over the
-interface, and releases it a few seconds after the last request. SHIFT + . can't
+interface, and releases it about 3 s after the last request. SHIFT + . can't
 unlock it while the dongle is polling. To use the front panel:
 
 - web UI: **Release and Unlock Keypad** (next to the output button), or
@@ -75,7 +75,7 @@ While the keypad is released the dongle can't tell whether the PSU is there. The
 optional **Released Check** (`off` by default; `10s`, `1min` or `10min`) sends one
 read per interval: PSU Connected, model and serial stay current, Status stays
 `Front panel` and readings stay paused. The catch: **each check locks the PSU keypad
-for a few seconds**. Set it in the web UI's Dongle tab, with the Home Assistant
+for about 3 s**. Set it in the web UI's Dongle tab, with the Home Assistant
 select **Released Check**, or as the default with `released_check:`.
 
 ## Polling speed and Home Assistant reporting

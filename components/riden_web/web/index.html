@@ -105,7 +105,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
   Set the WiFi network under <b>Dongle</b>, or keep using this page over the hotspot.</div>
 
 <div id="localbanner" class="banner hidden">Keypad unlocked: the dongle has stopped talking to the PSU, so the
-  PSU releases its keypad lock within a few seconds. Readings here and in Home Assistant are paused.
+  PSU releases its keypad lock within about 3 s. Readings here and in Home Assistant are paused.
   <b>Take over and Lock keypad</b>, or changing any setting, resumes remote control.</div>
 
 <main id="tab-control">
@@ -224,7 +224,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
           <option value="60">1min</option><option value="600">10min</option></select><span></span></div>
       <p class="note">While the keypad is released the dongle doesn't talk to the PSU, so it can't tell whether the PSU
         is connected. With a check on, it reads the PSU once per interval: <b>PSU Connected</b>, model and serial stay
-        up to date, readings stay paused. <span class="warn">Each check locks the PSU keypad for a few seconds.</span>
+        up to date, readings stay paused. <span class="warn">Each check locks the PSU keypad for about 3 s.</span>
         Also available in Home Assistant as <b>Released Check</b>. Stored on the dongle.</p>
     </section>
     <section class="card" id="wificard">
