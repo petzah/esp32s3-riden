@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 1.9.1 – 2026-12-10
 
 - Fix: since 1.9.0 the web UI's **Take over and Lock keypad** button stayed disabled
   after a boot, because it waited for the PSU to be detected, which can't happen
