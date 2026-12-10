@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.0.5 – 2026-12-10
 
 - Dongle tab: Status now sits next to PSU link at the top, WiFi and Firmware form
   the second row, then Home Assistant and Keypad released.
