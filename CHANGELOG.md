@@ -2,6 +2,12 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- The internal temperature sensor's config key is now `internal_temperature:` (was
+  `temperature:`), matching its name. The old key still works but logs a deprecation
+  warning; rename it in your YAML. The Home Assistant entity doesn't change.
+
 ## 1.9.0 – 2026-12-10
 
 ### Keypad released after boot

@@ -49,7 +49,7 @@ sensor:
     output_current: {name: Output Current}
     output_power: {name: Output Power}
     input_voltage: {name: Input Voltage}
-    temperature: {name: Internal Temperature}
+    internal_temperature: {name: Internal Temperature}
     probe_temperature: {name: Probe Temperature}
     battery_voltage: {name: Battery Voltage}
     charge: {name: Charge}

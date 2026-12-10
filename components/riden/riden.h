@@ -70,7 +70,7 @@ class Riden : public PollingComponent,
   void set_output_current_sensor(sensor::Sensor *s) { this->output_current_ = s; }
   void set_output_power_sensor(sensor::Sensor *s) { this->output_power_ = s; }
   void set_input_voltage_sensor(sensor::Sensor *s) { this->input_voltage_ = s; }
-  void set_temperature_sensor(sensor::Sensor *s) { this->temperature_ = s; }
+  void set_internal_temperature_sensor(sensor::Sensor *s) { this->internal_temperature_ = s; }
   void set_probe_temperature_sensor(sensor::Sensor *s) { this->probe_temperature_ = s; }
   void set_battery_voltage_sensor(sensor::Sensor *s) { this->battery_voltage_ = s; }
   void set_charge_sensor(sensor::Sensor *s) { this->charge_ = s; }
@@ -225,7 +225,7 @@ class Riden : public PollingComponent,
   sensor::Sensor *output_current_{nullptr};
   sensor::Sensor *output_power_{nullptr};
   sensor::Sensor *input_voltage_{nullptr};
-  sensor::Sensor *temperature_{nullptr};
+  sensor::Sensor *internal_temperature_{nullptr};
   sensor::Sensor *probe_temperature_{nullptr};
   sensor::Sensor *battery_voltage_{nullptr};
   sensor::Sensor *charge_{nullptr};

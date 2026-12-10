@@ -105,7 +105,7 @@ void Riden::dump_config() {
   LOG_SENSOR("  ", "Output Current", this->output_current_);
   LOG_SENSOR("  ", "Output Power", this->output_power_);
   LOG_SENSOR("  ", "Input Voltage", this->input_voltage_);
-  LOG_SENSOR("  ", "Temperature", this->temperature_);
+  LOG_SENSOR("  ", "Internal Temperature", this->internal_temperature_);
   LOG_SENSOR("  ", "Probe Temperature", this->probe_temperature_);
   LOG_SENSOR("  ", "Battery Voltage", this->battery_voltage_);
   LOG_SENSOR("  ", "Charge", this->charge_);
@@ -472,7 +472,7 @@ void Riden::publish_measurements_unavailable_() {
   this->last_status_publish_ = 0;
   this->last_battery_publish_ = 0;
   for (auto *s : {this->output_voltage_, this->output_current_, this->output_power_, this->input_voltage_,
-                  this->temperature_, this->probe_temperature_, this->battery_voltage_, this->charge_, this->energy_}) {
+                  this->internal_temperature_, this->probe_temperature_, this->battery_voltage_, this->charge_, this->energy_}) {
     if (s != nullptr)
       s->publish_state(NAN);
   }
@@ -617,8 +617,8 @@ void Riden::handle_status_() {
       this->output_power_->publish_state(combine32(r[reg::P_OUT_HI], r[reg::P_OUT_LO]) / this->model_.p_div);
     if (this->input_voltage_ != nullptr)
       this->input_voltage_->publish_state(r[reg::V_IN] / this->model_.v_in_div);
-    if (this->temperature_ != nullptr)
-      this->temperature_->publish_state(decode_temperature(r[reg::TEMP_INT_SIGN], r[reg::TEMP_INT_VALUE]));
+    if (this->internal_temperature_ != nullptr)
+      this->internal_temperature_->publish_state(decode_temperature(r[reg::TEMP_INT_SIGN], r[reg::TEMP_INT_VALUE]));
   }
 
   if (this->constant_current_ != nullptr)
