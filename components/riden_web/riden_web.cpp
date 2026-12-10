@@ -194,6 +194,9 @@ void RidenWeb::execute_(const Command &command) {
     case Command::SET_HA_REPORT:
       this->parent_->set_ha_report_interval(command.report_s);
       break;
+    case Command::SET_RELEASED_CHECK:
+      this->parent_->set_released_check(command.report_s);
+      break;
     case Command::SET_REMOTE:
       this->parent_->set_remote_control(command.flag);
       break;

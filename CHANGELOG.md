@@ -2,6 +2,18 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+### Optional PSU check while the keypad is released
+- New setting **Released Check**: `Off` (default), `10s`, `1min` or `10min`. While
+  the keypad is released, the dongle reads the PSU once per interval, so PSU
+  Connected, model, firmware and serial stay current. Status stays `Front panel`,
+  readings stay paused, and nothing is written. One failed check marks the PSU offline.
+- Each check locks the PSU keypad for a few seconds, which is why it is off by default.
+- Set it in the web UI (Dongle tab), with the Home Assistant select **Released
+  Check**, or as the default with `riden: released_check:`. Stored on the dongle.
+- Model, firmware and serial are only sent to Home Assistant when they change.
+
 ## 1.9.1 – 2026-12-10
 
 - Fix: since 1.9.0 the web UI's **Take over and Lock keypad** button stayed disabled

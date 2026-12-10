@@ -58,6 +58,8 @@ class Riden : public PollingComponent,
   void set_config_poll_divider(uint16_t n) { this->config_poll_divider_ = n ? n : 1; }
   // Default Home Assistant reporting interval in seconds (0 = off); see HA_REPORT_SECONDS.
   void set_ha_report_default(uint32_t seconds) { this->ha_report_s_ = seconds; }
+  // Default check interval while the keypad is released (0 = off); see RELEASED_CHECK_SECONDS.
+  void set_released_check_default(uint32_t seconds) { this->released_check_s_ = seconds; }
   // Also poll the stored presets M1..M9 (used by the web UI).
   void set_poll_presets(bool poll) { this->poll_presets_ = poll; }
 #ifdef USE_TIME
@@ -141,6 +143,10 @@ class Riden : public PollingComponent,
   // 0 = off). Polling may be faster. Stored across reboots.
   void set_ha_report_interval(uint32_t seconds);
   uint32_t get_ha_report_interval() const { return this->ha_report_s_; }
+  // While the keypad is released, read the PSU once per interval to see whether it answers
+  // (seconds, one of RELEASED_CHECK_SECONDS; 0 = off; stored across reboots).
+  void set_released_check(uint32_t seconds);
+  uint32_t get_released_check() const { return this->released_check_s_; }
 
  protected:
   enum class RequestKind : uint8_t { INFO, STATUS, BATTERY, CONFIG, PRESET_A, PRESET_B, WRITE };
@@ -188,6 +194,9 @@ class Riden : public PollingComponent,
   bool interval_overridden_{false};
   uint32_t ha_report_s_{60};  // 0 = off
   ESPPreferenceObject ha_report_pref_;
+  uint32_t released_check_s_{0};  // 0 = off
+  uint32_t last_check_{0};        // millis() of the last check while released; 0 = due now
+  ESPPreferenceObject released_check_pref_;
   ESPPreferenceObject ota_resume_pref_;  // remote control mode across a firmware update
   uint32_t last_status_publish_{0};   // 0: publish on the next poll
   uint32_t last_battery_publish_{0};

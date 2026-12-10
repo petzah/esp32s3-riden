@@ -71,6 +71,13 @@ A firmware update (OTA) is the exception: the dongle comes back in the mode it w
 before the update (polling, or keypad released). The update saves that mode just
 before its reboot and the next boot clears it, so later restarts are unaffected.
 
+While the keypad is released the dongle can't tell whether the PSU is there. The
+optional **Released Check** (`off` by default; `10s`, `1min` or `10min`) sends one
+read per interval: PSU Connected, model and serial stay current, Status stays
+`Front panel` and readings stay paused. The catch: **each check locks the PSU keypad
+for a few seconds**. Set it in the web UI's Dongle tab, with the Home Assistant
+select **Released Check**, or as the default with `released_check:`.
+
 ## Polling speed and Home Assistant reporting
 
 How often the dongle reads the PSU and how often Home Assistant hears about it
@@ -289,6 +296,7 @@ riden:
   ha_reporting: 1min         # default HA Reporting: off, 1s, 10s, 1min, 10min, 1h, 24h
   remote_control_on_boot: false  # false: keypad released after boot; true: poll at once
                              # (an OTA update keeps the mode it found)
+  released_check: "off"      # while released, read the PSU every 10s/1min/10min (locks the keypad briefly)
   response_timeout: 500ms
   turnaround_time: 20ms      # pause between requests
   settings_poll_divider: 10  # poll setpoints/OVP/OCP/buzzer every N updates

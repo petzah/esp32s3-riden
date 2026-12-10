@@ -119,6 +119,10 @@ riden:
   # After boot the keypad stays released (no polling) until you take over;
   # an OTA update comes back in the mode it found.
   remote_control_on_boot: false
+  # While released, read the PSU this often to see whether it answers (off, 10s, 1min,
+  # 10min). Each read locks the PSU keypad for a few seconds. Default only: change it
+  # at runtime with the "Released Check" select or the web UI.
+  released_check: "off"
   # Keeps the PSU clock in sync with Home Assistant.
   time_id: ha_time
 
@@ -226,6 +230,8 @@ select:
       name: Preset
     ha_reporting:
       name: HA Reporting
+    released_check:
+      name: Released Check
 
 button:
   - platform: riden

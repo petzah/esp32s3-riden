@@ -217,6 +217,16 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         fast the dongle polls. Off: they show as unavailable there. Status changes (output, CC, OVP, OCP) are always
         sent at once. Also available in Home Assistant as <b>HA Reporting</b>. Stored on the dongle.</p>
     </section>
+    <section class="card">
+      <h2>Keypad released</h2>
+      <div class="field"><label for="relcheck">PSU check</label>
+        <select id="relcheck"><option value="0">Off</option><option value="10">10s</option>
+          <option value="60">1min</option><option value="600">10min</option></select><span></span></div>
+      <p class="note">While the keypad is released the dongle doesn't talk to the PSU, so it can't tell whether the PSU
+        is connected. With a check on, it reads the PSU once per interval: <b>PSU Connected</b>, model and serial stay
+        up to date, readings stay paused. <span class="warn">Each check locks the PSU keypad for a few seconds.</span>
+        Also available in Home Assistant as <b>Released Check</b>. Stored on the dongle.</p>
+    </section>
     <section class="card" id="wificard">
       <h2>WiFi</h2>
       <dl style="margin-bottom:12px">
@@ -300,7 +310,9 @@ function render(s) {
   S = s;
   const info = s.info, o = s.output, vd = info.v_decimals, id = info.i_decimals;
   $("dot").classList.toggle("ok", s.online);
-  $("conn").textContent = s.online ? "connected" : "PSU not responding";
+  // Released with the check off, the dongle hasn't asked the PSU, so it doesn't know.
+  $("conn").textContent = s.online ? "connected"
+    : s.paused && !s.link.released_check_s ? "not checked (keypad released)" : "PSU not responding";
   $("title").textContent = info.model ? "Riden " + info.model : "Riden PSU";
   document.title = (info.model || "Riden PSU") + (o.voltage !== null && s.online ? " · " + o.voltage.toFixed(vd) + " V" : "");
 
@@ -365,6 +377,7 @@ function render(s) {
     : "Using the firmware's default settings.";
   pollMs = l.interval_ms;
   if (document.activeElement !== $("hareport")) $("hareport").value = String(l.ha_report_s);
+  if (document.activeElement !== $("relcheck")) $("relcheck").value = String(l.released_check_s);
   $("model").textContent = info.model ? info.model + (info.model_id !== null ? " (" + info.model_id + ")" : "") : "–";
   $("fw").textContent = info.firmware || "–";
   $("serial").textContent = info.serial || "–";
@@ -699,6 +712,12 @@ $("sync").onclick = async () => { if (await post("set", {sync_clock: 1})) toast(
 $("hareport").onchange = async e => {
   const el = e.target;
   if (await post("set", {ha_report: el.value})) toast("Home Assistant reporting: " + el.selectedOptions[0].textContent, true);
+  dirty.delete(el);
+  el.blur();
+};
+$("relcheck").onchange = async e => {
+  const el = e.target;
+  if (await post("set", {released_check: el.value})) toast("PSU check while released: " + el.selectedOptions[0].textContent, true);
   dirty.delete(el);
   el.blur();
 };

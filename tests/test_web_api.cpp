@@ -209,6 +209,16 @@ int main(int argc, char **argv) {
   CHECK(!parse_set(params({{"ha_report", "off"}}), s, cmds, err));
   CHECK(riden::ha_report_index(86400) == 6 && riden::ha_report_index(2) == -1);
   CHECK(render_state(s, info).find("\"ha_report_s\":60,") != std::string::npos);
+  // Check while the keypad is released: allowed values only, works while the PSU is offline.
+  cmds.clear();
+  CHECK(parse_set(params({{"released_check", "60"}}), off, cmds, err));
+  CHECK(cmds.size() == 1 && cmds[0].type == Command::SET_RELEASED_CHECK && cmds[0].report_s == 60);
+  cmds.clear();
+  CHECK(parse_set(params({{"released_check", "0"}}), s, cmds, err) && cmds[0].report_s == 0);
+  CHECK(!parse_set(params({{"released_check", "5"}}), s, cmds, err));
+  CHECK(!parse_set(params({{"released_check", "1min"}}), s, cmds, err));
+  CHECK(riden::released_check_index(600) == 3 && riden::released_check_index(1) == -1);
+  CHECK(render_state(s, info).find("\"released_check_s\":0,") != std::string::npos);
   // Poll interval: alone it doesn't touch the link; unchanged address/baud don't reconnect.
   cmds.clear();
   CHECK(parse_link(params({{"interval", "250"}}), s, cmds, err));

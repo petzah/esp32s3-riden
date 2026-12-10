@@ -271,6 +271,59 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     st = state()
     c.check(not st["paused"] and abs(st["output"]["v_set"] - 7.0) < 1e-6, "a write from the web resumes it too")
 
+    print("Check while the keypad is released (released_check):")
+    def ok_count():
+        return state()["link"]["ok"]
+
+    def failed_count():
+        return state()["link"]["failed"]
+
+    async def wait_ok_above(n, timeout):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if ok_count() > n:
+                return True
+            await asyncio.sleep(0.2)
+        return False
+
+    await expect("Released Check", eq("Off"), "Released Check select off by default")
+    http("POST", "/api/set?remote=0")
+    await asyncio.sleep(0.6)  # a request in flight finishes
+    n0, writes0 = ok_count(), sim_log.read_text().count("write")
+    await asyncio.sleep(2.5)
+    c.check(ok_count() == n0, "check off: nothing sent while released")
+    client.select_command(by_name["Released Check"].key, "10s")
+    await expect("Released Check", eq("10s"), "HA select sets 10s")
+    c.check(state()["link"]["released_check_s"] == 10, "web state shows 10 s")
+    c.check(await wait_ok_above(n0, 3), "a check is sent right away")
+    await asyncio.sleep(1.5)
+    st = state()
+    c.check(st["link"]["ok"] == n0 + 1, f"exactly one request per check ({st['link']['ok'] - n0})")
+    c.check(st["paused"] and st["online"] and st["detected"], "still released; PSU online and detected")
+    await expect("Status", eq("Front panel"), "status stays 'Front panel'")
+    await expect("PSU Connected", eq(True), "PSU Connected on")
+    c.check(sim_log.read_text().count("write") == writes0, "no writes (no clock sync, no resume)")
+    c.check(await wait_ok_above(n0 + 1, 12), "next check one interval later")
+    await asyncio.sleep(1.5)
+    c.check(ok_count() == n0 + 2, f"still one request per check ({ok_count() - n0} in ~12 s)")
+    sim.send_signal(signal.SIGUSR1)  # unplug
+    await expect("PSU Connected", eq(False), "one failed check marks the PSU offline", timeout=15)
+    await expect("Status", eq("Front panel"), "status stays 'Front panel' while offline")
+    c.check(state()["paused"], "still released after the failed check")
+    sim.send_signal(signal.SIGUSR1)  # plug back in
+    await expect("PSU Connected", eq(True), "the next check finds it again", timeout=15)
+    status, _, _ = http("POST", "/api/set?released_check=5")
+    c.check(status == 400, "invalid check interval refused")
+    status, _, _ = http("POST", "/api/set?released_check=0")
+    c.check(status == 200 and state()["paused"], "web: check off (doesn't resume remote control)")
+    await expect("Released Check", eq("Off"), "HA select follows the web UI")
+    await asyncio.sleep(0.6)
+    n1 = ok_count() + failed_count()
+    await asyncio.sleep(11)
+    c.check(ok_count() + failed_count() == n1, "check off: no more requests")
+    http("POST", "/api/set?remote=1")
+    await expect("Status", lambda v: v in ("Off", "CV", "CC"), "take over: normal polling")
+
     print("Disconnect / reconnect:")
     sim.send_signal(signal.SIGUSR1)
     await expect("PSU Connected", eq(False), "PSU disconnected detected", timeout=10)
@@ -486,10 +539,13 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     http("POST", "/api/set?remote=1")
     c.check(not state()["paused"], "remote control on again before a plain restart")
 
+    status, _, _ = http("POST", "/api/set?released_check=600")
+    c.check(status == 200, "check every 10 min (to test it is stored)")
     restart_device()
     await asyncio.sleep(1.5)
     st = state()
     c.check(st["paused"], "keypad released after a plain restart (the update's saved mode was used up)")
+    c.check(st["link"]["released_check_s"] == 600, "released check persisted across restart")
     status, _, _ = http("POST", "/api/set?remote=1")
     c.check(status == 200 and not state()["paused"], "web: take over after restart")
     await asyncio.sleep(1.5)

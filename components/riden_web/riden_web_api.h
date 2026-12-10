@@ -30,6 +30,7 @@ struct Command {
     RESET_LINK,  // back to the YAML link settings and poll interval
     SET_INTERVAL,  // change the poll interval (`interval_ms`)
     SET_HA_REPORT,  // Home Assistant reporting interval (`report_s`, 0 = off)
+    SET_RELEASED_CHECK,  // check interval while the keypad is released (`report_s`, 0 = off)
     SET_WIFI,    // store new WiFi credentials and reconnect
     SET_REMOTE,  // `flag`: true = remote control (keypad locked), false = paused (keypad usable)
   };
@@ -329,6 +330,8 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle) {
   j.number(s.response_ms, 1);
   j.key("ha_report_s");
   j.integer(s.ha_report_s);
+  j.key("released_check_s");
+  j.integer(s.released_check_s);
   j.key("ok");
   j.integer(s.requests_ok);
   j.key("failed");
@@ -517,6 +520,16 @@ inline bool parse_set(const ParamGetter &get, const Snapshot &s, std::vector<Com
       return false;
     }
     Command cmd{Command::SET_HA_REPORT};
+    cmd.report_s = v;
+    cmds.push_back(cmd);
+  }
+  if (get("released_check", text)) {
+    uint32_t v;
+    if (!parse_uint(text, v) || riden::released_check_index(v) < 0) {
+      error = "released_check must be one of 0, 10, 60, 600 (seconds)";
+      return false;
+    }
+    Command cmd{Command::SET_RELEASED_CHECK};
     cmd.report_s = v;
     cmds.push_back(cmd);
   }

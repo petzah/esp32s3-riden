@@ -40,5 +40,21 @@ class RidenHaReportSelect : public select::Select, public RidenListener, public 
   }
 };
 
+// How often the PSU is checked while the keypad is released. Works without the PSU.
+class RidenReleasedCheckSelect : public select::Select, public RidenListener, public Parented<Riden> {
+ public:
+  void on_riden_update() override {
+    int index = released_check_index(this->parent_->get_released_check());
+    if (index >= 0 && (!this->has_state() || this->active_index_ != size_t(index)))
+      this->publish_state(size_t(index));
+  }
+
+ protected:
+  void control(size_t index) override {
+    if (index < RELEASED_CHECK_OPTIONS)
+      this->parent_->set_released_check(RELEASED_CHECK_SECONDS[index]);
+  }
+};
+
 }  // namespace riden
 }  // namespace esphome

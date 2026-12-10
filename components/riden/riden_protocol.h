@@ -271,6 +271,20 @@ inline int ha_report_index(uint32_t seconds) {
   return -1;
 }
 
+// While the keypad is released: how often one read checks that the PSU answers (0 = never).
+// Each check locks the PSU keypad for a few seconds.
+static const size_t RELEASED_CHECK_OPTIONS = 4;
+static const uint32_t RELEASED_CHECK_SECONDS[RELEASED_CHECK_OPTIONS] = {0, 10, 60, 600};
+static const char *const RELEASED_CHECK_LABELS[RELEASED_CHECK_OPTIONS] = {"Off", "10s", "1min", "10min"};
+// Index of a check interval in RELEASED_CHECK_SECONDS, or -1.
+inline int released_check_index(uint32_t seconds) {
+  for (size_t i = 0; i < RELEASED_CHECK_OPTIONS; i++) {
+    if (RELEASED_CHECK_SECONDS[i] == seconds)
+      return int(i);
+  }
+  return -1;
+}
+
 struct Snapshot {
   bool online{false};
   bool model_detected{false};
@@ -286,6 +300,7 @@ struct Snapshot {
   bool interval_overridden{false};   // poll interval set via web UI
   float response_ms{0};              // average PSU round-trip time (request sent -> reply parsed)
   uint32_t ha_report_s{60};          // Home Assistant reporting interval, 0 = off
+  uint32_t released_check_s{0};      // check interval while the keypad is released, 0 = off
   uint32_t requests_ok{0};
   uint32_t requests_failed{0};
 

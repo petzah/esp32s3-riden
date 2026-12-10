@@ -16,8 +16,11 @@ CONF_TURNAROUND_TIME = "turnaround_time"
 CONF_SETTINGS_POLL_DIVIDER = "settings_poll_divider"
 CONF_HA_REPORTING = "ha_reporting"
 CONF_REMOTE_CONTROL_ON_BOOT = "remote_control_on_boot"
+CONF_RELEASED_CHECK = "released_check"
 # Same options and order as HA_REPORT_SECONDS / HA_REPORT_LABELS in riden_protocol.h.
 HA_REPORTING = {"off": 0, "1s": 1, "10s": 10, "1min": 60, "10min": 600, "1h": 3600, "24h": 86400}
+# Same options and order as RELEASED_CHECK_SECONDS / RELEASED_CHECK_LABELS in riden_protocol.h.
+RELEASED_CHECK = {"off": 0, "10s": 10, "1min": 60, "10min": 600}
 
 riden_ns = cg.esphome_ns.namespace("riden")
 Riden = riden_ns.class_("Riden", cg.PollingComponent, uart.UARTDevice)
@@ -44,6 +47,9 @@ CONFIG_SCHEMA = (
             # Off (default): after boot the dongle stays silent, so the PSU keypad is
             # usable; turn on Remote Control (HA switch or web UI) to start polling.
             cv.Optional(CONF_REMOTE_CONTROL_ON_BOOT, default=False): cv.boolean,
+            # While the keypad is released, read the PSU this often to see whether it answers.
+            # Each read locks the PSU keypad for a few seconds. Default only; changeable at runtime.
+            cv.Optional(CONF_RELEASED_CHECK, default="off"): cv.enum(RELEASED_CHECK, lower=True),
             cv.Optional(CONF_TIME_ID): cv.use_id(time.RealTimeClock),
         }
     )
@@ -68,6 +74,7 @@ async def to_code(config):
     cg.add(var.set_config_poll_divider(config[CONF_SETTINGS_POLL_DIVIDER]))
     cg.add(var.set_ha_report_default(config[CONF_HA_REPORTING]))
     cg.add(var.set_remote_control_on_boot(config[CONF_REMOTE_CONTROL_ON_BOOT]))
+    cg.add(var.set_released_check_default(config[CONF_RELEASED_CHECK]))
     # Keep the remote control mode across a firmware update (only takes effect with ota:).
     ota.request_ota_state_listeners()
     if CONF_TIME_ID in config:

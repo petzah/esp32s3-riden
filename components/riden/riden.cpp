@@ -47,6 +47,10 @@ void Riden::setup() {
   uint32_t report = 0;
   if (this->ha_report_pref_.load(&report) && ha_report_index(report) >= 0)
     this->ha_report_s_ = report;
+  this->released_check_pref_ = global_preferences->make_preference<uint32_t>(fnv1_hash("riden_released_check_v1"));
+  uint32_t check = 0;
+  if (this->released_check_pref_.load(&check) && released_check_index(check) >= 0)
+    this->released_check_s_ = check;
 #ifdef USE_TIME
   if (this->time_ != nullptr) {
     this->time_->add_on_time_sync_callback([this]() { this->clock_sync_pending_ = true; });
@@ -88,11 +92,13 @@ void Riden::dump_config() {
                 "  Turnaround time: %" PRIu32 " ms\n"
                 "  Settings polled every %u updates\n"
                 "  Home Assistant reporting: %s\n"
-                "  Remote control: %s",
+                "  Remote control: %s\n"
+                "  Check while released: %s",
                 this->address_, this->parent_->get_baud_rate(), this->link_overridden_ ? " (set via web UI)" : "",
                 this->response_timeout_, this->turnaround_time_, this->config_poll_divider_,
                 HA_REPORT_LABELS[std::max(0, ha_report_index(this->ha_report_s_))],
-                this->paused_ ? "off (keypad released)" : "on");
+                this->paused_ ? "off (keypad released)" : "on",
+                RELEASED_CHECK_LABELS[std::max(0, released_check_index(this->released_check_s_))]);
   LOG_UPDATE_INTERVAL(this);
   if (this->interval_overridden_)
     ESP_LOGCONFIG(TAG, "  (poll interval set via web UI)");
@@ -127,8 +133,15 @@ void Riden::dump_config() {
 // ---------------------------------------------------------------------------
 
 void Riden::update() {
-  if (this->paused_)
-    return;  // keypad released: stay silent
+  if (this->paused_) {
+    // Keypad released: stay silent, apart from the optional check that the PSU answers.
+    if (this->released_check_s_ != 0 && this->queue_.empty() &&
+        (this->last_check_ == 0 || millis() - this->last_check_ >= this->released_check_s_ * 1000)) {
+      this->last_check_ = std::max<uint32_t>(millis(), 1);
+      this->enqueue_poll_(RequestKind::INFO);
+    }
+    return;
+  }
   if (!this->model_detected_) {
     // Nothing else is meaningful until we know the scaling.
     this->enqueue_poll_(RequestKind::INFO);
@@ -437,8 +450,9 @@ void Riden::finish_failure_(const char *reason) {
 
   if (this->consecutive_failures_ < 255)
     this->consecutive_failures_++;
-  // Fires once per outage, including when the PSU never answered since boot.
-  if (this->consecutive_failures_ == MAX_FAILURES) {
+  // Fires once per outage, including when the PSU never answered since boot. While the
+  // keypad is released requests are minutes apart: one failed check is enough.
+  if (this->consecutive_failures_ == MAX_FAILURES || (this->paused_ && this->online_)) {
     ESP_LOGW(TAG, "Power supply not responding (check wiring, baud rate, address and that the PSU interface is TTL)");
     this->set_online_(false);
   }
@@ -461,7 +475,7 @@ void Riden::set_online_(bool online) {
         v = false;
     }
     this->queue_.clear();
-    this->publish_unavailable_("Disconnected");
+    this->publish_unavailable_(this->paused_ ? "Front panel" : "Disconnected");
   }
   if (this->connected_ != nullptr)
     this->connected_->publish_state(online);
@@ -506,6 +520,7 @@ void Riden::set_remote_control(bool enabled) {
   }
   if (!enabled) {
     ESP_LOGI(TAG, "Remote control paused: the PSU releases its keypad lock in a few seconds");
+    this->last_check_ = std::max<uint32_t>(millis(), 1);  // known online now; first check one interval later
     // Drop pending requests; a transaction already in flight finishes normally.
     while (this->queue_.size() > (this->busy_ ? 1u : 0u))
       this->queue_.pop_back();
@@ -567,26 +582,34 @@ void Riden::handle_info_() {
     ESP_LOGW(TAG, "Unknown model id %u, assuming 0.01 V / 0.01 A resolution", id);
   }
 
+  // Publish only on change: while the keypad is released this runs once per check.
+  auto publish_text = [](text_sensor::TextSensor *s, const char *value) {
+    if (s != nullptr && (!s->has_state() || s->state != value))
+      s->publish_state(value);
+  };
   char buf[24];
-  if (this->model_text_ != nullptr) {
-    if (this->model_.known) {
-      this->model_text_->publish_state(this->model_.name);
-    } else {
-      snprintf(buf, sizeof(buf), "Unknown (%u)", id);
-      this->model_text_->publish_state(buf);
-    }
+  if (this->model_.known) {
+    publish_text(this->model_text_, this->model_.name);
+  } else {
+    snprintf(buf, sizeof(buf), "Unknown (%u)", id);
+    publish_text(this->model_text_, buf);
   }
-  if (this->firmware_version_ != nullptr) {
-    const uint16_t fw = this->regs_[reg::FIRMWARE];
-    snprintf(buf, sizeof(buf), "%u.%02u", fw / 100, fw % 100);
-    this->firmware_version_->publish_state(buf);
-  }
-  if (this->serial_number_ != nullptr) {
-    const uint32_t serial = combine32(this->regs_[reg::SERIAL_HI], this->regs_[reg::SERIAL_LO]);
-    snprintf(buf, sizeof(buf), "%08" PRIu32, serial);
-    this->serial_number_->publish_state(buf);
-  }
+  const uint16_t fw = this->regs_[reg::FIRMWARE];
+  snprintf(buf, sizeof(buf), "%u.%02u", fw / 100, fw % 100);
+  publish_text(this->firmware_version_, buf);
+  const uint32_t serial = combine32(this->regs_[reg::SERIAL_HI], this->regs_[reg::SERIAL_LO]);
+  snprintf(buf, sizeof(buf), "%08" PRIu32, serial);
+  publish_text(this->serial_number_, buf);
 
+  if (this->paused_) {
+    // A check while the keypad is released: nothing more. The clock sync is a write, which
+    // would resume remote control; it runs once remote control is back on.
+#ifdef USE_TIME
+    if (this->time_ != nullptr)
+      this->clock_sync_pending_ = true;
+#endif
+    return;
+  }
   // Fetch everything else immediately instead of waiting for the next update.
   this->enqueue_poll_(RequestKind::STATUS);
   this->enqueue_poll_(RequestKind::BATTERY);
@@ -682,6 +705,7 @@ void Riden::snapshot(Snapshot &out) {
   out.interval_overridden = this->interval_overridden_;
   out.response_ms = this->response_ms_;
   out.ha_report_s = this->ha_report_s_;
+  out.released_check_s = this->released_check_s_;
   out.requests_ok = this->requests_ok_;
   out.requests_failed = this->requests_failed_;
 }
@@ -756,6 +780,21 @@ void Riden::set_ha_report_interval(uint32_t seconds) {
     this->last_status_publish_ = 0;
     this->last_battery_publish_ = 0;
   }
+  this->notify_listeners_();
+}
+
+void Riden::set_released_check(uint32_t seconds) {
+  const int index = released_check_index(seconds);
+  if (index < 0)
+    return;
+  ESP_LOGI(TAG, "Check while the keypad is released: %s", RELEASED_CHECK_LABELS[index]);
+  {
+    LockGuard guard(this->state_mutex_);
+    this->released_check_s_ = seconds;
+  }
+  this->last_check_ = 0;  // turned on: check right away
+  this->released_check_pref_.save(&seconds);
+  global_preferences->sync();
   this->notify_listeners_();
 }
 

@@ -99,6 +99,7 @@ select:
   - platform: riden
     preset: {name: Preset}
     ha_reporting: {name: HA Reporting}
+    released_check: {name: Released Check}
 
 button:
   - platform: riden
