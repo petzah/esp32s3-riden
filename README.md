@@ -61,7 +61,11 @@ unlock it while the dongle is polling. To use the front panel:
 The dongle then stops talking to the PSU until you press **Take over and Lock keypad**, turn
 Remote Control back on, or change any setting from the web UI or Home Assistant
 (which resumes it automatically). Meanwhile readings show as unavailable and
-Status reads `Front panel`. After a reboot the dongle always starts polling again.
+Status reads `Front panel`.
+
+After a boot (power-up, OTA update, restart) the dongle starts with the keypad
+**released** and doesn't poll the PSU until you take over. The pause itself is never
+stored. To start polling right after boot instead, set `remote_control_on_boot: true`.
 
 ## Polling speed and Home Assistant reporting
 
@@ -279,6 +283,7 @@ riden:
   address: 1                 # Modbus address set in the PSU menu
   update_interval: 250ms     # how often the PSU is polled (default; the web UI can change it)
   ha_reporting: 1min         # default HA Reporting: off, 1s, 10s, 1min, 10min, 1h, 24h
+  remote_control_on_boot: false  # false: keypad released after boot; true: poll at once
   response_timeout: 500ms
   turnaround_time: 20ms      # pause between requests
   settings_poll_divider: 10  # poll setpoints/OVP/OCP/buzzer every N updates

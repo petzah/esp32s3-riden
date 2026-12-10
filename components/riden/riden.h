@@ -110,6 +110,8 @@ class Riden : public PollingComponent, public uart::UARTDevice {
   // few seconds after the last request, so pausing is how the keypad gets unlocked.
   // Any register write resumes remote control.
   void set_remote_control(bool enabled);
+  // Mode after boot (config only; not stored): false = keypad released, silent until resumed.
+  void set_remote_control_on_boot(bool enabled) { this->paused_ = !enabled; }
   bool is_remote_control() const { return !this->paused_; }
 
   // Thread-safe copy of the current state (for the web UI, which runs in the HTTP task).

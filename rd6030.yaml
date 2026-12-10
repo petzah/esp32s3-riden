@@ -116,6 +116,8 @@ riden:
   # How often measurements go to Home Assistant (off, 1s, 10s, 1min, 10min, 1h, 24h).
   # Default only: change it at runtime with the "HA Reporting" select or the web UI.
   ha_reporting: 1min
+  # After boot the keypad stays released (no polling) until you take over.
+  remote_control_on_boot: false
   # Keeps the PSU clock in sync with Home Assistant.
   time_id: ha_time
 

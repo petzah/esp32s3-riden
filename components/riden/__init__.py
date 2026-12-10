@@ -15,6 +15,7 @@ CONF_RESPONSE_TIMEOUT = "response_timeout"
 CONF_TURNAROUND_TIME = "turnaround_time"
 CONF_SETTINGS_POLL_DIVIDER = "settings_poll_divider"
 CONF_HA_REPORTING = "ha_reporting"
+CONF_REMOTE_CONTROL_ON_BOOT = "remote_control_on_boot"
 # Same options and order as HA_REPORT_SECONDS / HA_REPORT_LABELS in riden_protocol.h.
 HA_REPORTING = {"off": 0, "1s": 1, "10s": 10, "1min": 60, "10min": 600, "1h": 3600, "24h": 86400}
 
@@ -40,6 +41,9 @@ CONFIG_SCHEMA = (
             # Polling can be much faster than Home Assistant needs: measurements are
             # reported at most this often. Default only; changeable at runtime.
             cv.Optional(CONF_HA_REPORTING, default="1min"): cv.enum(HA_REPORTING, lower=True),
+            # Off (default): after boot the dongle stays silent, so the PSU keypad is
+            # usable; turn on Remote Control (HA switch or web UI) to start polling.
+            cv.Optional(CONF_REMOTE_CONTROL_ON_BOOT, default=False): cv.boolean,
             cv.Optional(CONF_TIME_ID): cv.use_id(time.RealTimeClock),
         }
     )
@@ -63,6 +67,7 @@ async def to_code(config):
     cg.add(var.set_turnaround_time(config[CONF_TURNAROUND_TIME]))
     cg.add(var.set_config_poll_divider(config[CONF_SETTINGS_POLL_DIVIDER]))
     cg.add(var.set_ha_report_default(config[CONF_HA_REPORTING]))
+    cg.add(var.set_remote_control_on_boot(config[CONF_REMOTE_CONTROL_ON_BOOT]))
     if CONF_TIME_ID in config:
         clock = await cg.get_variable(config[CONF_TIME_ID])
         cg.add(var.set_time(clock))

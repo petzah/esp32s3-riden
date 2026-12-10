@@ -151,6 +151,20 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device) -> int
             pass
         c.check(ok, f"{desc} (got {v!r})")
 
+    print("Keypad released at boot (remote_control_on_boot: false):")
+    await expect("Remote Control", eq(False), "HA Remote Control switch off after boot")
+    await expect("Status", eq("Front panel"), "status 'Front panel'")
+    sim.send_signal(signal.SIGUSR1)  # plug the PSU in: it must still not be polled
+    await asyncio.sleep(2.5)
+    st = state()
+    c.check(st["paused"], "state reports paused after boot")
+    c.check(st["link"]["ok"] + st["link"]["failed"] == 0,
+            f"no requests sent to the PSU after boot ({st['link']['ok']} ok, {st['link']['failed']} failed)")
+    sim.send_signal(signal.SIGUSR1)  # unplug again for the tests below
+    await asyncio.sleep(0.2)
+    client.switch_command(by_name["Remote Control"].key, True)
+    await expect("Remote Control", eq(True), "HA switch turns remote control on")
+
     print("PSU silent at boot:")
     await expect("PSU Connected", eq(False), "PSU not connected")
     await expect("Status", eq("Disconnected"), "status Disconnected")
@@ -433,6 +447,11 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device) -> int
 
     await client.disconnect()
     restart_device()
+    await asyncio.sleep(1.5)
+    st = state()
+    c.check(st["paused"], "keypad released again after restart (pause not stored)")
+    status, _, _ = http("POST", "/api/set?remote=1")
+    c.check(status == 200 and not state()["paused"], "web: take over after restart")
     await asyncio.sleep(1.5)
     st = state()
     c.check(st["link"]["address"] == 2 and not st["online"], "address 2 persisted across restart")

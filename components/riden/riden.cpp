@@ -54,6 +54,10 @@ void Riden::setup() {
 #endif
   if (this->connected_ != nullptr)
     this->connected_->publish_initial_state(false);
+  if (this->paused_) {
+    ESP_LOGI(TAG, "Keypad released at boot: the PSU is not polled until remote control is turned on");
+    this->publish_unavailable_("Front panel");
+  }
   // Entities that don't depend on the PSU (HA reporting select) publish their state now.
   this->defer([this]() { this->notify_listeners_(); });
 }
@@ -66,10 +70,12 @@ void Riden::dump_config() {
                 "  Response timeout: %" PRIu32 " ms\n"
                 "  Turnaround time: %" PRIu32 " ms\n"
                 "  Settings polled every %u updates\n"
-                "  Home Assistant reporting: %s",
+                "  Home Assistant reporting: %s\n"
+                "  Remote control: %s",
                 this->address_, this->parent_->get_baud_rate(), this->link_overridden_ ? " (set via web UI)" : "",
                 this->response_timeout_, this->turnaround_time_, this->config_poll_divider_,
-                HA_REPORT_LABELS[std::max(0, ha_report_index(this->ha_report_s_))]);
+                HA_REPORT_LABELS[std::max(0, ha_report_index(this->ha_report_s_))],
+                this->paused_ ? "off (keypad released)" : "on");
   LOG_UPDATE_INTERVAL(this);
   if (this->interval_overridden_)
     ESP_LOGCONFIG(TAG, "  (poll interval set via web UI)");
