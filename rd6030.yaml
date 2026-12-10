@@ -9,7 +9,7 @@
 substitutions:
   # Release version: the single source. Shown in the web UI and in Home Assistant's
   # device info. Bump it together with CHANGELOG.md and tag the commit vX.Y.Z.
-  version: "2.0.2"
+  version: "2.0.3"
   name: rd6030
   friendly_name: RD6030
   # Must match the "Baudrate" in the PSU menu.
@@ -57,6 +57,9 @@ esp32:
       # signature block); anything else is refused, whether it arrives over ESPHome OTA
       # or the update button. Only the public-key digests are here; the private keys are
       # kept outside the repository. Flashing over USB is not affected.
+      # Refuse firmware older than the running version (the signed image's embedded
+      # version is compared; the same version may be installed again).
+      enable_ota_downgrade_protection: true
       signed_ota_verification:
         signing_scheme: rsa3072
         verification_keys:

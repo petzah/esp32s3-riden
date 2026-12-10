@@ -303,6 +303,11 @@ mode are kept. Only images signed with one of the keys whose digests are listed
 under `signed_ota_verification` in `rd6030.yaml` are accepted. That applies to
 ESPHome OTA uploads too; a USB flash always works.
 
+**Downgrade protection:** an update older than the running firmware is refused;
+the same version may be installed again. The version inside the signed image is
+compared, so it can't be faked. The web UI only offers releases newer than the
+installed one. Going back to an older release takes a USB flash.
+
 ### Factory reset
 
 Switch the PSU off and on **5 times in a row**, each time within 10 s of the

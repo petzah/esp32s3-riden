@@ -2,6 +2,15 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## 2.0.3 – 2026-12-10
+
+- **Downgrade protection:** the dongle refuses an update older than the running
+  firmware, over any OTA path (ESPHome's `enable_ota_downgrade_protection`; the
+  version inside the signed image is compared). The same version can be
+  installed again. Going back takes a USB flash.
+- The web UI's Firmware card only offers releases newer than the installed one.
+  Before, any different version counted as an update.
+
 ## 2.0.2 – 2026-12-10
 
 - Fix: looking for updates on GitHub always failed ("HTTP_CLIENT: Out of buffer").

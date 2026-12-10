@@ -217,6 +217,30 @@ struct FirmwareInfo {
 };
 
 namespace detail {
+// True if dotted version `candidate` is newer than `reference` ("2.0.10" > "2.0.9").
+// Each part's leading digits count; anything after them (e.g. "-test") is ignored.
+inline bool version_newer(const char *candidate, const char *reference) {
+  while (true) {
+    uint32_t a = 0, b = 0;
+    while (*candidate >= '0' && *candidate <= '9')
+      a = a * 10 + uint32_t(*candidate++ - '0');
+    while (*reference >= '0' && *reference <= '9')
+      b = b * 10 + uint32_t(*reference++ - '0');
+    if (a != b)
+      return a > b;
+    while (*candidate != '\0' && *candidate != '.')
+      candidate++;
+    while (*reference != '\0' && *reference != '.')
+      reference++;
+    if (*candidate == '\0' && *reference == '\0')
+      return false;
+    if (*candidate == '.')
+      candidate++;
+    if (*reference == '.')
+      reference++;
+  }
+}
+
 inline const char *firmware_state_name(uint8_t state) {
   switch (state) {
     case FirmwareInfo::NONE:

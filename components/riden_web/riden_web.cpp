@@ -258,6 +258,10 @@ void RidenWeb::refresh_firmware_() {
     fw.latest = u.latest_version;
     fw.release_url = u.release_url;
     fw.summary = u.summary;
+    // The update entity flags any other version; offer only newer ones (older firmware
+    // would be refused anyway: downgrade protection).
+    if (fw.state == FirmwareInfo::AVAILABLE && !detail::version_newer(fw.latest.c_str(), fw.current.c_str()))
+      fw.state = FirmwareInfo::NONE;
   }
 #endif
 #if defined(USE_API) && defined(USE_API_NOISE)
