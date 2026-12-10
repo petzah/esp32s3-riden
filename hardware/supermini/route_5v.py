@@ -1,8 +1,8 @@
 """Hand routing of the carrier's 5 V through the PTC fuse F1 (run in the KiCad container):
 python3 /work/supermini/route_5v.py && python3 /work/tools/stitch_islands.py /work/supermini/riden-dongle-supermini.kicad_pcb
 
-Header 5V (J1.8, bottom pad) -> B.Cu straight up -> one 45-degree bend -> via under F1 pad 1
--> F.Cu -> F1 (0805 PTC, next to the Super Mini's 5V pad, left of its outline) -> F.Cu ->
+Header 5V (J1.8, bottom pad) -> B.Cu straight up -> via -> F.Cu one 45-degree run, straight up
+into F1 pad 1 -> F1 (0805 PTC, next to the Super Mini's 5V pad, left of its outline) -> F.Cu ->
 Super Mini 5V (U1.18). A copper keep-out (F1_THERMAL, both layers) keeps the pours
 and stitching vias away from F1. Adds first, removes old items last, then saves (pcbnew 10).
 """
@@ -39,15 +39,18 @@ f_in, f_out = (F[0] - 0.9375, F[1]), (F[0] + 0.9375, F[1])
 
 vin, v5 = nets["/VIN_PSU"], nets["/+5V"]
 hx, hy = pad_xy("J1", "8")                  # (109.02, 116.5), bottom side
-via = (f_in[0], 103.45)
-bend = (hx, via[1] + (hx - via[0]))         # 45 degrees from here into the via
-track(vin, (hx, hy), bend, pcbnew.B_Cu)
-track(vin, bend, via, pcbnew.B_Cu)
+# The via sits straight above the header pad, low enough that the B.Cu GND fill passes between
+# it and F1's keep-out (0.92 mm), high enough to clear the EN_SENSE run at y 105 on F.Cu.
+VIA_Y = 104.1
+via = (hx, VIA_Y)
+track(vin, (hx, hy), via, pcbnew.B_Cu)                     # B.Cu: straight up
 v = pcbnew.PCB_VIA(b); v.SetPosition(pcbnew.VECTOR2I(mm(via[0]), mm(via[1])))
 v.SetDrill(mm(0.3)); v.SetWidth(pcbnew.F_Cu, mm(0.6)); v.SetNet(vin); b.Add(v); new.append(v)
-track(vin, via, f_in, pcbnew.F_Cu)
+up = (f_in[0], VIA_Y - (hx - f_in[0]))                     # F.Cu: 45 degrees up-left,
+track(vin, via, up, pcbnew.F_Cu)
+track(vin, up, f_in, pcbnew.F_Cu)                          # then straight up into F1 pad 1
 track(v5, f_out, u5v, pcbnew.F_Cu)
-print(f"J1.8 ({hx}, {hy}) -B.Cu-> ({bend[0]:.3f}, {bend[1]:.3f}) -45-> via ({via[0]:.4f}, {via[1]}) -F.Cu-> F1 -> U1.18 {u5v}", flush=True)
+print(f"J1.8 ({hx}, {hy}) -B.Cu-> via ({via[0]}, {via[1]}) -F.Cu 45-> ({up[0]:.4f}, {up[1]:.3f}) -> F1 -> U1.18 {u5v}", flush=True)
 
 # Keep the copper pours (and stitching vias) away from F1 on both layers: a PTC trips on its
 # own heat, and nearby copper would sink it (higher effective hold current, slower trip).

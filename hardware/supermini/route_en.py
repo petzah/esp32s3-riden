@@ -3,7 +3,8 @@ python3 /work/supermini/route_en.py && python3 /work/tools/stitch_islands.py /wo
 
 Header EN (J1.5, top pad) -> 45-degree hop to via A -> B.Cu straight up (left of the 5V track),
 45 degrees into via B -> JP1 (solder jumper, open) at F1's height, just left of it -> pad 2
-straight down, 45 degrees into the run under the module -> Super Mini GPIO1 (U1.3). Adds first, removes colliding GND vias last, then saves (pcbnew 10).
+straight down, 45 degrees into the run under the module -> via -> B.Cu straight down to
+Super Mini GPIO1 (U1.3), so the front GND fill stays in one piece. Adds first, removes colliding GND vias last, then saves (pcbnew 10).
 """
 import pcbnew
 
@@ -50,8 +51,14 @@ gpio1 = (117.68, 116.87)                          # U1 pin 3
 run_y = 105.0
 d = (p2[0], run_y - 1.0)                          # JP1 pad 2 straight down, 45 degrees into the run
 for a, e in ((p2, d), (d, (p2[0] + 1.0, run_y)), ((p2[0] + 1.0, run_y), (116.68, run_y)),
-             ((116.68, run_y), (117.68, run_y + 1.0)), ((117.68, run_y + 1.0), gpio1)):
+             ((116.68, run_y), (117.68, run_y + 1.0))):
     track(sense, a, e, pcbnew.F_Cu)
+# Drop to B.Cu right after the bend: an F.Cu track from JP1 (sealed by the top edge and F1) to
+# the bottom pin row (sealed by the bottom edge) would cut the front GND fill in two. Ending it
+# at a via leaves that end open; on B.Cu it is a stub straight down to the through-hole pin.
+C = (117.68, run_y + 1.0)
+via(sense, C)
+track(sense, C, gpio1, pcbnew.B_Cu)
 print(f"EN: pad -> via A {A} -B.Cu-> {K} -45-> via B {B} -> JP1 {JP} -> GPIO1 {gpio1}", flush=True)
 
 old_txt = [t for t in drawings if isinstance(t, pcbnew.PCB_TEXT) and t.GetText() == "EN-IO1"]

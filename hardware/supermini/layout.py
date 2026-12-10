@@ -38,7 +38,7 @@ op("add_keepout_zone", corners=[{"x": U1X + 16.0, "y": U1Y - 14.3}, {"x": X1, "y
                                 {"x": X1, "y": U1Y - 0.9}, {"x": U1X + 16.0, "y": U1Y - 0.9}],
    layers=["F.Cu", "B.Cu"], no_tracks=True, no_vias=True, no_pads=False, no_copper_pour=True, no_footprints=False)
 corners = [{"x": X0, "y": Y0}, {"x": X1, "y": Y0}, {"x": X1, "y": Y1}, {"x": X0, "y": Y1}]
-op("add_copper_zone", net_name="/GND", layer="F.Cu", corners=corners, clearance=0.3)
-op("add_copper_zone", net_name="/GND", layer="B.Cu", corners=corners, clearance=0.3)
+op("add_copper_zone", net_name="/GND", layer="F.Cu", corners=corners, clearance=0.25)
+op("add_copper_zone", net_name="/GND", layer="B.Cu", corners=corners, clearance=0.25)
 json.dump(ops, open(__file__.replace(".py", ".ops.json"), "w"))
 print(f"board {X1 - X0:.2f} x {Y1 - Y0:.2f} mm; {len(ops)} ops")
