@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 1.10.0 – 2026-12-10
 
 ### Optional PSU check while the keypad is released
 - New setting **Released Check**: `Off` (default), `10s`, `1min` or `10min`. While
