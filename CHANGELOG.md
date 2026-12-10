@@ -2,6 +2,15 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## 2.0.2 – 2026-12-10
+
+- Fix: looking for updates on GitHub always failed ("HTTP_CLIENT: Out of buffer").
+  GitHub's response headers have lines over 4 KB, and its downloads redirect to
+  very long signed URLs, more than ESP-IDF's 512-byte HTTP buffers hold. The
+  buffers are now 8 KB (receive) and 2 KB (send), only while a request runs.
+  Dongles on 2.0.0 or 2.0.1 can't fetch this fix with their update button; flash
+  2.0.2 once over ESPHome OTA or USB.
+
 ## 2.0.1 – 2026-12-10
 
 - The web UI's Firmware card says **"Couldn't reach GitHub"** when looking for a

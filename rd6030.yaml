@@ -9,7 +9,7 @@
 substitutions:
   # Release version: the single source. Shown in the web UI and in Home Assistant's
   # device info. Bump it together with CHANGELOG.md and tag the commit vX.Y.Z.
-  version: "2.0.1"
+  version: "2.0.2"
   name: rd6030
   friendly_name: RD6030
   # Must match the "Baudrate" in the PSU menu.
@@ -89,6 +89,11 @@ ota:
 http_request:
   verify_ssl: true
   timeout: 30s
+  # GitHub's responses carry header lines of over 4 KB (Content-Security-Policy) and
+  # redirect to ~900-character signed download URLs; ESP-IDF's 512-byte defaults fail
+  # with "HTTP_CLIENT: Out of buffer". Only allocated while a request runs.
+  buffer_size_rx: 8192
+  buffer_size_tx: 2048
 
 # New releases from GitHub, with or without Home Assistant: the web UI's Dongle tab has
 # an update button, Home Assistant shows it as a firmware update.
