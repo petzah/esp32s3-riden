@@ -33,6 +33,8 @@ struct Command {
     SET_RELEASED_CHECK,  // check interval while the keypad is released (`report_s`, 0 = off)
     SET_WIFI,    // store new WiFi credentials and reconnect
     SET_REMOTE,  // `flag`: true = remote control (keypad locked), false = paused (keypad usable)
+    FW_CHECK,    // look for a newer firmware release now
+    FW_INSTALL,  // download and install the newer release (the dongle restarts)
   };
   Type type;
   uint16_t reg{0};
@@ -197,8 +199,39 @@ struct DongleInfo {
   std::string ip{};
 };
 
+// Firmware updates (from the release manifest) and Home Assistant pairing.
+struct FirmwareInfo {
+  // Values of update::UpdateState.
+  enum State : uint8_t { UNKNOWN = 0, NONE = 1, AVAILABLE = 2, INSTALLING = 3 };
+  bool updates{false};  // an update source is configured
+  uint8_t state{UNKNOWN};
+  bool has_progress{false};
+  float progress{0};  // percent while installing
+  std::string current{};
+  std::string latest{};  // "" until the first check
+  std::string release_url{};
+  std::string summary{};
+  bool encryption{false};  // the API uses encryption (a key set by Home Assistant)
+  bool ha_paired{false};   // a key has been set
+};
+
+namespace detail {
+inline const char *firmware_state_name(uint8_t state) {
+  switch (state) {
+    case FirmwareInfo::NONE:
+      return "none";
+    case FirmwareInfo::AVAILABLE:
+      return "available";
+    case FirmwareInfo::INSTALLING:
+      return "installing";
+    default:
+      return "unknown";
+  }
+}
+}  // namespace detail
+
 // Renders the full UI state. Values that have not been read yet are null.
-inline std::string render_state(const Snapshot &s, const DongleInfo &dongle) {
+inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, const FirmwareInfo &fw = FirmwareInfo{}) {
   using namespace detail;
   const ModelInfo &m = s.model;
   const float i_div = s.current_div();
@@ -356,6 +389,40 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle) {
   } else {
     j.null();
   }
+  j.end_object();
+
+  j.key("firmware");
+  j.begin_object();
+  j.key("updates");
+  j.boolean(fw.updates);
+  j.key("state");
+  j.string(firmware_state_name(fw.state));
+  j.key("progress");
+  if (fw.state == FirmwareInfo::INSTALLING && fw.has_progress) {
+    j.number(fw.progress, 0);
+  } else {
+    j.null();
+  }
+  j.key("current");
+  j.string(fw.current.c_str());
+  j.key("latest");
+  if (fw.latest.empty()) {
+    j.null();
+  } else {
+    j.string(fw.latest.c_str());
+  }
+  j.key("release_url");
+  j.string(fw.release_url.c_str());
+  j.key("summary");
+  j.string(fw.summary.c_str());
+  j.end_object();
+
+  j.key("ha");
+  j.begin_object();
+  j.key("encryption");
+  j.boolean(fw.encryption);
+  j.key("paired");
+  j.boolean(fw.ha_paired);
   j.end_object();
 
   j.key("wifi");
@@ -672,6 +739,48 @@ inline bool parse_wifi(const ParamGetter &get, bool wifi_available, std::vector<
   cmd.password = password;
   out.push_back(cmd);
   return true;
+}
+
+// Validates a POST to api/firmware: check=1 (look for a release now) or install=1.
+// Returns the HTTP status: 200, 400 (bad request) or 409 (nothing to install now).
+inline int parse_firmware(const ParamGetter &get, const FirmwareInfo &fw, std::vector<Command> &out,
+                          std::string &error) {
+  if (!fw.updates) {
+    error = "firmware updates are not configured on this build";
+    return 409;
+  }
+  std::string text;
+  bool flag = false;
+  if (get("install", text)) {
+    if (!detail::parse_bool(text, flag) || !flag) {
+      error = "install must be 1";
+      return 400;
+    }
+    if (fw.state == FirmwareInfo::INSTALLING) {
+      error = "an update is already being installed";
+      return 409;
+    }
+    if (fw.state != FirmwareInfo::AVAILABLE) {
+      error = "no newer firmware is known; check first";
+      return 409;
+    }
+    out.push_back({Command::FW_INSTALL});
+    return 200;
+  }
+  if (get("check", text)) {
+    if (!detail::parse_bool(text, flag) || !flag) {
+      error = "check must be 1";
+      return 400;
+    }
+    if (fw.state == FirmwareInfo::INSTALLING) {
+      error = "an update is being installed";
+      return 409;
+    }
+    out.push_back({Command::FW_CHECK});
+    return 200;
+  }
+  error = "use check=1 or install=1";
+  return 400;
 }
 
 }  // namespace riden_web

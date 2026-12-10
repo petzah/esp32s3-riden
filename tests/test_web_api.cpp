@@ -308,6 +308,53 @@ int main(int argc, char **argv) {
     CHECK(h.size() == 0);
   }
 
+  // Firmware updates and Home Assistant pairing.
+  {
+    FirmwareInfo fw;
+    std::vector<Command> fc;
+    std::string ferr;
+    CHECK(parse_firmware(params({{"check", "1"}}), fw, fc, ferr) == 409);  // no update source
+    fw.updates = true;
+    fw.current = "1.10.0";
+    CHECK(parse_firmware(params({{"check", "1"}}), fw, fc, ferr) == 200);
+    CHECK(fc.size() == 1 && fc[0].type == Command::FW_CHECK);
+    fc.clear();
+    CHECK(parse_firmware(params({{"install", "1"}}), fw, fc, ferr) == 409 && fc.empty());  // nothing known
+    fw.state = FirmwareInfo::NONE;
+    CHECK(parse_firmware(params({{"install", "1"}}), fw, fc, ferr) == 409);
+    fw.state = FirmwareInfo::AVAILABLE;
+    fw.latest = "1.11.0";
+    CHECK(parse_firmware(params({{"install", "1"}}), fw, fc, ferr) == 200);
+    CHECK(fc.size() == 1 && fc[0].type == Command::FW_INSTALL);
+    fc.clear();
+    CHECK(parse_firmware(params({{"install", "0"}}), fw, fc, ferr) == 400);
+    CHECK(parse_firmware(params({{"install", "yes"}}), fw, fc, ferr) == 400);
+    CHECK(parse_firmware(params({{"reboot", "1"}}), fw, fc, ferr) == 400);
+    fw.state = FirmwareInfo::INSTALLING;
+    CHECK(parse_firmware(params({{"install", "1"}}), fw, fc, ferr) == 409);
+    CHECK(parse_firmware(params({{"check", "1"}}), fw, fc, ferr) == 409 && fc.empty());
+
+    // JSON: defaults (no update source, no encryption)
+    std::string js = render_state(s, info);
+    CHECK(js.find("\"firmware\":{\"updates\":false,\"state\":\"unknown\",\"progress\":null,") != std::string::npos);
+    CHECK(js.find("\"latest\":null") != std::string::npos);
+    CHECK(js.find("\"ha\":{\"encryption\":false,\"paired\":false}") != std::string::npos);
+    // available, then installing with progress; paired
+    fw.state = FirmwareInfo::AVAILABLE;
+    fw.release_url = "https://example.invalid/r";
+    fw.encryption = true;
+    fw.ha_paired = true;
+    js = render_state(s, info, fw);
+    CHECK(js.find("\"state\":\"available\",\"progress\":null,\"current\":\"1.10.0\",\"latest\":\"1.11.0\"") !=
+          std::string::npos);
+    CHECK(js.find("\"ha\":{\"encryption\":true,\"paired\":true}") != std::string::npos);
+    fw.state = FirmwareInfo::INSTALLING;
+    fw.has_progress = true;
+    fw.progress = 42.4f;
+    js = render_state(s, info, fw);
+    CHECK(js.find("\"state\":\"installing\",\"progress\":42,") != std::string::npos);
+  }
+
   if (failures == 0)
     std::printf("All web API tests passed\n");
   return failures == 0 ? 0 : 1;

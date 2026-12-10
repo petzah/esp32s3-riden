@@ -13,6 +13,10 @@ external_components:
       type: local
       path: ../components
     components: [riden, riden_web]
+  - source:
+      type: local
+      path: test_components
+    components: [fake_update]
 
 logger:
   level: DEBUG
@@ -24,6 +28,14 @@ api:
 ota:
   - platform: esphome
     port: 18266
+
+# The web UI's update button. The real config uses `platform: http_request`, which can't
+# flash on the host; this stand-in reads the "latest release" from a file (see the test).
+update:
+  - platform: fake_update
+    id: firmware_update
+    name: Firmware
+    latest_file: /tmp/riden-test-latest
 
 time:
   - platform: host
@@ -91,6 +103,7 @@ switch:
 
 riden_web:
   port: 18080
+  update_id: firmware_update
   history:
     interval: 1s
     length: 10min

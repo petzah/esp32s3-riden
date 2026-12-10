@@ -2,6 +2,31 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+### One generic firmware for every dongle (breaking)
+- **No secrets are built in any more**, so one image fits every dongle and releases
+  now include ready-made firmware (`-factory.bin` for USB, signed `.ota.bin`,
+  `manifest.json`).
+- **Home Assistant sets the encryption key** when it adds the dongle (ESPHome
+  integration); it is stored on the dongle. The web UI shows whether the dongle is
+  paired. Until then the API and ESPHome OTA accept unencrypted local connections.
+- **One-click updates from GitHub**, with or without Home Assistant: Dongle →
+  Firmware → *Update to X.Y.Z*, or Home Assistant's **Firmware** update entity.
+  The dongle checks every 6 h, downloads over HTTPS, checks the MD5 and installs.
+- **Signed updates:** the dongle only installs images signed with the project's
+  key (RSA-3072, primary and backup key), over any OTA path. USB flashing is not
+  affected.
+- **Unique names:** `rd6030-xxxxxx.local` and the open hotspot
+  **"RD6030 Setup xxxxxx"** (last 6 hex digits of the MAC address).
+- **The setup hotspot is open** (no password). Personal builds can add one again,
+  see `secrets.yaml.example`.
+- **Factory reset:** switch the PSU off and on 5 times, each within 10 s.
+- `tools/make_release.py` signs a build and writes the manifest.
+- Upgrading from 1.x: flash once with your own key (ESPHome OTA). Your existing
+  key can then be handed to the dongle over the API, so Home Assistant keeps
+  working. Or remove the device in Home Assistant and add it again.
+
 ## 1.10.0 – 2026-12-10
 
 ### Optional PSU check while the keypad is released

@@ -44,6 +44,8 @@ input[type=number],select{font:inherit;padding:7px 9px;border:1px solid var(--li
 input[type=number]{font-variant-numeric:tabular-nums}
 button.b{font:inherit;padding:7px 14px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
 button.b.ghost{background:none;color:var(--accent)}
+.pbar{height:8px;border-radius:4px;background:var(--line,#ddd);overflow:hidden;margin:10px 0 4px}
+.pbar>div{height:100%;width:0;background:var(--accent);transition:width .4s}
 button:disabled{opacity:.5;cursor:default}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0}
 dt{color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nums}
@@ -216,6 +218,21 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
       <p class="note">How often measurements (V, A, W, temperatures, Ah, Wh, …) are sent to Home Assistant, however
         fast the dongle polls. Off: they show as unavailable there. Status changes (output, CC, OVP, OCP) are always
         sent at once. Also available in Home Assistant as <b>HA Reporting</b>. Stored on the dongle.</p>
+      <p class="note" id="hapair"></p>
+    </section>
+    <section class="card" id="fwcard">
+      <h2>Firmware</h2>
+      <dl style="margin-bottom:12px">
+        <dt>Installed</dt><dd id="fwcur">–</dd>
+        <dt>Latest release</dt><dd id="fwlatest">–</dd>
+      </dl>
+      <div class="row"><button class="b" id="fwinstall" disabled>Update</button><button class="b ghost" id="fwcheck">Check now</button></div>
+      <div class="pbar hidden" id="fwbar"><div></div></div>
+      <p class="note" id="fwnote"></p>
+      <p class="note">Updates come from the project's GitHub releases and are installed by the dongle itself
+        (no Home Assistant needed). Only firmware signed by the project is accepted. Settings, WiFi and the
+        Home Assistant pairing are kept; the dongle restarts (about 30 s). Also available in Home Assistant as
+        the <b>Firmware</b> update.</p>
     </section>
     <section class="card">
       <h2>Keypad released</h2>
@@ -291,6 +308,37 @@ async function post(endpoint, params) {
     setTimeout(poll, 300);
     return true;
   } catch (e) { toast("Dongle not reachable"); return false; }
+}
+
+// Firmware card. After "Update" the page reloads once the dongle runs the new version.
+let fwFrom = null;
+function renderFirmware(s) {
+  const f = s.firmware, ha = s.ha;
+  if (fwFrom !== null && s.dongle.version && s.dongle.version !== fwFrom) {
+    fwFrom = null;
+    toast("Updated to " + s.dongle.version + ", reloading", true);
+    setTimeout(() => location.reload(), 1500);
+  }
+  $("hapair").textContent = !ha.encryption ? ""
+    : ha.paired ? "Paired: Home Assistant has set an encryption key for this dongle."
+    : "Not paired yet: add the dongle in Home Assistant (Settings → Devices → ESPHome); it sets an encryption key.";
+  $("fwcard").classList.toggle("hidden", !f.updates);
+  if (!f.updates) return;
+  $("fwcur").textContent = f.current || "–";
+  $("fwlatest").textContent = f.latest || (f.state === "unknown" ? "not checked yet" : "–");
+  const installing = f.state === "installing";
+  const avail = f.state === "available";
+  const b = $("fwinstall");
+  b.disabled = !avail || installing;
+  b.textContent = installing ? "Installing…" : avail ? "Update to " + f.latest : f.state === "none" ? "Up to date" : "Update";
+  $("fwcheck").disabled = installing;
+  $("fwbar").classList.toggle("hidden", !installing);
+  $("fwbar").firstElementChild.style.width = (installing && f.progress !== null ? f.progress : 0) + "%";
+  const notes = f.release_url ? ' <a href="' + encodeURI(f.release_url) + '" target="_blank" rel="noopener">Release notes</a>' : "";
+  $("fwnote").innerHTML = installing
+    ? "Installing" + (f.progress !== null ? " " + f.progress + " %" : "") + "… don't switch the PSU off. The dongle restarts when done."
+    : avail ? "A newer release is available." + notes
+    : f.state === "none" ? "This is the latest release." + notes : "";
 }
 
 function fmt(v, d, unit) { return v === null || v === undefined ? "–" : v.toFixed(d) + (unit ? " " + unit : ""); }
@@ -391,6 +439,7 @@ function render(s) {
   $("ver").title = s.dongle.project ? s.dongle.project + " " + ver : "";
   $("dversion").textContent = ver ? ver + (s.dongle.project ? " (" + s.dongle.project + ")" : "") : "–";
   $("uptime").textContent = duration(s.dongle.uptime);
+  renderFirmware(s);
   $("rssi").textContent = s.dongle.rssi === null ? "–" : s.dongle.rssi + " dBm";
   const w = s.wifi;
   $("wificard").classList.toggle("hidden", !w);
@@ -714,6 +763,15 @@ $("hareport").onchange = async e => {
   if (await post("set", {ha_report: el.value})) toast("Home Assistant reporting: " + el.selectedOptions[0].textContent, true);
   dirty.delete(el);
   el.blur();
+};
+$("fwcheck").onclick = async () => { if (await post("firmware", {check: 1})) toast("Checking for a new release…", true); };
+$("fwinstall").onclick = async () => {
+  const f = S && S.firmware;
+  if (!f || f.state !== "available") return;
+  if (!confirm("Install firmware " + f.latest + "? The dongle restarts; the PSU output is not changed.")) return;
+  fwFrom = S.dongle.version;
+  if (await post("firmware", {install: 1})) toast("Downloading " + f.latest + "…", true);
+  else fwFrom = null;
 };
 $("relcheck").onchange = async e => {
   const el = e.target;

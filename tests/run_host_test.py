@@ -56,6 +56,9 @@ def build(workdir: Path, tty: Path) -> Path:
     shutil.copytree(ROOT / "components", workdir / "components")
     (workdir / "tests").mkdir(parents=True, exist_ok=True)
     shutil.copy(HERE / "host-test.yaml", workdir / "tests" / "host-test.yaml")
+    if (workdir / "tests" / "test_components").exists():
+        shutil.rmtree(workdir / "tests" / "test_components")
+    shutil.copytree(HERE / "test_components", workdir / "tests" / "test_components")
 
     import esphome.__main__ as esphome_main
     from esphome.core import CORE
@@ -65,7 +68,9 @@ def build(workdir: Path, tty: Path) -> Path:
     def write_cpp(config):
         rc = original_write_cpp(config)
         main_cpp = Path(CORE.relative_src_path("main.cpp"))
-        main_cpp.write_text(main_cpp.read_text().replace('"/dev/ttyRIDEN"', f'"{tty}"'))
+        text = main_cpp.read_text().replace('"/dev/ttyRIDEN"', f'"{tty}"')
+        text = text.replace('"/tmp/riden-test-latest"', f'"{workdir / "latest-release"}"')
+        main_cpp.write_text(text)
         return rc
 
     esphome_main.write_cpp = write_cpp
@@ -499,7 +504,60 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     st = state()
     c.check(st["link"]["address"] == 2 and st["link"]["overridden"], "state shows address 2 (overridden)")
 
-    await client.disconnect()
+    print("One-click update (web UI and HA update entity):")
+    latest_file = sim_log.parent / "latest-release"
+    installed_file = sim_log.parent / "latest-release.installed"
+
+    def firmware():
+        return state()["firmware"]
+
+    async def wait_firmware(pred, timeout):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            f = firmware()
+            if pred(f):
+                return f
+            await asyncio.sleep(0.2)
+        return firmware()
+
+    f = firmware()
+    c.check(f["updates"] and f["current"] == "0.0.0-test" and f["latest"] is None,
+            f"firmware card enabled, current {f['current']}, nothing checked yet")
+    c.check(not state()["ha"]["encryption"], "no API encryption in the test build")
+    status, _, _ = http("POST", "/api/firmware?install=1")
+    c.check(status == 409, "install refused while no newer release is known")
+    status, _, _ = http("POST", "/api/firmware?check=1")
+    c.check(status == 200, "web: check accepted")
+    f = await wait_firmware(lambda f: f["state"] == "none", 5)
+    c.check(f["state"] == "none", "no release file: up to date")
+    latest_file.write_text("0.0.1-test\n")
+    http("POST", "/api/firmware?check=1")
+    f = await wait_firmware(lambda f: f["state"] == "available", 5)
+    c.check(f["latest"] == "0.0.1-test" and f["release_url"].endswith("0.0.1-test"),
+            f"newer release found ({f['latest']})")
+    upd = by_name["Firmware"]
+    ha_state = None
+    for _ in range(20):
+        ha_state = states.get(upd.key)
+        if ha_state is not None and getattr(ha_state, "latest_version", "") == "0.0.1-test":
+            break
+        await asyncio.sleep(0.25)
+    c.check(ha_state is not None and ha_state.latest_version == "0.0.1-test",
+            f"HA update entity shows {getattr(ha_state, 'latest_version', None)}")
+    status, _, _ = http("POST", "/api/firmware?install=1")
+    c.check(status == 200, "web: install accepted (one click)")
+    f = await wait_firmware(lambda f: f["state"] == "installing", 3)
+    c.check(f["state"] == "installing" and f["progress"] == 50, f"installing, progress {f['progress']} %")
+    status, _, _ = http("POST", "/api/firmware?install=1")
+    c.check(status == 409, "a second install is refused while installing")
+    f = await wait_firmware(lambda f: f["state"] == "none", 6)
+    c.check(f["state"] == "none" and installed_file.exists() and "0.0.1-test" in installed_file.read_text(),
+            "the update entity installed the release")
+
+    try:
+        await client.disconnect()
+    except Exception:  # noqa: BLE001 - the update restarted the device
+        pass
 
     print("Firmware update keeps the remote control mode:")
 
@@ -600,6 +658,9 @@ def main():
         procs["device"].terminate()
         procs["device"].wait()
         start_device()
+
+    for f in ("latest-release", "latest-release.installed"):
+        (workdir / f).unlink(missing_ok=True)
 
     start_device()
     try:

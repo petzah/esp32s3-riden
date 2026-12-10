@@ -21,14 +21,30 @@ substitutions:
   # Limits shown in Home Assistant (the PSU enforces its own limits as well).
   max_voltage: "60"
   max_current: "30"
+  # Where the dongle looks for new releases (ESP Web Tools manifest). A fork that
+  # publishes its own releases points this at its own repository (and signs with
+  # its own keys, see signed_ota_verification below).
+  update_manifest: https://github.com/petzah/esp32s3-riden/releases/latest/download/manifest.json
 
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
+  # One firmware for every dongle: the name gets the last 3 bytes of the MAC
+  # (rd6030-a1b2c3.local), so several dongles can share a network.
+  name_add_mac_suffix: true
   comment: Riden RD6030 bench power supply
   project:
     name: "petzah.esp32s3-riden"
     version: ${version}
+  on_boot:
+    # Before WiFi starts: name the setup hotspot "RD6030 Setup a1b2c3" (same suffix as the hostname).
+    priority: 300
+    then:
+      - lambda: |-
+          const std::string name(App.get_name().c_str());
+          auto ap = wifi::global_wifi_component->get_ap();
+          ap.set_ssid(std::string("${friendly_name} Setup ") + name.substr(name.size() >= 6 ? name.size() - 6 : 0));
+          wifi::global_wifi_component->set_ap(ap);
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -36,6 +52,16 @@ esp32:
   flash_size: 4MB
   framework:
     type: esp-idf
+    advanced:
+      # Firmware updates must be signed with one of these keys (RSA-3072, Secure Boot v2
+      # signature block); anything else is refused, whether it arrives over ESPHome OTA
+      # or the update button. Only the public-key digests are here; the private keys are
+      # kept outside the repository. Flashing over USB is not affected.
+      signed_ota_verification:
+        signing_scheme: rsa3072
+        verification_keys:
+          - "f663e062db38db22c1831d4f361241e87c8efa3effbe5a028bf73639ea52d12f"  # primary
+          - "f5b4e733ee525b4bb4ce1ec6cf3f574d0c735172a85c8695bbc5bf4b4e16da20"  # backup
 
 external_components:
   - source:
@@ -48,29 +74,50 @@ logger:
   hardware_uart: USB_SERIAL_JTAG
   level: DEBUG
 
+# No key in the firmware: Home Assistant sets one when the dongle is added (ESPHome
+# integration) and it is stored on the dongle. From then on the API and ESPHome OTA are
+# encrypted with it. A factory reset (below) removes it.
 api:
-  encryption:
-    key: !secret api_encryption_key
+  encryption: {}
 
 ota:
+  # ESPHome OTA (dashboard / CLI), encrypted with the key Home Assistant set.
   - platform: esphome
-    # Encrypted OTA, using the same key as the API.
-    encryption: {}
+  # Downloads for the update button and Home Assistant's update entity.
+  - platform: http_request
+
+http_request:
+  verify_ssl: true
+  timeout: 30s
+
+# New releases from GitHub, with or without Home Assistant: the web UI's Dongle tab has
+# an update button, Home Assistant shows it as a firmware update.
+update:
+  - platform: http_request
+    id: firmware_update
+    name: Firmware
+    source: ${update_manifest}
+    update_interval: 6h
+
+# Power-cycle the PSU 5 times, each within 10 s of the last start: WiFi, the Home
+# Assistant key and all settings are erased (as on a new dongle).
+factory_reset:
+  resets_required: 5
+  max_delay: 10s
 
 # WiFi is configured on the device, not compiled in:
 #  - right after the USB flash, ESPHome Web / Home Assistant offer to set it (Improv), or
-#  - join the "${friendly_name} Setup" hotspot (password: fallback_ap_password); the
-#    setup page opens by itself (or browse to http://192.168.4.1/), or
+#  - join the open "${friendly_name} Setup xxxxxx" hotspot; the setup page opens by itself
+#    (or browse to http://192.168.4.1/), or
 #  - later: the Dongle tab of the PSU page.
 # Credentials stored this way survive firmware updates. The hotspot comes back if the
 # network can't be reached for a minute; the PSU page stays at http://192.168.4.1/psu/.
 wifi:
   # The dongle sits inside a metal case: favour link stability over power saving.
   power_save_mode: none
-  ap:
-    ssid: "${friendly_name} Setup"
-    # Protects the PSU controls while the hotspot is up.
-    password: !secret fallback_ap_password
+  # Open hotspot (named at boot, see on_boot above). Anyone nearby can use the PSU page
+  # while it is up: right after setup, or when the network is lost for a minute.
+  ap: {}
   # To compile in a network instead, uncomment (it then replaces any network set on
   # the device after each config change):
   # ssid: !secret wifi_ssid
@@ -84,6 +131,8 @@ improv_serial:
 # PSU web UI on http://rd6030.local/ (control, chart, presets, PSU menu settings,
 # link settings). Works without Home Assistant and without internet access.
 riden_web:
+  # The web UI's one-click update.
+  update_id: firmware_update
   # Measurement history kept in RAM only (never in flash) for the web UI's charts,
   # so they show what happened while no page was open. ~40 KB of RAM.
   history:

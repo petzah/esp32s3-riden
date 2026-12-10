@@ -4,6 +4,7 @@ import gzip
 from pathlib import Path
 
 import esphome.codegen as cg
+from esphome.components import ota, update
 import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_PASSWORD, CONF_PATH, CONF_PORT, CONF_USERNAME
 from esphome.core import CORE
@@ -46,6 +47,7 @@ def _register_sockets(config):
     return config
 
 
+CONF_UPDATE_ID = "update_id"
 CONF_HISTORY = "history"
 CONF_INTERVAL = "interval"
 CONF_LENGTH = "length"
@@ -91,6 +93,9 @@ CONFIG_SCHEMA = cv.All(
             # Host (test) builds only; on ESP32 the web_server_base port applies.
             cv.Optional(CONF_PORT, default=8080): cv.port,
             cv.Optional(CONF_HISTORY, default={}): HISTORY_SCHEMA,
+            # Update entity (e.g. `update: platform: http_request`) for the web UI's
+            # one-click firmware update.
+            cv.Optional(CONF_UPDATE_ID): cv.use_id(update.UpdateEntity),
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.only_on(["esp32", "host"]),
@@ -151,3 +156,7 @@ async def to_code(config):
         cg.RawStatement(f"static const uint8_t RIDEN_WEB_INDEX_GZ[{len(data)}] = {{{array}}};")
     )
     cg.add(var.set_index(cg.RawExpression("RIDEN_WEB_INDEX_GZ"), len(data)))
+    if CONF_UPDATE_ID in config:
+        cg.add(var.set_update(await cg.get_variable(config[CONF_UPDATE_ID])))
+    # Show the progress of any firmware upload (only takes effect with ota:).
+    ota.request_ota_state_listeners()

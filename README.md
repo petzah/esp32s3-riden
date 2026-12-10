@@ -24,6 +24,10 @@ ESPHome **external component** (`components/riden`) that:
   dongle never turns the output on or off**
 - includes its own **web interface** (`components/riden_web`) for controlling
   and configuring the PSU directly from a browser, with or without Home Assistant
+- is **one generic firmware for every dongle**: no secrets are built in. WiFi is
+  set on the dongle, Home Assistant sets the encryption key when it adds the
+  dongle, and updates come from GitHub releases with **one click** (signed, so a
+  dongle only accepts this project's firmware)
 
 ## Screenshots
 
@@ -103,7 +107,8 @@ unavailable in Home Assistant, while the web UI keeps updating at full speed.
 
 ## Web interface
 
-Open `http://rd6030.local/` (or the dongle's IP address). The page lives in the
+Open `http://rd6030-xxxxxx.local/` (the last 6 hex digits of the dongle's MAC address,
+also in the setup hotspot's name), or the dongle's IP address. The page lives in the
 firmware (about 13 KB gzipped) and loads nothing from the internet. It has four tabs:
 
 | Tab | What you can do |
@@ -111,7 +116,7 @@ firmware (about 13 KB gzipped) and loads nothing from the internet. It has four 
 | Control | Live V / A / W readouts, CV/CC/OVP/OCP badge, output on/off, voltage/current setpoints, OVP/OCP limits, input voltage, internal and probe temperature, Ah/Wh, keypad release, and live charts of V/A, power, input voltage, energy, charge and temperature (1 min – 2 h, kept in the browser, refreshed at the poll rate; hover or tap for the values at any moment) |
 | Presets | Edit the stored presets M1–M9 (V, I, OVP, OCP) and recall them |
 | Settings | All the PSU menu options: key beep, output on at power-up, confirm preset recall, keep output on at recall, boot logo, backlight, language, plus syncing the clock |
-| Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval, request statistics and PSU response time, model/firmware/serial, uptime, WiFi signal |
+| Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval and pairing status, PSU check while released, **firmware update** (latest release, one-click install with progress), request statistics and PSU response time, model/firmware/serial, uptime, WiFi signal |
 
 Home Assistant and the web page work side by side. A setting changed in either
 one shows up in the other on the next poll. Measurements reach Home Assistant at
@@ -151,10 +156,10 @@ Notes:
   `web_server: auth:`, which then protects both pages.
 - Control requests have to be `POST` requests, and ESPHome rejects requests coming
   from other websites. So a random web page you open can't switch your PSU on.
-- Firmware updates go through ESPHome's encrypted OTA. The HTTP firmware upload
-  that the captive portal brings along only works while the password-protected
-  setup hotspot is active (`riden_web` sets ESPHome's `USE_WEBSERVER_OTA_DISABLED`
-  flag when `web_server` isn't used).
+- Firmware updates must be **signed** with the project's key (see
+  [Updates](#updates)), however they arrive. The HTTP firmware upload that the
+  captive portal brings along is switched off (`riden_web` sets ESPHome's
+  `USE_WEBSERVER_OTA_DISABLED` flag when `web_server` isn't used).
 - The page is also always available at `/psu/`. While the dongle's setup hotspot
   is active, ESPHome's WiFi setup page takes over `/` (phones need that for the
   sign-in popup), but the PSU page stays at `http://192.168.4.1/psu/`.
@@ -242,47 +247,90 @@ always sent straight away.
 
 ## Software setup
 
-### ESPHome in Home Assistant (Device Builder add-on)
+The firmware has no secrets built in, so the same image works for every dongle.
 
-1. Copy `rd6030.yaml` and the whole `components/` folder into `/config/esphome/`
-   (so you have `/config/esphome/components/riden/...` and `.../riden_web/...`).
-2. Add the entries from `secrets.yaml.example` to `/config/esphome/secrets.yaml`:
-   the setup hotspot password and an API key (`openssl rand -base64 32`).
-   No WiFi credentials are needed in the YAML.
-3. Install → "Plug into this computer" (or ESPHome Web) for the first flash over
-   USB. When it's done, the installer offers to send WiFi credentials over USB
-   (Improv). Later updates go over WiFi.
-4. Home Assistant discovers the device; accept it with the API key.
+### Ready-made firmware (no build needed)
+
+Each [release](https://github.com/petzah/esp32s3-riden/releases) has:
+
+| File | Use |
+|---|---|
+| `rd6030-vX.Y.Z-factory.bin` | First flash over USB, at offset 0 (`esptool.py write_flash 0 rd6030-vX.Y.Z-factory.bin`, or [ESPHome Web](https://web.esphome.io/)) |
+| `rd6030-vX.Y.Z.ota.bin` | Update image, signed. The dongle downloads it itself (see [Updates](#updates)) |
+| `manifest.json` | What the dongle's update check reads (ESP Web Tools format) |
+
+### First start
+
+1. **WiFi.** Right after a USB flash, ESPHome Web offers to set WiFi over USB
+   (Improv). Otherwise join the open hotspot **"RD6030 Setup xxxxxx"**: the setup
+   page pops up (or browse to `http://192.168.4.1/`). Pick the network and enter
+   its password.
+2. **Home Assistant** (optional). It discovers `rd6030-xxxxxx` (Settings →
+   Devices & services → ESPHome). Add it: Home Assistant creates an encryption
+   key and stores it on the dongle. No key needs to be typed. The web UI's Dongle
+   tab then shows *Paired*.
+3. **The PSU page** is at `http://rd6030-xxxxxx.local/`, with or without Home Assistant.
+
+Until Home Assistant has set a key, the API and ESPHome OTA accept unencrypted
+connections from the local network (signing still blocks foreign firmware). Add
+the dongle to Home Assistant soon after setup, or leave the API unused.
 
 ### WiFi setup
 
-The dongle doesn't need WiFi credentials at build time. Any of these works:
-
 | When | How |
 |---|---|
-| Right after flashing over USB | The ESPHome installer asks for the network (Improv over USB) |
-| Any time it has no working network | Join the **"RD6030 Setup"** hotspot (password `fallback_ap_password` from your secrets). The setup page pops up, or browse to `http://192.168.4.1/`. Pick the network and enter its password |
+| Right after flashing over USB | ESPHome Web asks for the network (Improv over USB) |
+| Any time it has no working network | Join the open **"RD6030 Setup xxxxxx"** hotspot. The setup page pops up, or browse to `http://192.168.4.1/`. Pick the network and enter its password |
 | Later, from the network | PSU page → **Dongle** → WiFi → *Save & connect* |
 
 - The dongle stores the network itself, so it survives firmware updates.
 - If the network can't be reached for about a minute, the setup hotspot comes
   back. The PSU page then works over the hotspot at `http://192.168.4.1/psu/`.
   Home Assistant and the internet are not needed for that.
-- The hotspot has a password because the PSU page is reachable over it.
+- **The hotspot is open**, so anyone nearby can use the PSU page while it is up.
+  To protect it, build your own image with a hotspot password (see below).
 
-To compile a network in instead, uncomment `ssid`/`password` under `wifi:` in
-`rd6030.yaml`. Note that ESPHome then forgets a network set on the device
-whenever the config changes.
+### Updates
 
-If you publish the component to a git repository, you can switch
-`external_components` to `source: github://<you>/<repo>` instead of a local path.
+The dongle checks the latest GitHub release every 6 hours.
 
-### ESPHome CLI
+- **Web UI:** Dongle → Firmware → **Update to X.Y.Z** (one click, no Home Assistant needed).
+- **Home Assistant:** the **Firmware** update entity offers the same.
+
+The dongle downloads the signed image over HTTPS, checks its MD5 and signature,
+installs it and restarts. WiFi, settings, the Home Assistant key and the keypad
+mode are kept. Only images signed with one of the keys whose digests are listed
+under `signed_ota_verification` in `rd6030.yaml` are accepted. That applies to
+ESPHome OTA uploads too; a USB flash always works.
+
+### Factory reset
+
+Switch the PSU off and on **5 times in a row**, each time within 10 s of the
+dongle starting. WiFi, the Home Assistant key and all settings are erased, as on
+a new dongle.
+
+### Building your own image
+
+`rd6030.yaml` needs no `secrets.yaml`. A dongle running the released firmware
+accepts only images signed with the project's key, so your own build has to be
+flashed over USB once. After that it updates as you configure it:
+
+- **Personal options** (a hotspot password, a compiled-in network, a web login):
+  see `secrets.yaml.example` and the comments in `rd6030.yaml`.
+- **Your own signing keys:**
+  1. Create them with `espsecure generate-signing-key --version 2 --scheme rsa3072 key.pem`.
+  2. Replace the digests under `signed_ota_verification` with those of your keys.
+  3. Sign each image with `tools/make_release.py`.
+  4. Point `update_manifest` at your own releases.
+- **No signature check at all:** remove the `signed_ota_verification` block. Also
+  remove `update:` (it would offer the project's releases).
+
+With ESPHome in Home Assistant (Device Builder add-on), copy `rd6030.yaml` and the
+`components/` folder into `/config/esphome/`. With the CLI:
 
 ```bash
 pip install esphome
-cp secrets.yaml.example secrets.yaml   # edit it
-esphome run rd6030.yaml                # first time: with the board on USB, then use the setup hotspot
+esphome run rd6030.yaml   # first time with the board on USB
 ```
 
 ### Configuration reference
@@ -355,13 +403,23 @@ real PSU is still the real test.
 
 The release version is set once, in `rd6030.yaml` (`substitutions: version`). The
 firmware reports it in Home Assistant's device info, in the startup log, and on
-the web page (badge next to the title, and Dongle → Status). To make a release:
+the web page (the badge next to the title, and Dongle → Status). To make a release:
 
-1. Bump `version` in `rd6030.yaml` and add an entry to `CHANGELOG.md`.
-2. Commit, then `git tag -a vX.Y.Z -m "vX.Y.Z"` and push the tag.
+1. Bump `version` in `rd6030.yaml` and add an entry to `CHANGELOG.md`; commit and
+   tag `vX.Y.Z`.
+2. Build from a clean checkout of the tag: `esphome compile rd6030.yaml`.
+3. Sign it and write the manifest:
+   ```bash
+   python tools/make_release.py --build .esphome/build/rd6030/build \
+       --version X.Y.Z --key ~/.config/riden-signing/primary.pem --out dist/vX.Y.Z
+   ```
+   This signs the update image, checks the signature, and writes `manifest.json`.
+4. Publish a GitHub release for the tag with the three files. Dongles find it at
+   `releases/latest/download/manifest.json`.
 
-Release builds aren't attached to GitHub releases, because a built image embeds
-your `secrets.yaml` (API key, hotspot password). Build your own with `esphome compile rd6030.yaml`.
+Keep the private signing keys (`primary.pem`, and `backup.pem` offline) safe and
+backed up. Without one of them, dongles in the field can't be updated any more
+except over USB.
 
 ## Credits
 

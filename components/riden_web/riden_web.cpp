@@ -11,6 +11,9 @@
 #ifdef USE_WIFI
 #include "esphome/components/wifi/wifi_component.h"
 #endif
+#ifdef USE_API
+#include "esphome/components/api/api_server.h"
+#endif
 
 #ifdef USE_ESP32
 #include "esphome/components/web_server_base/web_server_base.h"
@@ -108,8 +111,13 @@ void RidenWeb::handle(bool is_post, const std::string &prefix, const std::string
 
   DongleInfo info;
   this->dongle_info_(info);
+  FirmwareInfo firmware;
+  {
+    LockGuard guard(this->firmware_mutex_);
+    firmware = this->firmware_;
+  }
   if (sub == "/api/state") {
-    response.body = render_state(snap, info);
+    response.body = render_state(snap, info, firmware);
     return;
   }
   if (sub == "/api/history") {
@@ -133,7 +141,8 @@ void RidenWeb::handle(bool is_post, const std::string &prefix, const std::string
     parser = parse_link;
   }
   const bool wifi_request = sub == "/api/wifi";
-  if (parser == nullptr && !wifi_request) {
+  const bool firmware_request = sub == "/api/firmware";
+  if (parser == nullptr && !wifi_request && !firmware_request) {
     response.status = 404;
     response.body = "{\"ok\":false,\"error\":\"not found\"}";
     return;
@@ -145,10 +154,16 @@ void RidenWeb::handle(bool is_post, const std::string &prefix, const std::string
   }
   std::vector<Command> commands;
   std::string error;
-  bool valid = wifi_request ? parse_wifi(params, info.wifi_available, commands, error)
-                            : parser(params, snap, commands, error);
-  if (!valid) {
-    response.status = 400;
+  int status;
+  if (firmware_request) {
+    status = parse_firmware(params, firmware, commands, error);
+  } else {
+    const bool valid = wifi_request ? parse_wifi(params, info.wifi_available, commands, error)
+                                    : parser(params, snap, commands, error);
+    status = valid ? 200 : 400;
+  }
+  if (status != 200) {
+    response.status = status;
     JsonWriter j;
     j.begin_object();
     j.key("ok");
@@ -200,6 +215,22 @@ void RidenWeb::execute_(const Command &command) {
     case Command::SET_REMOTE:
       this->parent_->set_remote_control(command.flag);
       break;
+    case Command::FW_CHECK:
+#ifdef USE_UPDATE
+      if (this->update_ != nullptr) {
+        ESP_LOGI(TAG, "Web: checking for a firmware update");
+        this->update_->check();
+      }
+#endif
+      break;
+    case Command::FW_INSTALL:
+#ifdef USE_UPDATE
+      if (this->update_ != nullptr) {
+        ESP_LOGI(TAG, "Web: installing firmware %s", this->update_->update_info.latest_version.c_str());
+        this->update_->perform(false);
+      }
+#endif
+      break;
     case Command::SET_WIFI:
 #ifdef USE_WIFI
       ESP_LOGI(TAG, "Saving WiFi network '%s' and reconnecting", command.ssid.c_str());
@@ -208,6 +239,63 @@ void RidenWeb::execute_(const Command &command) {
       break;
   }
 }
+
+// Copies what the web UI shows about firmware updates and HA pairing, for the HTTP task.
+void RidenWeb::refresh_firmware_() {
+  FirmwareInfo fw;
+#ifdef ESPHOME_PROJECT_VERSION
+  fw.current = ESPHOME_PROJECT_VERSION;
+#else
+  fw.current = ESPHOME_VERSION;
+#endif
+#ifdef USE_UPDATE
+  if (this->update_ != nullptr) {
+    const auto &u = this->update_->update_info;
+    fw.updates = true;
+    fw.state = static_cast<uint8_t>(this->update_->state);
+    fw.has_progress = u.has_progress;
+    fw.progress = u.progress;
+    fw.latest = u.latest_version;
+    fw.release_url = u.release_url;
+    fw.summary = u.summary;
+  }
+#endif
+#if defined(USE_API) && defined(USE_API_NOISE)
+  if (api::global_api_server != nullptr) {
+    fw.encryption = true;
+    fw.ha_paired = api::global_api_server->get_noise_ctx().has_psk();
+  }
+#endif
+  LockGuard guard(this->firmware_mutex_);
+  if (this->ota_active_) {
+    // Any firmware upload (button, HA, ESPHome OTA): keep the progress the OTA listener reports.
+    fw.state = FirmwareInfo::INSTALLING;
+    fw.has_progress = this->firmware_.has_progress;
+    fw.progress = this->firmware_.progress;
+  }
+  this->firmware_ = std::move(fw);
+}
+
+#ifdef USE_OTA_STATE_LISTENER
+void RidenWeb::on_ota_global_state(ota::OTAState state, float progress, uint8_t error, ota::OTAComponent *comp) {
+  LockGuard guard(this->firmware_mutex_);
+  switch (state) {
+    case ota::OTA_STARTED:
+    case ota::OTA_IN_PROGRESS:
+    case ota::OTA_COMPLETED:  // the dongle restarts right after this
+      this->ota_active_ = true;
+      this->firmware_.state = FirmwareInfo::INSTALLING;
+      this->firmware_.has_progress = true;
+      this->firmware_.progress = state == ota::OTA_COMPLETED ? 100.0f : progress;
+      break;
+    default:  // aborted or failed: the next refresh shows the update entity's state again
+      this->ota_active_ = false;
+      this->firmware_.has_progress = false;
+      this->last_firmware_refresh_ = 0;
+      break;
+  }
+}
+#endif
 
 void RidenWeb::init_history_() {
   if (this->history_interval_ms_ == 0 || this->history_samples_ == 0)
@@ -256,6 +344,11 @@ void RidenWeb::loop() {
   this->host_server_poll_();
 #endif
   this->record_history_();
+  const uint32_t now = millis();
+  if (this->last_firmware_refresh_ == 0 || now - this->last_firmware_refresh_ >= 1000) {
+    this->last_firmware_refresh_ = now != 0 ? now : 1;
+    this->refresh_firmware_();
+  }
   std::vector<Command> commands;
   {
     LockGuard guard(this->pending_mutex_);
@@ -345,6 +438,9 @@ class RidenWebHandler : public AsyncWebHandler {
 
 void RidenWeb::setup() {
   this->init_history_();
+#ifdef USE_OTA_STATE_LISTENER
+  ota::get_global_ota_callback()->add_global_state_listener(this);
+#endif
   auto *base = web_server_base::global_web_server_base;
 #ifdef USE_WEBSERVER_AUTH
   if (this->username_ != nullptr) {
@@ -368,6 +464,9 @@ void RidenWeb::setup() {
 
 void RidenWeb::setup() {
   this->init_history_();
+#ifdef USE_OTA_STATE_LISTENER
+  ota::get_global_ota_callback()->add_global_state_listener(this);
+#endif
   // CLOEXEC: a host OTA re-execs the binary, which must be able to listen again.
   this->listen_fd_ = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
   int one = 1;
