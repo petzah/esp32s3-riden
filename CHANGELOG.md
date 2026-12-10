@@ -4,6 +4,10 @@ The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagg
 
 ## Unreleased
 
+- Fix: since 1.9.0 the web UI's **Take over and Lock keypad** button stayed disabled
+  after a boot, because it waited for the PSU to be detected, which can't happen
+  until you take over. The button is now always usable. (Home Assistant's Remote
+  Control switch was not affected.)
 - The internal temperature sensor's config key is now `internal_temperature:` (was
   `temperature:`), matching its name. The old key still works but logs a deprecation
   warning; rename it in your YAML. The Home Assistant entity doesn't change.

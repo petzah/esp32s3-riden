@@ -307,7 +307,8 @@ function render(s) {
   const paused = !!s.paused;
   $("localbanner").classList.toggle("hidden", !paused);
   const lb = $("lockbtn");
-  lb.disabled = !s.detected;
+  // Never gate on detection: after boot the keypad is released before the PSU was ever detected.
+  lb.disabled = false;
   lb.textContent = paused ? "Take over and Lock keypad" : "Release and Unlock Keypad";
   lb.title = paused ? "Resume remote control (the PSU locks its keypad again)"
                     : "Pause remote control so the PSU's front panel can be used";
