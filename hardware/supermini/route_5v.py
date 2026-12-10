@@ -49,11 +49,6 @@ track(vin, via, f_in, pcbnew.F_Cu)
 track(v5, f_out, u5v, pcbnew.F_Cu)
 print(f"J1.8 ({hx}, {hy}) -B.Cu-> ({bend[0]:.3f}, {bend[1]:.3f}) -45-> via ({via[0]:.4f}, {via[1]}) -F.Cu-> F1 -> U1.18 {u5v}", flush=True)
 
-# the EN-IO1 label moves left of JP1 to make room for F1's via
-for d in drawings:
-    if isinstance(d, pcbnew.PCB_TEXT) and d.GetText() == "EN-IO1":
-        d.SetPosition(pcbnew.VECTOR2I(mm(104.5), mm(105.0)))
-
 # Keep the copper pours (and stitching vias) away from F1 on both layers: a PTC trips on its
 # own heat, and nearby copper would sink it (higher effective hold current, slower trip).
 KEEP = (F[0] - 2.0, F[1] - 1.25, F[0] + 2.0, F[1] + 1.25)   # 4.0 x 2.5 mm around F1

@@ -81,7 +81,7 @@ That makes it safe to leave the PSU switched on while flashing over USB.
   0805L050WR (C207022). It protects the PSU's 5 V rail from a short on the dongle. A copper
   keep-out (4 × 2.5 mm, both layers) keeps the ground pours away from it: a PTC trips on its own
   heat, and copper nearby would make it trip later and less predictably.
-- **JP1 (EN-IO1), open by default:** a solder jumper from the header's EN pin to the Super
+- **JP1 (EN-IO1), open by default,** next to F1 at the top-left: a solder jumper from the header's EN pin to the Super
   Mini's GPIO1 (an analog input as well), to experiment with what the PSU does on EN. The
   firmware doesn't use it. Measure EN with the PSU on before you bridge JP1: it must not be
   above 3.3 V. People who connected EN to a reflashed dongle's enable pin lost communication
