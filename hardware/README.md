@@ -6,9 +6,9 @@ repository unchanged: UART on GPIO43/44, status LED on GPIO48.
 | Board | Folder | For | Assembled by JLCPCB | Hand-soldered |
 |---|---|---|---|---|
 | ESP32-S3-MINI-1 | [`s3mini/`](s3mini/) | the product: certified module, USB-C, BOOT/RESET, status LED | 19 parts (module, LDO, USB-C, buttons, LED, passives) | the edge header |
-| Super Mini carrier | [`supermini/`](supermini/) | the cheapest option | 1 diode | the edge header and the Super Mini |
+| Super Mini carrier | [`supermini/`](supermini/) | the cheapest option, 34.8 × 18.5 mm | 1 diode | the edge header and the Super Mini |
 
-Both are 44 × 26/25 mm, 2 layers, **1.6 mm thick** (the edge header straddles the board), with
+The S3-MINI board is 44 × 26 mm and the carrier 34.8 × 18.5 mm. Both are 2 layers, **1.6 mm thick** (the edge header straddles the board), with
 a ground pour on both sides. DRC (with schematic parity) is clean on both. The S3-MINI board has
 two warnings because its module and USB-C footprints differ from the library: the silkscreen that
 hung off the board edge was removed.
@@ -69,8 +69,11 @@ That makes it safe to leave the PSU switched on while flashing over USB.
 
 - The ESP32-S3 Super Mini (18 × 23.5 mm, 2 × 9 pins, rows 15.24 mm apart) sits on two 1×9 pin
   headers. It can also be soldered flat by its castellations: keep its bottom pads clear.
-- The module is turned so that **USB-C points to the PSU and the antenna is at the free edge**.
-  The area under the antenna has no copper.
+- The Super Mini lies along the header edge, its long side on the bottom (header) edge.
+  **USB-C points toward the header and the antenna is at the far end**, away from the header. The
+  area under the antenna has no copper.
+- The board is the module's footprint plus the strip with the header, with 0.25 mm margins:
+  34.8 × 18.5 mm.
 - The B5819W diode in the 5 V line keeps the Super Mini's USB VBUS out of the PSU. Its 5V pin is
   wired straight to USB VBUS.
 - Pin positions follow the common layout. Seen from the front with USB-C at the top:

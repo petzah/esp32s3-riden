@@ -46,7 +46,7 @@ with open(pos) as f, open(fab / "CPL-JLCPCB.csv", "w", newline="") as g:
     for row in csv.DictReader(f):
         if row["Ref"] in assembled:
             w.writerow([row["Ref"], f'{float(row["PosX"]):.4f}mm', f'{float(row["PosY"]):.4f}mm',
-                        "Top" if row["Side"] == "top" else "Bottom", f'{float(row["Rot"]):.0f}'])
+                        "Top" if row["Side"] == "top" else "Bottom", f'{float(row["Rot"]) % 360:.0f}'])
 
 # Gerbers: only what the fab needs
 keep = ("F_Cu", "B_Cu", "F_Mask", "B_Mask", "F_Paste", "B_Paste", "F_Silkscreen", "B_Silkscreen", "Edge_Cuts")
