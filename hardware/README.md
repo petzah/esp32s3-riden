@@ -6,7 +6,7 @@ repository unchanged: UART on GPIO43/44, status LED on GPIO48.
 | Board | Folder | For | Assembled by JLCPCB | Hand-soldered |
 |---|---|---|---|---|
 | ESP32-S3-MINI-1 | [`s3mini/`](s3mini/) | the product: certified module, USB-C, BOOT/RESET, status LED | 19 parts (module, LDO, USB-C, buttons, LED, passives) | the edge header |
-| Super Mini carrier | [`supermini/`](supermini/) | the cheapest option, 34.8 × 18.5 mm | nothing (bare PCB) | the edge header and the Super Mini |
+| Super Mini carrier | [`supermini/`](supermini/) | the cheapest option, 34.8 × 18.5 mm | F1 (PTC fuse), or hand-solder it | the edge header and the Super Mini |
 
 The S3-MINI board is 44 × 26 mm and the carrier 34.8 × 18.5 mm. Both are 2 layers, **1.6 mm thick** (the edge header straddles the board), with
 a ground pour on both sides. DRC (with schematic parity) is clean on both. The S3-MINI board has
@@ -76,6 +76,9 @@ That makes it safe to leave the PSU switched on while flashing over USB.
   34.8 × 18.5 mm.
 - The header's 5V, GND, TX and RX go straight to the Super Mini's 5V, GND, TX (GPIO43) and RX
   (GPIO44). The space next to the Super Mini's USB-C end stays free for the cable.
+- **F1, resettable PTC fuse (0805)** in the 5 V line, next to the Super Mini's 5V pad: Brightking
+  SMD0805B050TF (LCSC C269104), 500 mA hold, 1 A trip, 100 ms, 6 V. Second source: Littelfuse
+  0805L050WR (C207022). It protects the PSU's 5 V rail from a short on the dongle.
 - **JP1 (EN-IO1), open by default:** a solder jumper from the header's EN pin to the Super
   Mini's GPIO1 (an analog input as well), to experiment with what the PSU does on EN. The
   firmware doesn't use it. Measure EN with the PSU on before you bridge JP1: it must not be
@@ -97,8 +100,8 @@ That makes it safe to leave the PSU switched on while flashing over USB.
 
 ## Ordering from JLCPCB
 
-Each board's `fab/` folder has the files below. The Super Mini carrier is a bare PCB order:
-it has only `gerbers.zip` and the schematic, no BOM/placement files.
+Each board's `fab/` folder has the files below. On the Super Mini carrier JLCPCB only places
+F1 (or order the bare PCB and hand-solder the 0805).
 
 | File | Use |
 |---|---|

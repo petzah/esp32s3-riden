@@ -196,7 +196,7 @@ JLCPCB files (Gerbers, BOM, placement):
 
 - **ESP32-S3-MINI-1 board:** a radio-certified module (or -1U for an external antenna), USB-C, BOOT/RESET, status LED.
   Assembled by JLCPCB except the edge header.
-- **Super Mini carrier:** the cheapest option, 34.8 × 18.5 mm, a bare PCB: you solder an ESP32-S3 Super Mini onto it.
+- **Super Mini carrier:** the cheapest option, 34.8 × 18.5 mm: you solder an ESP32-S3 Super Mini onto it (plus one 0805 PTC fuse, or let JLCPCB place it).
 
 Both run this firmware unchanged. See [hardware/README.md](hardware/README.md).
 

@@ -9,7 +9,7 @@
 		(date "2026-12-10")
 		(rev "1.1")
 		(company "github.com/petzah/esp32s3-riden")
-		(comment 1 "Header (component side): top NC 3V3 EN GND, beneath NC RX TX 5V")
+		(comment 1 "Header (component side): top NC 3V3 EN GND, beneath NC RX TX 5V. F1: 500 mA PTC in the 5 V line")
 		(comment 2 "Super Mini 5V is USB VBUS: never power from USB while plugged into the PSU")
 		(comment 3 "JP1 open by default: bridge to read PSU EN on GPIO1 (measure EN first, max 3.3 V)")
 	)
@@ -1311,6 +1311,171 @@
 			)
 		)
 		(embedded_fonts no)
+	)
+		(symbol "Device:Polyfuse"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "F"
+			(at -2.54 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "Polyfuse"
+			(at 2.54 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 1.27 -5.08 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resettable fuse, polymeric positive temperature coefficient"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "resettable fuse PTC PPTC polyfuse polyswitch"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "*polyfuse* *PTC*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "Polyfuse_0_1"
+			(polyline
+				(pts
+					(xy -1.524 2.54) (xy -1.524 1.524) (xy 1.524 -1.524) (xy 1.524 -2.54)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start -0.762 2.54)
+				(end 0.762 -2.54)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0 2.54) (xy 0 -2.54)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "Polyfuse_1_1"
+			(pin passive line
+				(at 0 3.81 270)
+				(length 1.27)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 -3.81 90)
+				(length 1.27)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
 	))
 	(symbol
 	(lib_name "Connector_Generic:Conn_02x04_Odd_Even")
@@ -1585,6 +1750,95 @@
 		)
 	)
 )
+	(symbol
+	(lib_name "Device:Polyfuse")
+	(lib_id "Device:Polyfuse")
+	(at 106.68 88.9 90)
+	(unit 1)
+	(exclude_from_sim no)
+	(in_bom yes)
+	(on_board yes)
+	(dnp no)
+	(uuid "91d070ef-da6c-498c-8ff2-a8f9074b6611")
+	(property "Reference" "F1"
+		(at 106.68 85.09 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Value" "500mA/1A PTC"
+		(at 106.68 92.71 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Footprint" "Fuse:Fuse_0805_2012Metric"
+		(at 106.68 88.9 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(hide yes)
+		)
+	)
+	(property "Datasheet" "~"
+		(at 106.68 88.9 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(hide yes)
+		)
+	)
+	(property "LCSC" "C269104"
+	(id 0)
+	(at 106.68 88.9 0)
+	(effects
+		(font
+			(size 1.27 1.27)
+		)
+		(hide yes)
+	)
+)
+	(property "MPN" "Brightking SMD0805B050TF"
+	(id 1)
+	(at 106.68 88.9 0)
+	(effects
+		(font
+			(size 1.27 1.27)
+		)
+		(hide yes)
+	)
+)
+	(property "Description" "Resettable PTC 0805: 500 mA hold, 1 A trip, 100 ms, 6 V (alt.: Littelfuse 0805L050WR, C207022)"
+	(id 2)
+	(at 106.68 88.9 0)
+	(effects
+		(font
+			(size 1.27 1.27)
+		)
+		(hide yes)
+	)
+)
+	(pin "1"
+	(uuid "b8f4afcc-66d7-4eba-8213-230f597d8401")
+)
+	(pin "2"
+	(uuid "b2559695-4b79-47e7-9b8f-21ef9fd2673d")
+)
+	(instances
+		(project "riden-dongle-supermini"
+			(path "/f6dc0feb-cbda-47d1-990d-654e99e3caaf"
+				(reference "F1")
+				(unit 1)
+			)
+		)
+	)
+)
 	(symbol_instances
 		(path "/f6dc0feb-cbda-47d1-990d-654e99e3caaf/1d9ca945-4d37-4127-bbbb-423daa4565c2"
 			(reference "J1")
@@ -1603,6 +1857,12 @@
 			(unit 1)
 			(value "EN_SENSE")
 			(footprint "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm")
+		)
+		(path "/f6dc0feb-cbda-47d1-990d-654e99e3caaf/91d070ef-da6c-498c-8ff2-a8f9074b6611"
+			(reference "F1")
+			(unit 1)
+			(value "500mA/1A PTC")
+			(footprint "Fuse:Fuse_0805_2012Metric")
 		)
 )
 	(wire
@@ -1725,6 +1985,26 @@
 	)
 	(uuid "2e611a92-3e08-41d7-b15e-0bb216fc2b0e")
 )
+	(wire
+	(pts
+		(xy 102.87 88.9) (xy 100.33 88.9)
+	)
+	(stroke
+		(width 0)
+		(type default)
+	)
+	(uuid "1b5487ca-f4fb-4b5c-9ec4-c5d4fc6d6497")
+)
+	(wire
+	(pts
+		(xy 110.49 88.9) (xy 113.03 88.9)
+	)
+	(stroke
+		(width 0)
+		(type default)
+	)
+	(uuid "363ec48a-4104-45d9-94ff-5845439c50dc")
+)
 	(label "+5V"
 		(at 162.56 66.04 0)
 		(effects
@@ -1795,16 +2075,6 @@
 		)
 		(uuid "e25646cd-e6d5-418c-8d67-01bc5d511dca")
 	)
-	(label "+5V"
-		(at 73.66 81.28 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "2646b28b-f4d4-433c-82ae-a49d634d965a")
-	)
 	(label "PSU_EN"
 		(at 55.88 78.74 180)
 		(effects
@@ -1844,6 +2114,36 @@
 			(justify right bottom)
 		)
 		(uuid "4df5f339-d76f-44dd-861a-e228289998ed")
+	)
+	(label "VIN_PSU"
+		(at 73.66 81.28 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "92ae00f1-fd32-4c16-9a8c-b18b3da363db")
+	)
+	(label "VIN_PSU"
+		(at 100.33 88.9 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "18764196-0c75-4da0-b583-d6efed7d3bcd")
+	)
+	(label "+5V"
+		(at 113.03 88.9 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "0fc8285c-2973-4d6c-bba2-a899551f3576")
 	)
 	(no_connect
 	(at 58.42 73.66)
