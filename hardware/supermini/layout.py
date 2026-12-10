@@ -24,7 +24,6 @@ for (a, b, c, d) in [(X0, Y0, X1, Y0), (X1, Y0, X1, Y1), (X1, Y1, X0, Y1), (X0, 
     op("add_pcb_line", x1=a, y1=b, x2=c, y2=d, layer="Edge.Cuts", width=0.1)
 op("move_footprint", reference="J1", x=HDR_X, y=Y1, rotation=0)
 op("move_footprint", reference="U1", x=U1X, y=U1Y, rotation=90)   # USB-C left, antenna right
-op("move_footprint", reference="D1", x=108.0, y=108.0, rotation=270)  # cathode up (to 5V pin 18)
 for i, (t, b) in enumerate([("NC", "NC"), ("3V3", "RX"), ("EN", "TX"), ("GND", "5V")]):
     x = HDR_X + i * 2.54
     op("add_pcb_text", text=t, x=x, y=Y1 - 5.6, layer="F.SilkS", rotation=90)

@@ -279,7 +279,9 @@
         "priority": -1,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.25,
-        "tuning_profile": ""
+        "tuning_profile": "",
+        "via_diameter": 0.6,
+        "via_drill": 0.3
       },
       {
         "clearance": 0.25,
@@ -288,7 +290,9 @@
         "priority": -1,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.6,
-        "tuning_profile": ""
+        "tuning_profile": "",
+        "via_diameter": 0.6,
+        "via_drill": 0.3
       }
     ],
     "meta": {
@@ -300,9 +304,6 @@
         "Power"
       ],
       "/GND": [
-        "Power"
-      ],
-      "/PSU_5V": [
         "Power"
       ],
       "/UART_RX": [

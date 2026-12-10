@@ -6,7 +6,7 @@ repository unchanged: UART on GPIO43/44, status LED on GPIO48.
 | Board | Folder | For | Assembled by JLCPCB | Hand-soldered |
 |---|---|---|---|---|
 | ESP32-S3-MINI-1 | [`s3mini/`](s3mini/) | the product: certified module, USB-C, BOOT/RESET, status LED | 19 parts (module, LDO, USB-C, buttons, LED, passives) | the edge header |
-| Super Mini carrier | [`supermini/`](supermini/) | the cheapest option, 34.8 × 18.5 mm | 1 diode | the edge header and the Super Mini |
+| Super Mini carrier | [`supermini/`](supermini/) | the cheapest option, 34.8 × 18.5 mm | nothing (bare PCB) | the edge header and the Super Mini |
 
 The S3-MINI board is 44 × 26 mm and the carrier 34.8 × 18.5 mm. Both are 2 layers, **1.6 mm thick** (the edge header straddles the board), with
 a ground pour on both sides. DRC (with schematic parity) is clean on both. The S3-MINI board has
@@ -74,8 +74,13 @@ That makes it safe to leave the PSU switched on while flashing over USB.
   area under the antenna has no copper.
 - The board is the module's footprint plus the strip with the header, with 0.25 mm margins:
   34.8 × 18.5 mm.
-- The B5819W diode in the 5 V line keeps the Super Mini's USB VBUS out of the PSU. Its 5V pin is
-  wired straight to USB VBUS.
+- The header's 5V, GND, TX and RX go straight to the Super Mini's 5V, GND, TX (GPIO43) and RX
+  (GPIO44). There are no other parts; the space next to the Super Mini's USB-C end stays free
+  for the cable.
+- **Never plug in USB while the carrier is in the PSU.** The Super Mini's 5V pin is wired
+  straight to its USB VBUS, so USB would feed the PSU's 5 V rail, and the PSU would feed the
+  USB host. Flash the first time with the carrier out of the PSU; after that it updates over
+  WiFi.
 - Pin positions follow the common layout. Seen from the front with USB-C at the top:
   - left column: TX(43), RX(44), IO1–IO7;
   - right column: 5V, GND, 3V3, IO13–IO8.
@@ -85,7 +90,8 @@ That makes it safe to leave the PSU switched on while flashing over USB.
 
 ## Ordering from JLCPCB
 
-Each board's `fab/` folder has:
+Each board's `fab/` folder has the files below. The Super Mini carrier is a bare PCB order:
+it has only `gerbers.zip` and the schematic, no BOM/placement files.
 
 | File | Use |
 |---|---|

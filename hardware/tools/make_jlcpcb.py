@@ -26,13 +26,17 @@ for blk in re.findall(r'\(symbol\s+\(lib_id "[^"]+"\).*?\n\t\(instances', sch, r
         parts[ref] = props
 assembled = {r: p for r, p in parts.items() if p.get("LCSC")}
 
+if not assembled:  # nothing for JLCPCB to assemble: a bare PCB order
+    for f in ("BOM-JLCPCB.csv", "CPL-JLCPCB.csv"):
+        (fab / f).unlink(missing_ok=True)
+
 # BOM grouped by value + footprint + LCSC
 groups = OrderedDict()
 for ref in sorted(assembled, key=lambda r: (re.sub(r"\d", "", r), int(re.sub(r"\D", "", r) or 0))):
     p = assembled[ref]
     key = (p.get("Value", ""), p.get("Footprint", "").split(":")[-1], p["LCSC"])
     groups.setdefault(key, []).append(ref)
-with open(fab / "BOM-JLCPCB.csv", "w", newline="") as f:
+with open(fab / "BOM-JLCPCB.csv", "w", newline="") if assembled else open("/dev/null", "w") as f:
     w = csv.writer(f)
     w.writerow(["Comment", "Designator", "Footprint", "LCSC Part #"])
     for (val, fp, lcsc), refs in groups.items():
@@ -40,7 +44,7 @@ with open(fab / "BOM-JLCPCB.csv", "w", newline="") as f:
 
 # Placement (CPL) for the assembled parts
 pos = next(fab.glob("*-pos.csv"))
-with open(pos) as f, open(fab / "CPL-JLCPCB.csv", "w", newline="") as g:
+with open(pos) as f, (open(fab / "CPL-JLCPCB.csv", "w", newline="") if assembled else open("/dev/null", "w")) as g:
     w = csv.writer(g)
     w.writerow(["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
     for row in csv.DictReader(f):
@@ -54,7 +58,7 @@ with zipfile.ZipFile(fab / "gerbers.zip", "w", zipfile.ZIP_DEFLATED) as z:
     for p in sorted((fab / "gerbers").iterdir()):
         if p.suffix in (".drl",) or any(p.name.endswith(f"-{k}{p.suffix}") for k in keep) or p.suffix == ".gbrjob":
             z.write(p, p.name)
-print(f"{d.name}: {len(assembled)} assembled parts in {len(groups)} BOM lines; hand-soldered: "
+print(f"{d.name}: " + ("PCB only (no BOM/CPL: nothing to assemble); " if not assembled else "") + f"{len(assembled)} assembled parts in {len(groups)} BOM lines; hand-soldered: "
       f"{', '.join(sorted(set(parts) - set(assembled))) or 'none'}")
 with zipfile.ZipFile(fab / "gerbers.zip") as z:
     print("  gerbers.zip:", ", ".join(z.namelist()))

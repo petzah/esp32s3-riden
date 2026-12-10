@@ -24,13 +24,13 @@ def clear(item, layers):
         for other in b.GetTracks():
             if other is item or other.GetNetCode() == net.GetNetCode() or not other.IsOnLayer(lay):
                 continue
-            if shape.Collide(other.GetEffectiveShape(lay), mm(0.2)):
+            if shape.Collide(other.GetEffectiveShape(lay), mm(0.25)):
                 return False
         for f in b.GetFootprints():
             for p in f.Pads():
                 if p.GetNetCode() == net.GetNetCode() or not p.IsOnLayer(lay):
                     continue
-                if shape.Collide(p.GetEffectiveShape(lay), mm(0.2)):
+                if shape.Collide(p.GetEffectiveShape(lay), mm(0.25)):
                     return False
     return True
 

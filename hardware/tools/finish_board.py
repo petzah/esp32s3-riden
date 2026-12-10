@@ -37,8 +37,8 @@ for fp in b.GetFootprints():
             item.SetLayer(pcbnew.F_Fab)
 # Vias from the autorouter may come without a size: give every via 0.6 / 0.3 mm.
 for t in b.GetTracks():
-    if isinstance(t, pcbnew.PCB_VIA):
-        t.SetDrill(mm(0.3))
+    if isinstance(t, pcbnew.PCB_VIA) and (t.GetWidth(pcbnew.F_Cu) < mm(0.45) or t.GetDrillValue() < mm(0.2)):
+        t.SetDrill(mm(0.3))  # only vias that came without a usable size
         t.SetWidth(pcbnew.F_Cu, mm(0.6))
 # Footprint silkscreen that hangs off the board (an antenna outline, a connector front)
 # would be clipped by the fab anyway: drop it, the fab layers keep the outline.
@@ -96,7 +96,9 @@ def far_from_others(p):
             if bb.Contains(p) and pad.GetAttribute() == pcbnew.PAD_ATTRIB_SMD:
                 return False
     for z in keepouts:
-        if z.Outline().Contains(p):
+        bb = z.GetBoundingBox()
+        bb.Inflate(need)
+        if z.Outline().Contains(p) or bb.Contains(p):
             return False
     return True
 
