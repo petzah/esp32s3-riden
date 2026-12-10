@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.0.6 – 2026-12-10
 
 - Fix: after an update started from the web page, that page could stay at
   "Installing …%" for good. While the dongle flashes, its network stack accepts
