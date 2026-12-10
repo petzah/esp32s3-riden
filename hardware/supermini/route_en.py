@@ -38,10 +38,11 @@ jp.Reference().SetLayer(pcbnew.F_Fab)
 p1, p2 = (JP[0] - 0.65, JP[1]), (JP[0] + 0.65, JP[1])
 
 en, sense = nets["/PSU_EN"], nets["/EN_SENSE"]
-A = (107.95, 114.0)                    # via A: next to the EN pad
+EN_X, GND_X = 106.48, 109.02           # header EN and GND pads (top row)
+A = ((EN_X + GND_X) / 2, 114.0)        # via A: centred between the EN and GND pads
 B = (p1[0], 104.5)                     # via B: below JP1 pad 1
 K = (A[0], B[1] + (A[0] - B[0]))       # B.Cu: straight up to here, then 45 degrees into via B
-track(en, (106.48, 115.47), A, pcbnew.F_Cu)      # 45 degrees out of the EN pad
+track(en, (EN_X, A[1] + (A[0] - EN_X)), A, pcbnew.F_Cu)   # 45 degrees out of the EN pad
 via(en, A)
 track(en, A, K, pcbnew.B_Cu)                      # straight up on the back
 track(en, K, B, pcbnew.B_Cu)                      # 45 degrees up-left
