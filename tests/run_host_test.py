@@ -626,6 +626,58 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
         await asyncio.sleep(0.25)
     c.check(st["online"] and st["link"]["address"] == 1 and not st["link"]["overridden"], "back online at address 1")
     c.check(st["link"]["interval_ms"] == 1000 and not st["link"]["interval_overridden"], "poll interval back to 1000 ms")
+
+    print("Other RD60xx models (HA limits follow the model):")
+    from aioesphomeapi import APIClient as _Client
+    from aioesphomeapi import NumberInfo
+
+    async def number_limits():
+        cl = _Client("127.0.0.1", API_PORT, None)
+        for _ in range(50):
+            try:
+                await cl.connect(login=True)
+                break
+            except Exception:  # noqa: BLE001 - restarting
+                await asyncio.sleep(0.2)
+        ents, _ = await cl.list_entities_services()
+        await cl.disconnect()
+        return {e.name: (round(e.max_value, 4), round(e.step, 4)) for e in ents if isinstance(e, NumberInfo)}
+
+    lim = await number_limits()
+    c.check(lim.get("Current Setpoint") == (30.6, 0.01) and lim.get("Voltage Setpoint") == (61.2, 0.01)
+            and lim.get("OVP Limit") == (66.0, 0.01), f"RD6030 limits in HA: {lim.get('Voltage Setpoint')} V, {lim.get('Current Setpoint')} A")
+    c.check(lim.get("Backlight") == (5, 1), "backlight keeps its fixed range")
+    sim.send_signal(signal.SIGUSR2)  # an RD6006 is plugged in instead
+    sim.send_signal(signal.SIGUSR1)  # unplug ...
+    for _ in range(40):
+        if not state()["online"]:
+            break
+        await asyncio.sleep(0.25)
+    sim.send_signal(signal.SIGUSR1)  # ... and plug in
+    for _ in range(60):
+        st = state()
+        if st["online"] and st["info"]["model"] == "RD6006" and st["output"]["i_set"] is not None:
+            break
+        await asyncio.sleep(0.25)
+    c.check(st["info"]["model"] == "RD6006", f"RD6006 detected ({st['info']['model']})")
+    status, _, _ = http("POST", "/api/set?current=1.234")
+    c.check(status == 200, "web: 1.234 A accepted (RD6006 has 1 mA steps)")
+    for _ in range(20):
+        await asyncio.sleep(0.25)
+        if "write reg 9 = 1234" in sim_log.read_text():
+            break
+    c.check("write reg 9 = 1234" in sim_log.read_text(), "RD6006 scaling: 1.234 A written as raw 1234")
+    await asyncio.sleep(1.5)
+    st = state()
+    c.check(st["output"]["i_set"] is not None and abs(st["output"]["i_set"] - 1.234) < 1e-6,
+            f"...and read back as {st['output']['i_set']} A")
+    restart_device()
+    await asyncio.sleep(1.5)
+    lim = await number_limits()
+    c.check(lim.get("Current Setpoint") == (6.12, 0.001) and lim.get("OCP Limit") == (6.6, 0.001),
+            f"after a restart HA gets RD6006 limits from boot: {lim.get('Current Setpoint')} A")
+    c.check(lim.get("Voltage Setpoint") == (61.2, 0.01), "RD6006 voltage limit 61.2 V, 0.01 V steps")
+    c.check("Last PSU seen: RD6006" in (sim_log.parent / "device.log").read_text(), "the model was remembered")
     return c.failures
 
 

@@ -2,6 +2,24 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+### One firmware for the whole RD60xx family
+- **Home Assistant number ranges follow the PSU model**: setpoints up to 2 % over
+  the rating, OVP/OCP up to 10 % over, in the model's resolution (e.g. 0–6.12 A in
+  0.001 A steps on an RD6006; before, every model got 0–30 A in 0.01 A steps).
+  The dongle remembers the last model, so the ranges are right from boot on; for
+  a newly seen model HA shows them after the next restart. `max_value`/`step` in
+  YAML still fix them.
+- **Generic names:** `rd6030.yaml` is now `riden.yaml`; the dongle is
+  `riden-xxxxxx.local`, its hotspot "Riden PSU Setup xxxxxx", the HA device
+  "Riden PSU". Release files are `riden-dongle-vX.Y.Z…`. Existing Home Assistant
+  entities keep their IDs and history.
+- README: a table of supported models (RD6030 tested on hardware; the other RD60xx
+  models should work).
+- Tests: the simulator can swap in another model (`SIGUSR2`, an RD6006 by default);
+  the end-to-end test checks RD6006 detection, scaling and HA ranges.
+
 ## 2.0.6 – 2026-12-10
 
 - Fix: after an update started from the web page, that page could stay at

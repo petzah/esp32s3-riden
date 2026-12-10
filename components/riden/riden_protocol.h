@@ -121,6 +121,21 @@ inline float current_divisor(const ModelInfo &m, uint16_t current_range) {
   return m.i_div;
 }
 
+// Limits of the Home Assistant number entities for a model: the same margins as the web UI
+// (setpoints up to 2 % over the rating, OVP/OCP up to 10 %); the step is the model's
+// resolution (RD6012P: its main range).
+enum class NumberKind : uint8_t { NONE, VOLTAGE_SETPOINT, CURRENT_SETPOINT, OVP, OCP };
+struct NumberLimits {
+  float max;
+  float step;
+};
+inline NumberLimits number_limits(const ModelInfo &m, NumberKind kind) {
+  const bool voltage = kind == NumberKind::VOLTAGE_SETPOINT || kind == NumberKind::OVP;
+  const bool protection = kind == NumberKind::OVP || kind == NumberKind::OCP;
+  const float rated = voltage ? m.v_max : m.i_max;
+  return {rated * (protection ? 1.1f : 1.02f), 1.0f / (voltage ? m.v_div : m.i_div)};
+}
+
 // Temperatures are stored as a sign register (0 = positive) followed by the magnitude.
 inline float decode_temperature(uint16_t sign, uint16_t value) {
   return sign == 0 ? float(value) : -float(value);

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Prepare the release assets for one firmware version.
 
-From an `esphome compile rd6030.yaml` build this writes, into --out:
-  rd6030-vX.Y.Z.ota.bin       the app image, signed (RSA-3072, Secure Boot v2 block)
-  rd6030-vX.Y.Z-factory.bin   the full image for USB flashing (bootloader, partitions, app)
-  manifest.json               ESP Web Tools manifest; the dongle's update check reads it
+From an `esphome compile riden.yaml` build this writes, into --out:
+  riden-dongle-vX.Y.Z.ota.bin       the app image, signed (RSA-3072, Secure Boot v2 block)
+  riden-dongle-vX.Y.Z-factory.bin   the full image for USB flashing (bootloader, partitions, app)
+  manifest.json                     ESP Web Tools manifest; the dongle's update check reads it
 
 The dongle accepts an update only if it is signed with one of the keys whose digests
-are listed under `signed_ota_verification` in rd6030.yaml.
+are listed under `signed_ota_verification` in riden.yaml.
 
 Run with the Python that has ESPHome (and so espsecure) installed:
-  python tools/make_release.py --build <dir>/.esphome/build/rd6030/build --version 1.11.0 \
+  python tools/make_release.py --build <dir>/.esphome/build/riden/build --version 2.1.0 \
       --key ~/.config/riden-signing/primary.pem --out <dir>
 """
 
@@ -37,7 +37,7 @@ def main() -> int:
     ap.add_argument("--key", required=True, type=Path, help="private signing key (PEM)")
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--repo", default=REPO, help="GitHub repository URL the assets are published in")
-    ap.add_argument("--name", default="RD6030 dongle")
+    ap.add_argument("--name", default="Riden PSU dongle")
     args = ap.parse_args()
 
     version = args.version.lstrip("v")
@@ -49,8 +49,8 @@ def main() -> int:
         if not f.is_file():
             sys.exit(f"missing {f}")
 
-    ota_name = f"rd6030-{tag}.ota.bin"
-    factory_name = f"rd6030-{tag}-factory.bin"
+    ota_name = f"riden-dongle-{tag}.ota.bin"
+    factory_name = f"riden-dongle-{tag}-factory.bin"
     signed = args.out / ota_name
     espsecure("sign-data", "--version", "2", "--keyfile", str(args.key), "--output", str(signed), str(app))
     # Check the signature with the public half before anything is published.

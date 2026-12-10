@@ -35,6 +35,8 @@ enum class Scale : uint8_t {
 class RidenListener {
  public:
   virtual void on_riden_update() = 0;
+  // The PSU model is known: at boot (remembered from the last detection) or newly detected.
+  virtual void on_riden_model(const ModelInfo &model) {}
 };
 
 class Riden : public PollingComponent,
@@ -173,6 +175,7 @@ class Riden : public PollingComponent,
   void handle_status_();
   void handle_battery_();
   void notify_listeners_();
+  void notify_model_(const ModelInfo &model);
   void publish_unavailable_(const char *status);
   void apply_link_(uint8_t address, uint32_t baud_rate);
   void apply_poll_interval_(uint32_t ms);
@@ -197,6 +200,9 @@ class Riden : public PollingComponent,
   uint32_t released_check_s_{0};  // 0 = off
   uint32_t last_check_{0};        // millis() of the last check while released; 0 = due now
   ESPPreferenceObject released_check_pref_;
+  // Model id of the last detected PSU, so entity limits fit it from boot on.
+  uint32_t stored_model_id_{0};
+  ESPPreferenceObject model_pref_;
   ESPPreferenceObject ota_resume_pref_;  // remote control mode across a firmware update
   uint32_t last_status_publish_{0};   // 0: publish on the next poll
   uint32_t last_battery_publish_{0};

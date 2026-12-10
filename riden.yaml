@@ -1,4 +1,6 @@
-# Riden RD6030 controller on an ESP32-S3 Super Mini, replacing the stock WiFi dongle.
+# Riden RD60xx controller on an ESP32-S3 Super Mini, replacing the stock WiFi dongle.
+# One firmware for the whole family (RD6006/6006P/RK6006/6012/6012P/6018/6018P/6024/6030):
+# the model is detected and the scaling and Home Assistant limits follow it.
 #
 # Wiring (PSU dongle header -> Super Mini):
 #   5V  -> 5V      GND -> GND
@@ -10,17 +12,14 @@ substitutions:
   # Release version: the single source. Shown in the web UI and in Home Assistant's
   # device info. Bump it together with CHANGELOG.md and tag the commit vX.Y.Z.
   version: "2.0.6"
-  name: rd6030
-  friendly_name: RD6030
+  name: riden
+  friendly_name: Riden PSU
   # Must match the "Baudrate" in the PSU menu.
   baud_rate: "115200"
   # Must match the "Address" in the PSU menu.
   modbus_address: "1"
   uart_tx_pin: GPIO43
   uart_rx_pin: GPIO44
-  # Limits shown in Home Assistant (the PSU enforces its own limits as well).
-  max_voltage: "60"
-  max_current: "30"
   # Where the dongle looks for new releases (ESP Web Tools manifest). A fork that
   # publishes its own releases points this at its own repository (and signs with
   # its own keys, see signed_ota_verification below).
@@ -30,14 +29,14 @@ esphome:
   name: ${name}
   friendly_name: ${friendly_name}
   # One firmware for every dongle: the name gets the last 3 bytes of the MAC
-  # (rd6030-a1b2c3.local), so several dongles can share a network.
+  # (riden-a1b2c3.local), so several dongles can share a network.
   name_add_mac_suffix: true
-  comment: Riden RD6030 bench power supply
+  comment: Riden RD60xx bench power supply
   project:
     name: "petzah.esp32s3-riden"
     version: ${version}
   on_boot:
-    # Before WiFi starts: name the setup hotspot "RD6030 Setup a1b2c3" (same suffix as the hostname).
+    # Before WiFi starts: name the setup hotspot "Riden PSU Setup a1b2c3" (same suffix as the hostname).
     priority: 300
     then:
       - lambda: |-
@@ -136,7 +135,7 @@ captive_portal:
 # WiFi setup over USB right after flashing (ESPHome Web, HA "Plug into this computer").
 improv_serial:
 
-# PSU web UI on http://rd6030.local/ (control, chart, presets, PSU menu settings,
+# PSU web UI on http://riden-xxxxxx.local/ (control, chart, presets, PSU menu settings,
 # link settings). Works without Home Assistant and without internet access.
 riden_web:
   # The web UI's one-click update.
@@ -246,12 +245,11 @@ text_sensor:
 
 number:
   - platform: riden
+    # Range and step follow the detected PSU model (set max_value/step to fix them).
     voltage_setpoint:
       name: Voltage Setpoint
-      max_value: ${max_voltage}
     current_setpoint:
       name: Current Setpoint
-      max_value: ${max_current}
     over_voltage_protection:
       name: OVP Limit
     over_current_protection:

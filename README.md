@@ -1,4 +1,4 @@
-# Riden RD6030 → ESPHome (ESP32-S3 Super Mini)
+# Riden RD60xx → ESPHome (ESP32-S3 Super Mini)
 
 Replaces the stock WiFi dongle of a Riden RD60xx bench power supply with an
 ESP32-S3 Super Mini running ESPHome, so you can control it from Home Assistant.
@@ -28,6 +28,27 @@ ESPHome **external component** (`components/riden`) that:
   set on the dongle, Home Assistant sets the encryption key when it adds the
   dongle, and updates come from GitHub releases with **one click** (signed, so a
   dongle only accepts this project's firmware)
+
+## Supported models
+
+One firmware for the whole Riden RD60xx family. The dongle reads the model from the
+PSU and adapts the scaling, the web UI's limits and decimals, and the Home
+Assistant number ranges and steps.
+
+| Model | Status |
+|---|---|
+| RD6030 | **Tested** on real hardware (firmware 1.47) |
+| RD6006, RD6006P, RK6006, RD6012, RD6018, RD6018P, RD6024 | Should work: same register map and dongle connector; model detection and scaling per the published register map |
+| RD6012P | Should work; its current-range switching (6 A / 12 A resolution) is implemented but untested |
+| Ruideng DPS/DPH series, other brands | Not supported (different protocol and connector) |
+
+- Tested with the stock Riden firmware. The UniSoft alternative firmware (available
+  for some models) has not been tried.
+- Home Assistant reads number ranges when it connects. When a dongle meets a new
+  model for the first time, HA shows that model's ranges after the dongle's next
+  restart; the dongle remembers the model from then on.
+- If your model shows up wrong, the web UI's Dongle → Status shows its model id.
+  Please report it.
 
 ## Screenshots
 
@@ -107,7 +128,7 @@ unavailable in Home Assistant, while the web UI keeps updating at full speed.
 
 ## Web interface
 
-Open `http://rd6030-xxxxxx.local/` (the last 6 hex digits of the dongle's MAC address,
+Open `http://riden-xxxxxx.local/` (the last 6 hex digits of the dongle's MAC address,
 also in the setup hotspot's name), or the dongle's IP address. The page lives in the
 firmware (about 13 KB gzipped) and loads nothing from the internet. It has four tabs:
 
@@ -227,7 +248,7 @@ In the PSU's system settings menu:
 
 | Setting | Value |
 |---|---|
-| Interface | `TTL` (`TTL+EN` only exists in UniSoft firmware, which doesn't support the RD6030) |
+| Interface | `TTL` (`TTL+EN` only exists in the UniSoft alternative firmware, which some models can run but the RD6030 can't; the dongle hasn't been tried with it) |
 | Baudrate | `115200` (or match `baud_rate` in the YAML) |
 | Address | `1` (or match `modbus_address`) |
 
@@ -255,21 +276,21 @@ Each [release](https://github.com/petzah/esp32s3-riden/releases) has:
 
 | File | Use |
 |---|---|
-| `rd6030-vX.Y.Z-factory.bin` | First flash over USB, at offset 0 (`esptool.py write_flash 0 rd6030-vX.Y.Z-factory.bin`, or [ESPHome Web](https://web.esphome.io/)) |
-| `rd6030-vX.Y.Z.ota.bin` | Update image, signed. The dongle downloads it itself (see [Updates](#updates)) |
+| `riden-dongle-vX.Y.Z-factory.bin` | First flash over USB, at offset 0 (`esptool.py write_flash 0 riden-dongle-vX.Y.Z-factory.bin`, or [ESPHome Web](https://web.esphome.io/)) |
+| `riden-dongle-vX.Y.Z.ota.bin` | Update image, signed. The dongle downloads it itself (see [Updates](#updates)) |
 | `manifest.json` | What the dongle's update check reads (ESP Web Tools format) |
 
 ### First start
 
 1. **WiFi.** Right after a USB flash, ESPHome Web offers to set WiFi over USB
-   (Improv). Otherwise join the open hotspot **"RD6030 Setup xxxxxx"**: the setup
+   (Improv). Otherwise join the open hotspot **"Riden PSU Setup xxxxxx"**: the setup
    page pops up (or browse to `http://192.168.4.1/`). Pick the network and enter
    its password.
-2. **Home Assistant** (optional). It discovers `rd6030-xxxxxx` (Settings →
+2. **Home Assistant** (optional). It discovers `riden-xxxxxx` (Settings →
    Devices & services → ESPHome). Add it: Home Assistant creates an encryption
    key and stores it on the dongle. No key needs to be typed. The web UI's Dongle
    tab then shows *Paired*.
-3. **The PSU page** is at `http://rd6030-xxxxxx.local/`, with or without Home Assistant.
+3. **The PSU page** is at `http://riden-xxxxxx.local/`, with or without Home Assistant.
 
 Until Home Assistant has set a key, the API and ESPHome OTA accept unencrypted
 connections from the local network (signing still blocks foreign firmware). Add
@@ -280,7 +301,7 @@ the dongle to Home Assistant soon after setup, or leave the API unused.
 | When | How |
 |---|---|
 | Right after flashing over USB | ESPHome Web asks for the network (Improv over USB) |
-| Any time it has no working network | Join the open **"RD6030 Setup xxxxxx"** hotspot. The setup page pops up, or browse to `http://192.168.4.1/`. Pick the network and enter its password |
+| Any time it has no working network | Join the open **"Riden PSU Setup xxxxxx"** hotspot. The setup page pops up, or browse to `http://192.168.4.1/`. Pick the network and enter its password |
 | Later, from the network | PSU page → **Dongle** → WiFi → *Save & connect* |
 
 - The dongle stores the network itself, so it survives firmware updates.
@@ -300,7 +321,7 @@ The dongle checks the latest GitHub release every 6 hours.
 The dongle downloads the signed image over HTTPS, checks its MD5 and signature,
 installs it and restarts. WiFi, settings, the Home Assistant key and the keypad
 mode are kept. Only images signed with one of the keys whose digests are listed
-under `signed_ota_verification` in `rd6030.yaml` are accepted. That applies to
+under `signed_ota_verification` in `riden.yaml` are accepted. That applies to
 ESPHome OTA uploads too; a USB flash always works.
 
 **Downgrade protection:** an update older than the running firmware is refused;
@@ -316,12 +337,12 @@ a new dongle.
 
 ### Building your own image
 
-`rd6030.yaml` needs no `secrets.yaml`. A dongle running the released firmware
+`riden.yaml` needs no `secrets.yaml`. A dongle running the released firmware
 accepts only images signed with the project's key, so your own build has to be
 flashed over USB once. After that it updates as you configure it:
 
 - **Personal options** (a hotspot password, a compiled-in network, a web login):
-  see `secrets.yaml.example` and the comments in `rd6030.yaml`.
+  see `secrets.yaml.example` and the comments in `riden.yaml`.
 - **Your own signing keys:**
   1. Create them with `espsecure generate-signing-key --version 2 --scheme rsa3072 key.pem`.
   2. Replace the digests under `signed_ota_verification` with those of your keys.
@@ -330,12 +351,12 @@ flashed over USB once. After that it updates as you configure it:
 - **No signature check at all:** remove the `signed_ota_verification` block. Also
   remove `update:` (it would offer the project's releases).
 
-With ESPHome in Home Assistant (Device Builder add-on), copy `rd6030.yaml` and the
+With ESPHome in Home Assistant (Device Builder add-on), copy `riden.yaml` and the
 `components/` folder into `/config/esphome/`. With the CLI:
 
 ```bash
 pip install esphome
-esphome run rd6030.yaml   # first time with the board on USB
+esphome run riden.yaml   # first time with the board on USB
 ```
 
 ### Configuration reference
@@ -359,9 +380,10 @@ riden:
 Each entity under `sensor:`/`binary_sensor:`/`text_sensor:`/`number:`/
 `switch:`/`select:`/`button:` with `platform: riden` is optional. Leave out the
 ones you don't want. The `number` entities accept `min_value`, `max_value`,
-`step` and `mode`; the defaults suit the RD6030 (60 V / 30 A, 0.01 steps). For
-other models, change `max_current` in the substitutions and add `step:` to the
-setpoint numbers if the model is finer, e.g. 0.001 A for the RD6006.
+`step` and `mode`. The voltage/current numbers follow the detected model when
+`max_value`/`step` are left out: setpoints up to 2 % over the rating, OVP/OCP up
+to 10 % over, in the model's resolution (e.g. 0–6.12 A in 0.001 A steps on an
+RD6006). Set them in YAML to fix them instead.
 
 ## Register map
 
@@ -389,7 +411,8 @@ some firmware versions; 20 is the safe choice.)
 - `test_web_api.cpp`: unit tests for the web API's JSON and request validation
   (`g++ -std=c++17 tests/test_web_api.cpp && ./a.out`)
 - `rd6030_sim.py`: an RD6030 simulator on a pseudo-terminal (10 Ω load, OVP
-  behaviour, preset recall; `SIGUSR1` simulates unplugging)
+  behaviour, preset recall; `SIGUSR1` simulates unplugging, `SIGUSR2` swaps in
+  another model, an RD6006 by default)
 - `run_host_test.py`: builds the component for ESPHome's `host` platform, runs
   it against the simulator and drives it through the native API:
   detection, CV/CC, setpoint rounding, write merging, presets, OVP trip,
@@ -401,21 +424,20 @@ some firmware versions; 20 is the safe choice.)
   outside the work dir)
 
 Tested with ESPHome 2026.11.2. The simulator follows the published register
-map. It has not been checked against a real RD6030, so the first run on the
-real PSU is still the real test.
+map; the firmware itself also runs on a real RD6030 (firmware 1.47).
 
 ## Releases
 
-The release version is set once, in `rd6030.yaml` (`substitutions: version`). The
+The release version is set once, in `riden.yaml` (`substitutions: version`). The
 firmware reports it in Home Assistant's device info, in the startup log, and on
 the web page (the badge next to the title, and Dongle → Status). To make a release:
 
-1. Bump `version` in `rd6030.yaml` and add an entry to `CHANGELOG.md`; commit and
+1. Bump `version` in `riden.yaml` and add an entry to `CHANGELOG.md`; commit and
    tag `vX.Y.Z`.
-2. Build from a clean checkout of the tag: `esphome compile rd6030.yaml`.
+2. Build from a clean checkout of the tag: `esphome compile riden.yaml`.
 3. Sign it and write the manifest:
    ```bash
-   python tools/make_release.py --build .esphome/build/rd6030/build \
+   python tools/make_release.py --build .esphome/build/riden/build \
        --version X.Y.Z --key ~/.config/riden-signing/primary.pem --out dist/vX.Y.Z
    ```
    This signs the update image, checks the signature, and writes `manifest.json`.

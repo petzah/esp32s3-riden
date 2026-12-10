@@ -51,6 +51,15 @@ void Riden::setup() {
   uint32_t check = 0;
   if (this->released_check_pref_.load(&check) && released_check_index(check) >= 0)
     this->released_check_s_ = check;
+  // The model seen last time: entity limits (e.g. Home Assistant number ranges) fit it from
+  // boot on, before the PSU is read (with the keypad released that may be much later).
+  this->model_pref_ = global_preferences->make_preference<uint32_t>(fnv1_hash("riden_model_v1"));
+  uint32_t model_id = 0;
+  if (this->model_pref_.load(&model_id) && model_from_id(model_id).known) {
+    this->stored_model_id_ = model_id;
+    ESP_LOGI(TAG, "Last PSU seen: %s (id %" PRIu32 ")", model_from_id(model_id).name, model_id);
+    this->notify_model_(model_from_id(model_id));
+  }
 #ifdef USE_TIME
   if (this->time_ != nullptr) {
     this->time_->add_on_time_sync_callback([this]() { this->clock_sync_pending_ = true; });
@@ -576,6 +585,16 @@ void Riden::handle_info_() {
     this->model_detected_ = true;
   }
   this->update_count_ = 0;
+  if (this->model_.known && id != this->stored_model_id_) {
+    // A first or different PSU: remember it, and let entities adapt their limits (Home
+    // Assistant reads number limits when it connects, so it sees them after a restart).
+    ESP_LOGI(TAG, "New PSU model %s (id %u): stored", this->model_.name, id);
+    this->stored_model_id_ = id;
+    uint32_t stored = id;
+    this->model_pref_.save(&stored);
+    global_preferences->sync();
+    this->notify_model_(this->model_);
+  }
   if (this->model_.known) {
     ESP_LOGI(TAG, "Detected %s (id %u)", this->model_.name, id);
   } else {
@@ -810,6 +829,11 @@ bool Riden::sensors_due_(uint32_t &last_publish) {
     return false;
   last_publish = now != 0 ? now : 1;
   return true;
+}
+
+void Riden::notify_model_(const ModelInfo &model) {
+  for (auto *l : this->listeners_)
+    l->on_riden_model(model);
 }
 
 void Riden::notify_listeners_() {

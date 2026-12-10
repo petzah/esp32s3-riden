@@ -366,6 +366,30 @@ int main(int argc, char **argv) {
     CHECK(js.find("\"state\":\"installing\",\"progress\":42,") != std::string::npos);
   }
 
+  // Home Assistant number limits per model.
+  {
+    using riden::NumberKind;
+    using riden::number_limits;
+    auto near = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
+    const auto rd6030 = riden::model_from_id(60301);
+    CHECK(near(number_limits(rd6030, NumberKind::VOLTAGE_SETPOINT).max, 61.2f) &&
+          near(number_limits(rd6030, NumberKind::VOLTAGE_SETPOINT).step, 0.01f));
+    CHECK(near(number_limits(rd6030, NumberKind::CURRENT_SETPOINT).max, 30.6f) &&
+          near(number_limits(rd6030, NumberKind::OCP).max, 33.0f) && near(number_limits(rd6030, NumberKind::OVP).max, 66.0f));
+    const auto rd6006 = riden::model_from_id(60062);
+    CHECK(near(number_limits(rd6006, NumberKind::CURRENT_SETPOINT).max, 6.12f) &&
+          near(number_limits(rd6006, NumberKind::CURRENT_SETPOINT).step, 0.001f) &&
+          near(number_limits(rd6006, NumberKind::VOLTAGE_SETPOINT).step, 0.01f));
+    const auto rd6006p = riden::model_from_id(60065);
+    CHECK(near(number_limits(rd6006p, NumberKind::CURRENT_SETPOINT).step, 0.0001f) &&
+          near(number_limits(rd6006p, NumberKind::VOLTAGE_SETPOINT).step, 0.001f));
+    const auto rd6012p = riden::model_from_id(60125);
+    CHECK(near(number_limits(rd6012p, NumberKind::CURRENT_SETPOINT).max, 12.24f) &&
+          near(number_limits(rd6012p, NumberKind::CURRENT_SETPOINT).step, 0.001f));
+    const auto unknown = riden::model_from_id(12345);
+    CHECK(!unknown.known && near(number_limits(unknown, NumberKind::CURRENT_SETPOINT).max, 30.6f));
+  }
+
   if (failures == 0)
     std::printf("All web API tests passed\n");
   return failures == 0 ? 0 : 1;

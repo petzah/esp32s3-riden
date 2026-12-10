@@ -18,6 +18,22 @@ class RidenNumber : public number::Number, public RidenListener, public Parented
     this->protection_ = true;
     this->current_ = current;
   }
+  // Max and/or step follow the PSU model (when not set in YAML).
+  void set_auto_limits(NumberKind kind, bool max, bool step) {
+    this->kind_ = kind;
+    this->auto_max_ = max;
+    this->auto_step_ = step;
+  }
+
+  void on_riden_model(const ModelInfo &model) override {
+    if (this->kind_ == NumberKind::NONE)
+      return;
+    const NumberLimits limits = number_limits(model, this->kind_);
+    if (this->auto_max_)
+      this->traits.set_max_value(limits.max);
+    if (this->auto_step_)
+      this->traits.set_step(limits.step);
+  }
 
   void on_riden_update() override {
     const uint16_t reg = this->register_now_();
@@ -44,6 +60,9 @@ class RidenNumber : public number::Number, public RidenListener, public Parented
   Scale scale_{Scale::RAW};
   bool protection_{false};
   bool current_{false};
+  NumberKind kind_{NumberKind::NONE};
+  bool auto_max_{false};
+  bool auto_step_{false};
 };
 
 }  // namespace riden

@@ -149,6 +149,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("link")
     ap.add_argument("--model-id", type=int, default=60301)
+    ap.add_argument("--alt-model-id", type=int, default=60062, help="model after SIGUSR2 (default RD6006)")
     ap.add_argument("--delay-ms", type=int, default=30)
     ap.add_argument("--start-unplugged", action="store_true")
     args = ap.parse_args()
@@ -168,6 +169,14 @@ def main():
         print(f"[sim] unplugged={state['unplugged']}", flush=True)
 
     signal.signal(signal.SIGUSR1, toggle)
+
+    def swap_model(*_):
+        # Another PSU behind the dongle: only the model id changes; the dongle notices after a
+        # reconnect (unplug/plug in).
+        psu.r[0] = args.alt_model_id if psu.r[0] == args.model_id else args.model_id
+        print(f"[sim] model id {psu.r[0]}", flush=True)
+
+    signal.signal(signal.SIGUSR2, swap_model)
     print(f"[sim] RD6030 simulator on {os.ttyname(slave)} -> {args.link}", flush=True)
 
     buf = b""
