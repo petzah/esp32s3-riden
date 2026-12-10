@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.0.4 – 2026-12-10
 
 - The web page **reloads itself when the dongle restarts** (after an update or
   otherwise), so it no longer keeps showing "Installing…". `GET api/state` has
