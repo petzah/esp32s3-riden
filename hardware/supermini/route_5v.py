@@ -3,7 +3,8 @@ python3 /work/supermini/route_5v.py && python3 /work/tools/stitch_islands.py /wo
 
 Header 5V (J1.8, bottom pad) -> B.Cu straight up -> one 45-degree bend -> via under F1 pad 1
 -> F.Cu -> F1 (0805 PTC, next to the Super Mini's 5V pad, left of its outline) -> F.Cu ->
-Super Mini 5V (U1.18). Adds first, removes old items last, then saves (pcbnew 10).
+Super Mini 5V (U1.18). A copper keep-out (F1_THERMAL, both layers) keeps the pours
+and stitching vias away from F1. Adds first, removes old items last, then saves (pcbnew 10).
 """
 import pcbnew
 
@@ -53,13 +54,29 @@ for d in drawings:
     if isinstance(d, pcbnew.PCB_TEXT) and d.GetText() == "EN-IO1":
         d.SetPosition(pcbnew.VECTOR2I(mm(104.5), mm(105.0)))
 
+# Keep the copper pours (and stitching vias) away from F1 on both layers: a PTC trips on its
+# own heat, and nearby copper would sink it (higher effective hold current, slower trip).
+KEEP = (F[0] - 2.0, F[1] - 1.25, F[0] + 2.0, F[1] + 1.25)   # 4.0 x 2.5 mm around F1
+old_keep = [z for z in b.Zones() if z.GetIsRuleArea() and z.GetZoneName() == "F1_THERMAL"]
+k = pcbnew.ZONE(b)
+k.SetIsRuleArea(True); k.SetZoneName("F1_THERMAL")
+ls = pcbnew.LSET(); ls.AddLayer(pcbnew.F_Cu); ls.AddLayer(pcbnew.B_Cu); k.SetLayerSet(ls)
+k.SetDoNotAllowZoneFills(True); k.SetDoNotAllowVias(True)
+k.SetDoNotAllowTracks(False); k.SetDoNotAllowPads(False); k.SetDoNotAllowFootprints(False)
+ol = k.Outline(); ol.NewOutline()
+for x, y in ((KEEP[0], KEEP[1]), (KEEP[2], KEEP[1]), (KEEP[2], KEEP[3]), (KEEP[0], KEEP[3])):
+    ol.Append(mm(x), mm(y))
+b.Add(k)
+print(f"F1 keep-out x {KEEP[0]:.2f}..{KEEP[2]:.2f} y {KEEP[1]:.2f}..{KEEP[3]:.2f} (F.Cu + B.Cu, no pour, no vias)", flush=True)
+
 cy = f1.GetBoundingBox(); cy.Inflate(mm(0.4))
 drop = [g for g in gnd_vias
         if cy.Contains(g.GetPosition())
+        or (KEEP[0] - 0.6 < pcbnew.ToMM(g.GetPosition().x) < KEEP[2] + 0.6 and KEEP[1] - 0.6 < pcbnew.ToMM(g.GetPosition().y) < KEEP[3] + 0.6)
         or any(g.GetEffectiveShape(lay).Collide(o.GetEffectiveShape(lay), mm(0.3))
                for o in new for lay in (pcbnew.F_Cu, pcbnew.B_Cu) if o.IsOnLayer(lay))]
 print("old 5V items removed:", len(old), "| stitching vias removed:", len(drop), flush=True)
-for item in old + drop:
+for item in old + drop + old_keep:
     b.Remove(item)
 b.Save(PATH)
 print("saved", flush=True)

@@ -78,7 +78,9 @@ That makes it safe to leave the PSU switched on while flashing over USB.
   (GPIO44). The space next to the Super Mini's USB-C end stays free for the cable.
 - **F1, resettable PTC fuse (0805)** in the 5 V line, next to the Super Mini's 5V pad: Brightking
   SMD0805B050TF (LCSC C269104), 500 mA hold, 1 A trip, 100 ms, 6 V. Second source: Littelfuse
-  0805L050WR (C207022). It protects the PSU's 5 V rail from a short on the dongle.
+  0805L050WR (C207022). It protects the PSU's 5 V rail from a short on the dongle. A copper
+  keep-out (4 × 2.5 mm, both layers) keeps the ground pours away from it: a PTC trips on its own
+  heat, and copper nearby would make it trip later and less predictably.
 - **JP1 (EN-IO1), open by default:** a solder jumper from the header's EN pin to the Super
   Mini's GPIO1 (an analog input as well), to experiment with what the PSU does on EN. The
   firmware doesn't use it. Measure EN with the PSU on before you bridge JP1: it must not be
