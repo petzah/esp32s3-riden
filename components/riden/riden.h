@@ -14,6 +14,9 @@
 #ifdef USE_TIME
 #include "esphome/components/time/real_time_clock.h"
 #endif
+#ifdef USE_OTA_STATE_LISTENER
+#include "esphome/components/ota/ota_backend.h"
+#endif
 
 #include "riden_protocol.h"
 
@@ -34,7 +37,13 @@ class RidenListener {
   virtual void on_riden_update() = 0;
 };
 
-class Riden : public PollingComponent, public uart::UARTDevice {
+class Riden : public PollingComponent,
+              public uart::UARTDevice
+#ifdef USE_OTA_STATE_LISTENER
+    ,
+              public ota::OTAGlobalStateListener
+#endif
+{
  public:
   void setup() override;
   void loop() override;
@@ -112,6 +121,11 @@ class Riden : public PollingComponent, public uart::UARTDevice {
   void set_remote_control(bool enabled);
   // Mode after boot (config only; not stored): false = keypad released, silent until resumed.
   void set_remote_control_on_boot(bool enabled) { this->paused_ = !enabled; }
+#ifdef USE_OTA_STATE_LISTENER
+  // A completed firmware update stores the current remote control mode so the
+  // reboot that follows keeps it instead of applying remote_control_on_boot.
+  void on_ota_global_state(ota::OTAState state, float progress, uint8_t error, ota::OTAComponent *comp) override;
+#endif
   bool is_remote_control() const { return !this->paused_; }
 
   // Thread-safe copy of the current state (for the web UI, which runs in the HTTP task).
@@ -174,6 +188,7 @@ class Riden : public PollingComponent, public uart::UARTDevice {
   bool interval_overridden_{false};
   uint32_t ha_report_s_{60};  // 0 = off
   ESPPreferenceObject ha_report_pref_;
+  ESPPreferenceObject ota_resume_pref_;  // remote control mode across a firmware update
   uint32_t last_status_publish_{0};   // 0: publish on the next poll
   uint32_t last_battery_publish_{0};
 #ifdef USE_TIME

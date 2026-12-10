@@ -253,6 +253,11 @@ inline int decimals_for(float divisor) {
 static const uint32_t POLL_INTERVAL_MIN_MS = 100;
 static const uint32_t POLL_INTERVAL_MAX_MS = 10000;
 
+// Stored by a completed firmware update, read and cleared at the next boot.
+static const uint32_t OTA_RESUME_NONE = 0;
+static const uint32_t OTA_RESUME_RELEASED = 0x52454C31;  // "REL1": keypad released
+static const uint32_t OTA_RESUME_REMOTE = 0x52454D31;    // "REM1": remote control on
+
 // How often measurements are reported to Home Assistant (0 = off).
 static const size_t HA_REPORT_OPTIONS = 7;
 static const uint32_t HA_REPORT_SECONDS[HA_REPORT_OPTIONS] = {0, 1, 10, 60, 600, 3600, 86400};

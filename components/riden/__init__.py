@@ -1,7 +1,7 @@
 """Riden RD60xx power supply (RD6006/6012/6018/6024/6030 and P variants) over Modbus RTU."""
 
 import esphome.codegen as cg
-from esphome.components import time, uart
+from esphome.components import ota, time, uart
 import esphome.config_validation as cv
 from esphome.const import CONF_ADDRESS, CONF_ID, CONF_TIME_ID
 
@@ -68,6 +68,8 @@ async def to_code(config):
     cg.add(var.set_config_poll_divider(config[CONF_SETTINGS_POLL_DIVIDER]))
     cg.add(var.set_ha_report_default(config[CONF_HA_REPORTING]))
     cg.add(var.set_remote_control_on_boot(config[CONF_REMOTE_CONTROL_ON_BOOT]))
+    # Keep the remote control mode across a firmware update (only takes effect with ota:).
+    ota.request_ota_state_listeners()
     if CONF_TIME_ID in config:
         clock = await cg.get_variable(config[CONF_TIME_ID])
         cg.add(var.set_time(clock))

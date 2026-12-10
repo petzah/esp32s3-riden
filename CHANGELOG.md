@@ -5,10 +5,12 @@ The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagg
 ## Unreleased
 
 ### Keypad released after boot
-- After a boot (power-up, OTA update, restart) the dongle starts with the PSU keypad
-  released: it doesn't poll the PSU until you press **Take over and Lock keypad** in
-  the web UI, turn Remote Control on in Home Assistant or change a setting.
-  Previously it always started polling.
+- After a power-up or restart the dongle starts with the PSU keypad released: it
+  doesn't poll the PSU until you press **Take over and Lock keypad** in the web UI,
+  turn Remote Control on in Home Assistant or change a setting. Previously it always
+  started polling.
+- A firmware update (OTA) keeps the mode it found: the update saves it just before
+  its reboot, and the next boot restores and clears it.
 - New option `riden: remote_control_on_boot` (default `false`); set it to `true`
   to keep the old behaviour.
 

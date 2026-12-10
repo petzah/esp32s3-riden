@@ -20,6 +20,11 @@ logger:
 api:
   port: 16053
 
+# The end-to-end test updates the firmware over OTA (host builds re-exec themselves).
+ota:
+  - platform: esphome
+    port: 18266
+
 time:
   - platform: host
     id: host_time

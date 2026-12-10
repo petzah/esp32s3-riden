@@ -63,9 +63,13 @@ Remote Control back on, or change any setting from the web UI or Home Assistant
 (which resumes it automatically). Meanwhile readings show as unavailable and
 Status reads `Front panel`.
 
-After a boot (power-up, OTA update, restart) the dongle starts with the keypad
-**released** and doesn't poll the PSU until you take over. The pause itself is never
-stored. To start polling right after boot instead, set `remote_control_on_boot: true`.
+After a power-up or restart the dongle starts with the keypad **released** and
+doesn't poll the PSU until you take over. To start polling right after boot instead,
+set `remote_control_on_boot: true`.
+
+A firmware update (OTA) is the exception: the dongle comes back in the mode it was in
+before the update (polling, or keypad released). The update saves that mode just
+before its reboot and the next boot clears it, so later restarts are unaffected.
 
 ## Polling speed and Home Assistant reporting
 
@@ -284,6 +288,7 @@ riden:
   update_interval: 250ms     # how often the PSU is polled (default; the web UI can change it)
   ha_reporting: 1min         # default HA Reporting: off, 1s, 10s, 1min, 10min, 1h, 24h
   remote_control_on_boot: false  # false: keypad released after boot; true: poll at once
+                             # (an OTA update keeps the mode it found)
   response_timeout: 500ms
   turnaround_time: 20ms      # pause between requests
   settings_poll_divider: 10  # poll setpoints/OVP/OCP/buzzer every N updates

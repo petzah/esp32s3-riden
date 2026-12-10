@@ -365,7 +365,8 @@ void RidenWeb::setup() {
 
 void RidenWeb::setup() {
   this->init_history_();
-  this->listen_fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
+  // CLOEXEC: a host OTA re-execs the binary, which must be able to listen again.
+  this->listen_fd_ = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
   int one = 1;
   setsockopt(this->listen_fd_, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
   sockaddr_in addr{};

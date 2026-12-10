@@ -23,6 +23,7 @@ import urllib.error
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 API_PORT = 16053
+OTA_PORT = 18266
 WEB = "http://127.0.0.1:18080"
 
 
@@ -84,7 +85,7 @@ class Checker:
             self.failures += 1
 
 
-async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device) -> int:
+async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, program: Path) -> int:
     from aioesphomeapi import APIClient
 
     client = APIClient("127.0.0.1", API_PORT, None)
@@ -446,10 +447,49 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device) -> int
     c.check(st["link"]["address"] == 2 and st["link"]["overridden"], "state shows address 2 (overridden)")
 
     await client.disconnect()
+
+    print("Firmware update keeps the remote control mode:")
+
+    def link_total():
+        link = state()["link"]
+        return link["ok"] + link["failed"]
+
+    async def ota_update():
+        """Upload the same firmware over ESPHome OTA; True once the new process serves."""
+        from esphome import espota2
+
+        before = link_total()
+        rc, _ = await asyncio.to_thread(espota2.run_ota, "127.0.0.1", OTA_PORT, None, program)
+        if rc != 0:
+            return False
+        for _ in range(60):  # the restarted process starts counting requests from 0
+            await asyncio.sleep(0.25)
+            try:
+                if link_total() < before or state()["paused"]:
+                    return True
+            except Exception:  # noqa: BLE001 - restarting
+                pass
+        return False
+
+    st = state()
+    c.check(not st["paused"], "remote control on before the update")
+    c.check(await ota_update(), "OTA update with remote control on")
+    await asyncio.sleep(1)
+    st = state()
+    c.check(not st["paused"] and link_total() > 0, "remote control still on after the update (PSU polled)")
+    http("POST", "/api/set?remote=0")
+    c.check(state()["paused"], "keypad released before the next update")
+    c.check(await ota_update(), "OTA update with the keypad released")
+    await asyncio.sleep(1)
+    st = state()
+    c.check(st["paused"] and link_total() == 0, "keypad still released after the update (nothing polled)")
+    http("POST", "/api/set?remote=1")
+    c.check(not state()["paused"], "remote control on again before a plain restart")
+
     restart_device()
     await asyncio.sleep(1.5)
     st = state()
-    c.check(st["paused"], "keypad released again after restart (pause not stored)")
+    c.check(st["paused"], "keypad released after a plain restart (the update's saved mode was used up)")
     status, _, _ = http("POST", "/api/set?remote=1")
     c.check(status == 200 and not state()["paused"], "web: take over after restart")
     await asyncio.sleep(1.5)
@@ -507,7 +547,7 @@ def main():
 
     start_device()
     try:
-        failures = asyncio.run(run_tests(sim, sim_log, restart_device))
+        failures = asyncio.run(run_tests(sim, sim_log, restart_device, program))
     finally:
         procs["device"].terminate()
         sim.terminate()

@@ -54,8 +54,25 @@ void Riden::setup() {
 #endif
   if (this->connected_ != nullptr)
     this->connected_->publish_initial_state(false);
+  // After a firmware update, return to the mode from before it (stored only by the
+  // update and cleared again here); after any other boot use remote_control_on_boot.
+  this->ota_resume_pref_ = global_preferences->make_preference<uint32_t>(fnv1_hash("riden_ota_resume_v1"));
+  uint32_t resume = OTA_RESUME_NONE;
+  if (this->ota_resume_pref_.load(&resume) && resume != OTA_RESUME_NONE) {
+    if (resume == OTA_RESUME_REMOTE || resume == OTA_RESUME_RELEASED) {
+      this->paused_ = resume == OTA_RESUME_RELEASED;
+      ESP_LOGI(TAG, "Restarted after a firmware update: remote control %s, as before the update",
+               this->paused_ ? "off (keypad released)" : "on");
+    }
+    resume = OTA_RESUME_NONE;
+    this->ota_resume_pref_.save(&resume);
+    global_preferences->sync();
+  }
+#ifdef USE_OTA_STATE_LISTENER
+  ota::get_global_ota_callback()->add_global_state_listener(this);
+#endif
   if (this->paused_) {
-    ESP_LOGI(TAG, "Keypad released at boot: the PSU is not polled until remote control is turned on");
+    ESP_LOGI(TAG, "Keypad released: the PSU is not polled until remote control is turned on");
     this->publish_unavailable_("Front panel");
   }
   // Entities that don't depend on the PSU (HA reporting select) publish their state now.
@@ -466,6 +483,19 @@ void Riden::publish_unavailable_(const char *status) {
   if (this->status_ != nullptr)
     this->status_->publish_state(status);
 }
+
+#ifdef USE_OTA_STATE_LISTENER
+void Riden::on_ota_global_state(ota::OTAState state, float progress, uint8_t error, ota::OTAComponent *comp) {
+  if (state != ota::OTA_COMPLETED)
+    return;
+  // The device reboots right after this; save now rather than wait for the shutdown sync.
+  uint32_t resume = this->paused_ ? OTA_RESUME_RELEASED : OTA_RESUME_REMOTE;
+  this->ota_resume_pref_.save(&resume);
+  global_preferences->sync();
+  ESP_LOGI(TAG, "Firmware update done: remote control stays %s after the restart",
+           this->paused_ ? "off (keypad released)" : "on");
+}
+#endif
 
 void Riden::set_remote_control(bool enabled) {
   if (enabled != this->paused_)
