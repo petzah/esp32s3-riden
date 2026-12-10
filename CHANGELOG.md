@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 1.9.0 – 2026-12-10
 
 ### Keypad released after boot
 - After a power-up or restart the dongle starts with the PSU keypad released: it
