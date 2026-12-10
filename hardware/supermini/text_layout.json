@@ -1,0 +1,29 @@
+{
+  "_fab_texts": [
+    "USB-C",
+    "ANT"
+  ],
+  "Riden RD60xx dongle": [
+    107.4,
+    102.6,
+    0.8
+  ],
+  "ESP32-S3 SuperMini carrier v1.0": [
+    107.6,
+    104.4,
+    0.8,
+    "SuperMini carrier v1.0"
+  ],
+  "github.com/petzah/esp32s3-riden": [
+    107.4,
+    106.2,
+    0.8,
+    "petzah/esp32s3-riden"
+  ],
+  "ANTENNA UP, AWAY FROM PSU": [
+    124.62,
+    102.3,
+    0.8,
+    "ANTENNA SIDE"
+  ]
+}

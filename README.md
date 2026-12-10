@@ -189,6 +189,17 @@ Notes:
 
 ## Hardware
 
+### Ready-made PCBs
+
+[`hardware/`](hardware/) has two KiCad 10 boards that plug straight into the dongle socket, with
+JLCPCB files (Gerbers, BOM, placement):
+
+- **ESP32-S3-MINI-1 board:** a radio-certified module (or -1U for an external antenna), USB-C, BOOT/RESET, status LED.
+  Assembled by JLCPCB except the edge header.
+- **Super Mini carrier:** the cheapest option; you solder an ESP32-S3 Super Mini onto it.
+
+Both run this firmware unchanged. See [hardware/README.md](hardware/README.md).
+
 ### What you need
 
 - ESP32-S3 Super Mini (4 MB flash)

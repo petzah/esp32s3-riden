@@ -1,0 +1,132 @@
+# Dongle PCBs
+
+Two boards that replace the Riden RD60xx WiFi dongle. Both run the firmware in this
+repository unchanged: UART on GPIO43/44, status LED on GPIO48.
+
+| Board | Folder | For | Assembled by JLCPCB | Hand-soldered |
+|---|---|---|---|---|
+| ESP32-S3-MINI-1 | [`s3mini/`](s3mini/) | the product: certified module, USB-C, BOOT/RESET, status LED | 19 parts (module, LDO, USB-C, buttons, LED, passives) | the edge header |
+| Super Mini carrier | [`supermini/`](supermini/) | the cheapest option | 1 diode | the edge header and the Super Mini |
+
+Both are 44 × 26/25 mm, 2 layers, **1.6 mm thick** (the edge header straddles the board), with
+a ground pour on both sides. DRC (with schematic parity) is clean on both. The S3-MINI board has
+two warnings because its module and USB-C footprints differ from the library: the silkscreen that
+hung off the board edge was removed.
+
+![ESP32-S3-MINI-1 board, top](s3mini/render/riden-dongle-s3mini-3d-top.png)
+![Super Mini carrier, top](supermini/render/riden-dongle-supermini-3d-top.png)
+
+## The dongle connector
+
+A 2×4, 2.54 mm male header **straddles the board edge**, at the left end of the bottom edge as on
+the original dongle. One row of 4 pads is on each side. Seen from the component side, with the
+header at the bottom:
+
+| | Pin 1/2 | Pin 3/4 | Pin 5/6 | Pin 7/8 |
+|---|---|---|---|---|
+| Top row (component side) | NC | 3V3 (not used) | EN (not used) | **GND** |
+| Bottom row (beneath) | NC | **RX** (PSU → dongle) | **TX** (dongle → PSU) | **5V** |
+
+- Each bottom pin sits directly beneath the top pin of the same column (5V under GND).
+- RX/TX are named as on the original module. RX goes to the ESP32's RXD (GPIO44) and TX to its
+  TXD (GPIO43).
+- The pinout comes from the [improwis RD6024 notes](https://www.improwis.com/projects/hw_RD6024powersupply/)
+  and matches the silkscreen of the new-style dongle. It was confirmed on the RD6030 used for
+  this project.
+- The component side must face the same way as the original dongle's.
+
+Use a standard straight 2×4 male header (0.64 mm square pins): its rows are 2.54 mm apart,
+which leaves 1.9 mm between them, enough for the 1.6 mm board. Push the board between the two
+rows, flush with the edge, and solder both sides.
+
+## ESP32-S3-MINI-1 board
+
+**Power.** Two 5 V sources each feed the 600 mA AP2112K-3.3 regulator through a B5819W
+Schottky diode:
+- the PSU's 5 V;
+- USB-C VBUS.
+
+With the diodes, USB power never reaches the PSU and the PSU's 5 V never reaches the USB host.
+That makes it safe to leave the PSU switched on while flashing over USB.
+
+**Other parts.**
+- **USB-C:** native USB of the ESP32-S3 (USB-Serial/JTAG), with 5.1 kΩ on CC1/CC2.
+- **EN:** a 10 kΩ / 1 µF RC.
+- **Buttons:** RESET (EN) and BOOT (IO0).
+- **UART:** TXD0/RXD0 go to the header through 100 Ω.
+- **Status LED:** a WS2812B-2020 on GPIO48.
+
+**Module.**
+- The module's antenna overhangs the top edge by about 4.3 mm. That's the edge farthest from
+  the PSU, as Espressif recommends for the PCB antenna: no copper under or around it.
+- The same footprint takes the **ESP32-S3-MINI-1U** (U.FL for an external antenna, LCSC
+  C2980299). Change U1's LCSC number in the BOM to order that one.
+
+**First flash:** plug in USB-C, hold **BOOT**, tap **RESET**, release BOOT, then flash
+`riden-dongle-vX.Y.Z-factory.bin` with ESPHome Web or esptool. After that it updates itself.
+
+## Super Mini carrier
+
+- The ESP32-S3 Super Mini (18 × 23.5 mm, 2 × 9 pins, rows 15.24 mm apart) sits on two 1×9 pin
+  headers. It can also be soldered flat by its castellations: keep its bottom pads clear.
+- The module is turned so that **USB-C points to the PSU and the antenna is at the free edge**.
+  The area under the antenna has no copper.
+- The B5819W diode in the 5 V line keeps the Super Mini's USB VBUS out of the PSU. Its 5V pin is
+  wired straight to USB VBUS.
+- Pin positions follow the common layout. Seen from the front with USB-C at the top:
+  - left column: TX(43), RX(44), IO1–IO7;
+  - right column: 5V, GND, 3V3, IO13–IO8.
+
+  Clones differ between sellers, so compare your board with
+  `lib/riden_dongle.pretty/ESP32-S3_SuperMini_THT.kicad_mod` before soldering.
+
+## Ordering from JLCPCB
+
+Each board's `fab/` folder has:
+
+| File | Use |
+|---|---|
+| `gerbers.zip` | PCB order: 2 layers, **1.6 mm**, any colour, HASL lead-free or ENIG |
+| `BOM-JLCPCB.csv` | PCB Assembly, top side: the bill of materials (LCSC part numbers) |
+| `CPL-JLCPCB.csv` | PCB Assembly: the placement file |
+| `riden-dongle-*.pdf` | schematic |
+
+Every LCSC number was checked against LCSC/JLCPCB; all parts were in stock on 2026-12-10.
+
+**Check in JLCPCB's placement preview before you pay:**
+- **Rotations.** KiCad and JLCPCB disagree on some footprints' zero angle. Watch U2 (SOT-23-5),
+  J2 (USB-C), D1/D2 (diode polarity bar), D3 (LED pin 1) and U1 (module).
+- **The LED.** The WS2812B-2020 (C965555) was out of stock, so the BOM uses the
+  **WS2812B-2020-V6 (C52917434)**. Compare its pin order with the footprint (1 DOUT, 2 GND,
+  3 DIN, 4 VDD) in its data sheet.
+- **The module's position.** U1's KiCad origin is 0.25 mm from the module's centre; the preview
+  shows whether it needs a nudge.
+
+Not on the boards (possible additions): ESD protection on USB D+/D−, and a fuse.
+
+## Tools
+
+The boards were made with KiCad 10.0.8 in Docker and the
+[mcp-server-kicad](https://github.com/ProductOfAmerica/mcp-server-kicad) MCP server.
+
+| File | What it does |
+|---|---|
+| `tools/Dockerfile` | the image: `kicad/kicad:10.0.8-full` plus mcp-server-kicad 0.21.1 and Java 25 (for Freerouting) |
+| `tools/mcpc.py` | a minimal MCP client (`tools`, `schema`, `call`, `batch`) |
+| `s3mini/build_schematic.py`, `build_nets.py`, `layout.py` | MCP operations that build the S3-MINI board's schematic and placement |
+| `tools/finish_board.py` | after autorouting (pcbnew): mirrors back-side text, removes off-board silkscreen, widens power neck-downs where clearance allows, adds GND stitching vias, refills |
+| `tools/stitch_islands.py`, `tools/stitch_pad.py` | give ground-pour islands, or a single GND pad, their own via |
+| `tools/make_jlcpcb.py` | turns the KiCad exports into `gerbers.zip`, `BOM-JLCPCB.csv` and `CPL-JLCPCB.csv` |
+| `lib/riden_dongle.pretty` | the edge-straddle header and the Super Mini footprints |
+
+Container used here:
+
+```bash
+docker build -t kicad-mcp:10.0.8 tools/
+docker run -d --name kicad-mcp --user $(id -u):$(id -g) -e HOME=/home/mcp \
+  -v $HOME/kicad-mcp/home:/home/mcp -v $PWD:/work kicad-mcp:10.0.8 sleep infinity
+claude mcp add kicad -- docker exec -i -w /work kicad-mcp mcp-server-kicad
+```
+
+KiCad needs its global library tables once: copy `/usr/share/kicad/template/{sym,fp}-lib-table`
+to `~/.config/kicad/10.0/` inside the container.

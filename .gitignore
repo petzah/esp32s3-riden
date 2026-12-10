@@ -2,3 +2,13 @@ secrets.yaml
 .esphome/
 __pycache__/
 dist/
+# KiCad: per-user and generated files
+hardware/**/*.kicad_prl
+hardware/**/*-backups/
+hardware/**/fp-info-cache
+hardware/**/*.lck
+hardware/**/fab/gerbers/
+hardware/**/*.ops.json
+hardware/**/__pycache__/
+hardware/**/core.*
+hardware/core.*
