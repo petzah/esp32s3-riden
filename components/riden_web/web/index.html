@@ -211,14 +211,33 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
       <p class="note" id="linknote"></p>
     </section>
     <section class="card">
-      <h2>Home Assistant</h2>
-      <div class="field"><label for="hareport">Reporting</label>
-        <select id="hareport"><option value="0">Off</option><option value="1">1s</option><option value="10">10s</option>
-          <option value="60">1min</option><option value="600">10min</option><option value="3600">1h</option><option value="86400">24h</option></select><span></span></div>
-      <p class="note">How often measurements (V, A, W, temperatures, Ah, Wh, …) are sent to Home Assistant, however
-        fast the dongle polls. Off: they show as unavailable there. Status changes (output, CC, OVP, OCP) are always
-        sent at once. Also available in Home Assistant as <b>HA Reporting</b>. Stored on the dongle.</p>
-      <p class="note" id="hapair"></p>
+      <h2>Status</h2>
+      <dl>
+        <dt>Dongle firmware</dt><dd id="dversion">–</dd>
+        <dt>Model</dt><dd id="model">–</dd>
+        <dt>PSU firmware</dt><dd id="fw">–</dd>
+        <dt>Serial</dt><dd id="serial">–</dd>
+        <dt>Requests</dt><dd id="reqs">–</dd>
+        <dt>Poll interval</dt><dd id="interval">–</dd>
+        <dt>PSU response</dt><dd id="rtt">–</dd>
+        <dt>Dongle</dt><dd id="dname">–</dd>
+        <dt>ESPHome</dt><dd id="esphome">–</dd>
+        <dt>Uptime</dt><dd id="uptime">–</dd>
+        <dt>WiFi signal</dt><dd id="rssi">–</dd>
+      </dl>
+    </section>
+    <section class="card" id="wificard">
+      <h2>WiFi</h2>
+      <dl style="margin-bottom:12px">
+        <dt>Status</dt><dd id="wifistatus">–</dd>
+        <dt>Network</dt><dd id="wifissid">–</dd>
+        <dt>IP address</dt><dd id="wifiip">–</dd>
+      </dl>
+      <div class="field"><label for="ssid">Network</label><input type="text" id="ssid" maxlength="32" autocomplete="off"><span></span></div>
+      <div class="field"><label for="psk">Password</label><input type="password" id="psk" maxlength="64" autocomplete="new-password"><span></span></div>
+      <div class="row"><button class="b" id="wifisave">Save &amp; connect</button></div>
+      <p class="note">The dongle stores the network and reconnects. If it can't connect, it opens its own
+        hotspot again after about a minute; this page then stays reachable at <code>http://192.168.4.1/psu/</code>.</p>
     </section>
     <section class="card" id="fwcard">
       <h2>Firmware</h2>
@@ -235,6 +254,16 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         the <b>Firmware</b> update.</p>
     </section>
     <section class="card">
+      <h2>Home Assistant</h2>
+      <div class="field"><label for="hareport">Reporting</label>
+        <select id="hareport"><option value="0">Off</option><option value="1">1s</option><option value="10">10s</option>
+          <option value="60">1min</option><option value="600">10min</option><option value="3600">1h</option><option value="86400">24h</option></select><span></span></div>
+      <p class="note">How often measurements (V, A, W, temperatures, Ah, Wh, …) are sent to Home Assistant, however
+        fast the dongle polls. Off: they show as unavailable there. Status changes (output, CC, OVP, OCP) are always
+        sent at once. Also available in Home Assistant as <b>HA Reporting</b>. Stored on the dongle.</p>
+      <p class="note" id="hapair"></p>
+    </section>
+    <section class="card">
       <h2>Keypad released</h2>
       <div class="field"><label for="relcheck">PSU check</label>
         <select id="relcheck"><option value="0">Off</option><option value="10">10s</option>
@@ -243,35 +272,6 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         is connected. With a check on, it reads the PSU once per interval: <b>PSU Connected</b>, model and serial stay
         up to date, readings stay paused. <span class="warn">Each check locks the PSU keypad for about 3 s.</span>
         Also available in Home Assistant as <b>Released Check</b>. Stored on the dongle.</p>
-    </section>
-    <section class="card" id="wificard">
-      <h2>WiFi</h2>
-      <dl style="margin-bottom:12px">
-        <dt>Status</dt><dd id="wifistatus">–</dd>
-        <dt>Network</dt><dd id="wifissid">–</dd>
-        <dt>IP address</dt><dd id="wifiip">–</dd>
-      </dl>
-      <div class="field"><label for="ssid">Network</label><input type="text" id="ssid" maxlength="32" autocomplete="off"><span></span></div>
-      <div class="field"><label for="psk">Password</label><input type="password" id="psk" maxlength="64" autocomplete="new-password"><span></span></div>
-      <div class="row"><button class="b" id="wifisave">Save &amp; connect</button></div>
-      <p class="note">The dongle stores the network and reconnects. If it can't connect, it opens its own
-        hotspot again after about a minute; this page then stays reachable at <code>http://192.168.4.1/psu/</code>.</p>
-    </section>
-    <section class="card">
-      <h2>Status</h2>
-      <dl>
-        <dt>Dongle firmware</dt><dd id="dversion">–</dd>
-        <dt>Model</dt><dd id="model">–</dd>
-        <dt>PSU firmware</dt><dd id="fw">–</dd>
-        <dt>Serial</dt><dd id="serial">–</dd>
-        <dt>Requests</dt><dd id="reqs">–</dd>
-        <dt>Poll interval</dt><dd id="interval">–</dd>
-        <dt>PSU response</dt><dd id="rtt">–</dd>
-        <dt>Dongle</dt><dd id="dname">–</dd>
-        <dt>ESPHome</dt><dd id="esphome">–</dd>
-        <dt>Uptime</dt><dd id="uptime">–</dd>
-        <dt>WiFi signal</dt><dd id="rssi">–</dd>
-      </dl>
     </section>
   </div>
 </main>
