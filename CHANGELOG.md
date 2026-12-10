@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.1.1 – 2026-12-10
 
 - Web UI: "Serial" is now **"Serial Number"** and also shows the value in hex,
   e.g. `00012345 (0x3039)`. The page header shows it too (`S/N …`, next to the

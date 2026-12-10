@@ -11,7 +11,7 @@
 substitutions:
   # Release version: the single source. Shown in the web UI and in Home Assistant's
   # device info. Bump it together with CHANGELOG.md and tag the commit vX.Y.Z.
-  version: "2.1.0"
+  version: "2.1.1"
   name: riden
   friendly_name: Riden PSU
   # Must match the "Baudrate" in the PSU menu.
