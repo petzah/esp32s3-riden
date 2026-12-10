@@ -2,6 +2,15 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- Fix: after an update started from the web page, that page could stay at
+  "Installing …%" for good. While the dongle flashes, its network stack accepts
+  connections but nothing answers them, and the page's request had no time limit,
+  so polling stopped and the restart went unnoticed. Requests now give up after
+  5 s (state) or 10 s (commands, history); the page then shows "dongle not
+  reachable" and reloads once the restarted dongle answers.
+
 ## 2.0.5 – 2026-12-10
 
 - Dongle tab: Status now sits next to PSU link at the top, WiFi and Firmware form

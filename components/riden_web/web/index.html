@@ -298,10 +298,20 @@ function toast(msg, info) {
   toast.h = setTimeout(() => t.style.display = "none", 3500);
 }
 
+// fetch() with a time limit. While the dongle installs an update its network stack still
+// accepts connections but nothing answers them; without a limit a request would wait
+// forever and the page would never notice the restart.
+// The limit also covers reading the body; aborting a finished request does nothing.
+function fetchT(url, opts, ms) {
+  const ctl = new AbortController();
+  setTimeout(() => ctl.abort(), ms);
+  return fetch(url, Object.assign({signal: ctl.signal}, opts));
+}
+
 async function post(endpoint, params) {
   const q = new URLSearchParams(params).toString();
   try {
-    const r = await fetch("api/" + endpoint + "?" + q, {method: "POST"});
+    const r = await fetchT("api/" + endpoint + "?" + q, {method: "POST"}, 10000);
     let body = {};
     try { body = await r.json(); } catch (e) {}
     if (!r.ok || body.ok === false) { toast(body.error || ("Error " + r.status)); return false; }
@@ -714,7 +724,7 @@ async function poll() {
   if (polling) return;
   polling = true;
   try {
-    const r = await fetch("api/state", {cache: "no-store"});
+    const r = await fetchT("api/state", {cache: "no-store"}, 5000);
     if (r.status === 401) { $("conn").textContent = "login required"; return; }
     const s = await r.json();
     // The dongle restarted (new boot id, e.g. after an update): reload, so the page comes
@@ -889,7 +899,7 @@ async function loadDongleHistory() {
   for (let page = 0; page < 30; page++) {
     let h;
     try {
-      const r = await fetch("api/history?after=" + after, {cache: "no-store"});
+      const r = await fetchT("api/history?after=" + after, {cache: "no-store"}, 10000);
       if (!r.ok) return;
       h = await r.json();
     } catch (e) { return; }
