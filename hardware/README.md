@@ -24,7 +24,7 @@ header at the bottom:
 
 | | Pin 1/2 | Pin 3/4 | Pin 5/6 | Pin 7/8 |
 |---|---|---|---|---|
-| Top row (component side) | NC | 3V3 (not used) | EN (not used) | **GND** |
+| Top row (component side) | NC | 3V3 (not connected) | EN (not used; optional on the carrier, see JP1) | **GND** |
 | Bottom row (beneath) | NC | **RX** (PSU → dongle) | **TX** (dongle → PSU) | **5V** |
 
 - Each bottom pin sits directly beneath the top pin of the same column (5V under GND).
@@ -75,8 +75,15 @@ That makes it safe to leave the PSU switched on while flashing over USB.
 - The board is the module's footprint plus the strip with the header, with 0.25 mm margins:
   34.8 × 18.5 mm.
 - The header's 5V, GND, TX and RX go straight to the Super Mini's 5V, GND, TX (GPIO43) and RX
-  (GPIO44). There are no other parts; the space next to the Super Mini's USB-C end stays free
-  for the cable.
+  (GPIO44). The space next to the Super Mini's USB-C end stays free for the cable.
+- **JP1 (EN-IO1), open by default:** a solder jumper from the header's EN pin to the Super
+  Mini's GPIO1 (an analog input as well), to experiment with what the PSU does on EN. The
+  firmware doesn't use it. Measure EN with the PSU on before you bridge JP1: it must not be
+  above 3.3 V. People who connected EN to a reflashed dongle's enable pin lost communication
+  with the PSU; JP1 only lets GPIO1 read it.
+- **3V3 stays unconnected.** The original dongle leaves it open, and the PSU side may be live.
+  The Super Mini makes its own 3.3 V from 5V, and tying its regulator to a supply in the PSU
+  would put two supplies in parallel.
 - **Never plug in USB while the carrier is in the PSU.** The Super Mini's 5V pin is wired
   straight to its USB VBUS, so USB would feed the PSU's 5 V rail, and the PSU would feed the
   USB host. Flash the first time with the carrier out of the PSU; after that it updates over

@@ -11,6 +11,7 @@
 		(company "github.com/petzah/esp32s3-riden")
 		(comment 1 "Header (component side): top NC 3V3 EN GND, beneath NC RX TX 5V")
 		(comment 2 "Super Mini 5V is USB VBUS: never power from USB while plugged into the PSU")
+		(comment 3 "JP1 open by default: bridge to read PSU EN on GPIO1 (measure EN first, max 3.3 V)")
 	)
 	(lib_symbols
 		(symbol "Connector_Generic:Conn_02x04_Odd_Even"
@@ -1132,6 +1133,184 @@
 			)
 		)
 		(embedded_fonts no)
+	)
+		(symbol "Jumper:SolderJumper_2_Open"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "JP"
+			(at 0 2.032 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "SolderJumper_2_Open"
+			(at 0 -2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 -7.62 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Solder Jumper, 2-pole, open"
+			(at 0 -5.08 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "solder jumper SPST"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "SolderJumper*Open*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "SolderJumper_2_Open_0_1"
+			(polyline
+				(pts
+					(xy -0.254 1.016) (xy -0.254 -1.016)
+				)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(arc
+				(start -0.254 -1.016)
+				(mid -1.2656 0)
+				(end -0.254 1.016)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type outline)
+				)
+			)
+			(arc
+				(start 0.254 1.016)
+				(mid 1.2656 0)
+				(end 0.254 -1.016)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type outline)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.254 1.016) (xy 0.254 -1.016)
+				)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "SolderJumper_2_Open_1_1"
+			(pin passive line
+				(at -5.08 0 0)
+				(length 3.81)
+				(name "A"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 5.08 0 180)
+				(length 3.81)
+				(name "B"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
 	))
 	(symbol
 	(lib_name "Connector_Generic:Conn_02x04_Odd_Even")
@@ -1337,6 +1516,75 @@
 		)
 	)
 )
+	(symbol
+	(lib_name "Jumper:SolderJumper_2_Open")
+	(lib_id "Jumper:SolderJumper_2_Open")
+	(at 106.68 63.5 0)
+	(unit 1)
+	(exclude_from_sim no)
+	(in_bom yes)
+	(on_board yes)
+	(dnp no)
+	(uuid "e38f02d5-e821-4b13-bf54-b507c397de88")
+	(property "Reference" "JP1"
+		(at 106.68 59.69 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Value" "EN_SENSE"
+		(at 106.68 67.31 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Footprint" "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm"
+		(at 106.68 63.5 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(hide yes)
+		)
+	)
+	(property "Datasheet" "~"
+		(at 106.68 63.5 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(hide yes)
+		)
+	)
+	(property "Description" "Open by default. Bridge to read the PSU's EN line on GPIO1 (measure EN first: max 3.3 V)"
+	(id 0)
+	(at 106.68 63.5 0)
+	(effects
+		(font
+			(size 1.27 1.27)
+		)
+		(hide yes)
+	)
+)
+	(pin "1"
+	(uuid "b11fd770-b7ba-4a4e-97a6-a68cd5b414f1")
+)
+	(pin "2"
+	(uuid "89b010a5-5576-4f7f-9525-e6eb3e2e5223")
+)
+	(instances
+		(project "riden-dongle-supermini"
+			(path "/f6dc0feb-cbda-47d1-990d-654e99e3caaf"
+				(reference "JP1")
+				(unit 1)
+			)
+		)
+	)
+)
 	(symbol_instances
 		(path "/f6dc0feb-cbda-47d1-990d-654e99e3caaf/1d9ca945-4d37-4127-bbbb-423daa4565c2"
 			(reference "J1")
@@ -1349,6 +1597,12 @@
 			(unit 1)
 			(value "ESP32-S3 SuperMini")
 			(footprint "riden_dongle:ESP32-S3_SuperMini_THT")
+		)
+		(path "/f6dc0feb-cbda-47d1-990d-654e99e3caaf/e38f02d5-e821-4b13-bf54-b507c397de88"
+			(reference "JP1")
+			(unit 1)
+			(value "EN_SENSE")
+			(footprint "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm")
 		)
 )
 	(wire
@@ -1431,6 +1685,46 @@
 	)
 	(uuid "958811d6-6a05-4292-a68b-96834b4f0062")
 )
+	(wire
+	(pts
+		(xy 58.42 78.74) (xy 55.88 78.74)
+	)
+	(stroke
+		(width 0)
+		(type default)
+	)
+	(uuid "51131a1a-9305-48b6-b96e-023cc357b9e2")
+)
+	(wire
+	(pts
+		(xy 101.6 63.5) (xy 99.06 63.5)
+	)
+	(stroke
+		(width 0)
+		(type default)
+	)
+	(uuid "5eb387ee-6f56-47e1-ab19-e4346456ffd0")
+)
+	(wire
+	(pts
+		(xy 111.76 63.5) (xy 114.3 63.5)
+	)
+	(stroke
+		(width 0)
+		(type default)
+	)
+	(uuid "54d9ca4d-0ed4-4f2b-acf4-4ed373b77ec7")
+)
+	(wire
+	(pts
+		(xy 147.32 71.12) (xy 144.78 71.12)
+	)
+	(stroke
+		(width 0)
+		(type default)
+	)
+	(uuid "2e611a92-3e08-41d7-b15e-0bb216fc2b0e")
+)
 	(label "+5V"
 		(at 162.56 66.04 0)
 		(effects
@@ -1511,6 +1805,46 @@
 		)
 		(uuid "2646b28b-f4d4-433c-82ae-a49d634d965a")
 	)
+	(label "PSU_EN"
+		(at 55.88 78.74 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "41c5fc34-7d48-4471-b406-c9863e42511a")
+	)
+	(label "PSU_EN"
+		(at 99.06 63.5 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "22bd95f8-4104-4078-98fb-f37dccd9e6d8")
+	)
+	(label "EN_SENSE"
+		(at 114.3 63.5 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "e22afaf4-dfb5-47b8-951e-4d7d3d0d2154")
+	)
+	(label "EN_SENSE"
+		(at 144.78 71.12 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "4df5f339-d76f-44dd-861a-e228289998ed")
+	)
 	(no_connect
 	(at 58.42 73.66)
 	(uuid "5df4da23-e131-4933-b43f-2643ba350b70")
@@ -1522,14 +1856,6 @@
 	(no_connect
 	(at 58.42 76.2)
 	(uuid "ea40401f-bdb1-4676-bc68-433eb74eea69")
-)
-	(no_connect
-	(at 58.42 78.74)
-	(uuid "8f15b914-57d3-4de3-abb7-d66d22f9067a")
-)
-	(no_connect
-	(at 147.32 71.12)
-	(uuid "b0618c4b-2eed-451c-adb1-73ecabfde448")
 )
 	(no_connect
 	(at 147.32 73.66)

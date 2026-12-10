@@ -1,3 +1,4 @@
 Ref,Val,Package,PosX,PosY,Rot,Side
 "J1","Riden dongle header","Riden_Header_2x04_P2.54mm_EdgeStraddle",101.400000,-118.500000,0.000000,top
+"JP1","EN_SENSE","SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm",108.600000,-105.000000,0.000000,top
 "U1","ESP32-S3 SuperMini","ESP32-S3_SuperMini_THT",112.600000,-116.870000,90.000000,top
