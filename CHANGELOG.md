@@ -2,7 +2,7 @@
 
 The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.1.0 – 2026-12-10
 
 ### One firmware for the whole RD60xx family
 - **Home Assistant number ranges follow the PSU model**: setpoints up to 2 % over
