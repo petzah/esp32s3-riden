@@ -123,6 +123,7 @@ The boards were made with KiCad 10.0.8 in Docker and the
 | `tools/Dockerfile` | the image: `kicad/kicad:10.0.8-full` plus mcp-server-kicad 0.21.1 and Java 25 (for Freerouting) |
 | `tools/mcpc.py` | a minimal MCP client (`tools`, `schema`, `call`, `batch`) |
 | `s3mini/build_schematic.py`, `build_nets.py`, `layout.py` | MCP operations that build the S3-MINI board's schematic and placement |
+| `supermini/layout.py`, `supermini/route_uart.py` | the carrier's placement (MCP operations) and its hand-routed UART (pcbnew) |
 | `tools/finish_board.py` | after autorouting (pcbnew): mirrors back-side text, removes off-board silkscreen, widens power neck-downs where clearance allows, adds GND stitching vias, refills |
 | `tools/stitch_islands.py`, `tools/stitch_pad.py` | give ground-pour islands, or a single GND pad, their own via |
 | `tools/make_jlcpcb.py` | turns the KiCad exports into `gerbers.zip`, `BOM-JLCPCB.csv` and `CPL-JLCPCB.csv` |
