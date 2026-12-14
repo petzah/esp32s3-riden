@@ -1,0 +1,26 @@
+# Riden RD60xx dongle on the Seeed XIAO carrier with a XIAO ESP32S3.
+# Everything comes from riden.yaml; only the board, the LED pin and the release
+# manifest differ (the XIAO has no GPIO48, the carrier's LED is on D10).
+#
+# Wiring (XIAO carrier, hardware/xiao):
+#   PSU TX -> D7 = GPIO44 (RX)      PSU RX -> D6 = GPIO43 (TX)
+#   status LED (WS2812B on the carrier) -> D10 = GPIO9
+#   PSU EN -> JP1 (open) -> D0 = GPIO1 (unused)
+
+substitutions:
+  uart_tx_pin: GPIO43           # D6
+  uart_rx_pin: GPIO44           # D7
+  status_led_pin: GPIO9         # D10
+  update_manifest: https://github.com/petzah/esp32s3-riden/releases/latest/download/manifest-xiao-s3.json
+
+packages:
+  riden: !include riden.yaml
+
+esphome:
+  # Own build folder, so the board files don't overwrite each other's builds.
+  build_path: build/riden-xiao-s3
+
+esp32:
+  board: seeed_xiao_esp32s3
+  variant: esp32s3
+  flash_size: 8MB

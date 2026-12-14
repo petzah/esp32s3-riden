@@ -239,7 +239,7 @@ Other notes:
 - The RD6030's case is metal and the Super Mini's chip antenna is small. Place
   the antenna as close to the dongle slot opening as you can, and keep it clear
   of the metal case.
-- The on-board WS2812 LED (GPIO48) shows status: **red** = PSU not answering,
+- The on-board WS2812 LED (GPIO48; on the XIAO carrier, the carrier's LED) shows status: **red** = PSU not answering,
   **blue** = PSU OK but Home Assistant isn't connected, **dim green** = all good.
 
 ## PSU settings
@@ -279,6 +279,27 @@ Each [release](https://github.com/petzah/esp32s3-riden/releases) has:
 | `riden-dongle-vX.Y.Z-factory.bin` | First flash over USB, at offset 0 (`esptool.py write_flash 0 riden-dongle-vX.Y.Z-factory.bin`, or [ESPHome Web](https://web.esphome.io/)) |
 | `riden-dongle-vX.Y.Z.ota.bin` | Update image, signed. The dongle downloads it itself (see [Updates](#updates)) |
 | `manifest.json` | What the dongle's update check reads (ESP Web Tools format) |
+
+The files above are for the ESP32-S3 Super Mini and the ESP32-S3-MINI board. The
+Seeed XIAO carrier takes any of three XIAOs, each with its own build; its files
+carry the board's name (`riden-dongle-vX.Y.Z-xiao-c6-factory.bin`,
+`manifest-xiao-c6.json`, ...):
+
+| Board | Config | Release files | UART TX / RX | Status LED |
+|---|---|---|---|---|
+| ESP32-S3 Super Mini, ESP32-S3-MINI board | `riden.yaml` | `riden-dongle-vX.Y.Z…`, `manifest.json` | GPIO43 / GPIO44 | GPIO48 |
+| XIAO ESP32S3 | `riden-xiao-s3.yaml` | `…-xiao-s3…`, `manifest-xiao-s3.json` | GPIO43 / GPIO44 (D6 / D7) | GPIO9 (D10) |
+| XIAO ESP32C6 | `riden-xiao-c6.yaml` | `…-xiao-c6…`, `manifest-xiao-c6.json` | GPIO16 / GPIO17 (D6 / D7) | GPIO18 (D10) |
+| XIAO ESP32-C5 | `riden-xiao-c5.yaml` | `…-xiao-c5…`, `manifest-xiao-c5.json` | GPIO11 / GPIO12 (D6 / D7) | GPIO10 (D10) |
+
+Each build checks only its own board's manifest, so a dongle is never offered
+another board's image. Flash the one that matches your board.
+
+- **XIAO ESP32C6:** uses its built-in ceramic antenna (the firmware sets the RF
+  switch at boot). For an antenna on the U.FL socket, set `rf_antenna_external`
+  to `ALWAYS_ON` in `riden-xiao-c6.yaml` and build it yourself.
+- **XIAO ESP32-C5:** has no built-in antenna: fit the antenna that comes with it
+  to the U.FL socket. It joins 2.4 GHz or 5 GHz networks.
 
 ### First start
 
@@ -352,12 +373,17 @@ flashed over USB once. After that it updates as you configure it:
   remove `update:` (it would offer the project's releases).
 
 With ESPHome in Home Assistant (Device Builder add-on), copy `riden.yaml` and the
-`components/` folder into `/config/esphome/`. With the CLI:
+`components/` folder into `/config/esphome/` (for a XIAO, also its
+`riden-xiao-*.yaml`, and build that one). With the CLI:
 
 ```bash
 pip install esphome
 esphome run riden.yaml   # first time with the board on USB
+esphome run riden-xiao-c6.yaml   # a XIAO: its own file (it includes riden.yaml)
 ```
+
+The XIAO files only change the chip, the pins and the release manifest; every
+other setting comes from `riden.yaml`.
 
 ### Configuration reference
 
@@ -434,15 +460,22 @@ the web page (the badge next to the title, and Dongle → Status). To make a rel
 
 1. Bump `version` in `riden.yaml` and add an entry to `CHANGELOG.md`; commit and
    tag `vX.Y.Z`.
-2. Build from a clean checkout of the tag: `esphome compile riden.yaml`.
-3. Sign it and write the manifest:
+2. Build every board from a clean checkout of the tag: `esphome compile riden.yaml`,
+   then `riden-xiao-s3.yaml`, `riden-xiao-c6.yaml` and `riden-xiao-c5.yaml`
+   (each has its own build folder).
+3. Sign each and write its manifest:
    ```bash
    python tools/make_release.py --build .esphome/build/riden/build \
        --version X.Y.Z --key ~/.config/riden-signing/primary.pem --out dist/vX.Y.Z
+   for b in xiao-s3 xiao-c6 xiao-c5; do
+     python tools/make_release.py --build .esphome/build/riden-$b/build --board $b \
+         --version X.Y.Z --key ~/.config/riden-signing/primary.pem --out dist/vX.Y.Z
+   done
    ```
-   This signs the update image, checks the signature, and writes `manifest.json`.
-4. Publish a GitHub release for the tag with the three files. Dongles find it at
-   `releases/latest/download/manifest.json`.
+   This signs each update image, checks the signature, and writes `manifest.json`
+   and `manifest-xiao-*.json` (the chip family is read from each image).
+4. Publish a GitHub release for the tag with all the files (three per board).
+   Dongles find their manifest at `releases/latest/download/manifest….json`.
 
 Keep the private signing keys (`primary.pem`, and `backup.pem` offline) safe and
 backed up. Without one of them, dongles in the field can't be updated any more

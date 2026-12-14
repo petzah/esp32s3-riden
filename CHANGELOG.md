@@ -1,6 +1,20 @@
 # Changelog
 
-The version lives in `rd6030.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
+The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
+
+## Unreleased
+
+### Seeed XIAO builds
+- New board files for the XIAO carrier: `riden-xiao-s3.yaml` (XIAO ESP32S3),
+  `riden-xiao-c6.yaml` (XIAO ESP32C6) and `riden-xiao-c5.yaml` (XIAO ESP32-C5).
+  Each includes `riden.yaml` and changes only the chip, the UART pins (D6/D7),
+  the status LED pin (D10) and the release manifest.
+- XIAO ESP32C6: the RF switch is set at boot to the built-in ceramic antenna.
+- `riden.yaml`: the status LED pin is a substitution (`status_led_pin`, GPIO48 as
+  before). Super Mini and ESP32-S3-MINI builds are unchanged.
+- Releases carry one set of files per board (`riden-dongle-vX.Y.Z-xiao-c6…`,
+  `manifest-xiao-c6.json`, ...); `tools/make_release.py --board` names them and reads
+  the chip family from the image. Existing dongles keep using `manifest.json`.
 
 ## 2.1.1 – 2026-12-10
 

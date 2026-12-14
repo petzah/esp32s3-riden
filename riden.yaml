@@ -2,6 +2,13 @@
 # One firmware for the whole family (RD6006/6006P/RK6006/6012/6012P/6018/6018P/6024/6030):
 # the model is detected and the scaling and Home Assistant limits follow it.
 #
+# This file is the firmware for the Super Mini carrier and the ESP32-S3-MINI board.
+# The Seeed XIAO carrier has one file per XIAO, each including this one and changing
+# only the chip, the pins and the release manifest:
+#   riden-xiao-s3.yaml   XIAO ESP32S3
+#   riden-xiao-c6.yaml   XIAO ESP32C6
+#   riden-xiao-c5.yaml   XIAO ESP32-C5
+#
 # Wiring (PSU dongle header -> Super Mini):
 #   5V  -> 5V      GND -> GND
 #   TX  -> GPIO44 (RX)      RX -> GPIO43 (TX)      EN -> not connected
@@ -20,6 +27,8 @@ substitutions:
   modbus_address: "1"
   uart_tx_pin: GPIO43
   uart_rx_pin: GPIO44
+  # Data pin of the WS2812 status LED.
+  status_led_pin: GPIO48
   # Where the dongle looks for new releases (ESP Web Tools manifest). A fork that
   # publishes its own releases points this at its own repository (and signs with
   # its own keys, see signed_ota_verification below).
@@ -296,13 +305,13 @@ button:
     name: Restart
     entity_category: config
 
-# On-board WS2812 RGB LED (GPIO48) as a status indicator:
+# WS2812 RGB LED (status_led_pin; on the board or the carrier) as a status indicator:
 #   red = PSU not answering, blue = PSU OK but Home Assistant not connected, dim green = all good.
 light:
   - platform: esp32_rmt_led_strip
     id: status_rgb
     internal: true
-    pin: GPIO48
+    pin: ${status_led_pin}
     num_leds: 1
     chipset: WS2812
     channel_colors: GRB

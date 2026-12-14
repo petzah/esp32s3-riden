@@ -1,0 +1,27 @@
+# Riden RD60xx dongle on the Seeed XIAO carrier with a XIAO ESP32-C5.
+# Everything comes from riden.yaml; only the chip, the pins and the release manifest
+# differ. The C5 has no built-in antenna: fit the antenna that comes with it to the
+# U.FL socket. It connects on 2.4 GHz or 5 GHz, whichever the network offers.
+#
+# Wiring (XIAO carrier, hardware/xiao):
+#   PSU TX -> D7 = GPIO12 (RX)      PSU RX -> D6 = GPIO11 (TX)
+#   status LED (WS2812B on the carrier) -> D10 = GPIO10
+#   PSU EN -> JP1 (open) -> D0 = GPIO1 (unused)
+
+substitutions:
+  uart_tx_pin: GPIO11           # D6
+  uart_rx_pin: GPIO12           # D7
+  status_led_pin: GPIO10        # D10
+  update_manifest: https://github.com/petzah/esp32s3-riden/releases/latest/download/manifest-xiao-c5.json
+
+packages:
+  riden: !include riden.yaml
+
+esphome:
+  # Own build folder, so the board files don't overwrite each other's builds.
+  build_path: build/riden-xiao-c5
+
+esp32:
+  board: esp32-c5-devkitc-1
+  variant: esp32c5
+  flash_size: 8MB

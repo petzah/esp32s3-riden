@@ -1,0 +1,40 @@
+# Riden RD60xx dongle on the Seeed XIAO carrier with a XIAO ESP32C6.
+# Everything comes from riden.yaml; only the chip, the pins, the antenna switch and
+# the release manifest differ.
+#
+# Wiring (XIAO carrier, hardware/xiao):
+#   PSU TX -> D7 = GPIO17 (RX)      PSU RX -> D6 = GPIO16 (TX)
+#   status LED (WS2812B on the carrier) -> D10 = GPIO18
+#   PSU EN -> JP1 (open) -> D0 = GPIO0 (unused)
+
+substitutions:
+  uart_tx_pin: GPIO16           # D6
+  uart_rx_pin: GPIO17           # D7
+  status_led_pin: GPIO18        # D10
+  update_manifest: https://github.com/petzah/esp32s3-riden/releases/latest/download/manifest-xiao-c6.json
+
+packages:
+  riden: !include riden.yaml
+
+esphome:
+  # Own build folder, so the board files don't overwrite each other's builds.
+  build_path: build/riden-xiao-c6
+
+esp32:
+  board: esp32-c6-devkitc-1
+  variant: esp32c6
+  flash_size: 4MB
+
+# The XIAO's RF switch picks the antenna: GPIO3 low powers it, GPIO14 low selects
+# the built-in ceramic antenna (high: the U.FL socket). Set before WiFi starts.
+switch:
+  - platform: gpio
+    id: rf_switch_power
+    internal: true
+    pin: GPIO3
+    restore_mode: ALWAYS_OFF
+  - platform: gpio
+    id: rf_antenna_external
+    internal: true
+    pin: GPIO14
+    restore_mode: ALWAYS_OFF    # ALWAYS_ON for an antenna on the U.FL socket
