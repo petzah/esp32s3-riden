@@ -54,7 +54,8 @@ class JsonParser {
   }
 
  private:
-  static const int MAX_DEPTH = 16;
+  // Each level costs stack; MCP requests nest about 7 deep (_meta capabilities).
+  static const int MAX_DEPTH = 10;
 
   void ws_() {
     while (this->p_ < this->end_ && (*this->p_ == ' ' || *this->p_ == '\t' || *this->p_ == '\n' || *this->p_ == '\r'))

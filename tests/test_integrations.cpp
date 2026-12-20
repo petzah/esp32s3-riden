@@ -204,6 +204,8 @@ static void test_api_v1() {
   paused.online = false;
   r = v1_call(true, "output", R"({"enabled":true})", paused, cmds);
   CHECK(r.status == 409 && has(r.body, "remote control is off"));
+  r = v1_call(true, "output", R"({"voltage":99})", paused, cmds);
+  CHECK(r.status == 400 && has(r.body, "voltage must be between"));  // invalid beats unavailable
   r = v1_call(true, "remote", R"({"enabled":true})", paused, cmds);
   CHECK(r.status == 202 && cmds.size() == 1 && cmds[0].type == Command::SET_REMOTE && cmds[0].flag);
   cmds.clear();

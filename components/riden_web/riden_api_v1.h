@@ -502,18 +502,29 @@ inline int write(const std::string &route, const JsonValue *json, const ParamGet
     error = "this request takes no fields";
     return 400;
   }
-  if (route != "remote") {
-    const int status = psu_unavailable(s, error);
-    if (status != 0)
-      return status;
-  }
+  // Invalid values are reported (400) even while the PSU can't be reached (409): validate
+  // as if it were connected, once the model (and so the ranges) is known.
   const ParamGetter get = map_getter(legacy);
-  const bool ok = preset ? parse_preset(get, s, out, error) : parse_set(get, s, out, error);
+  std::string unavailable;
+  const int status = route == "remote" ? 0 : psu_unavailable(s, unavailable);
+  if (status != 0 && !s.model_detected) {
+    error = unavailable;
+    return status;
+  }
+  Snapshot probe = s;
+  probe.online = true;
+  std::vector<Command> commands;
+  const bool ok = preset ? parse_preset(get, probe, commands, error) : parse_set(get, probe, commands, error);
   if (!ok) {
     if (fields != nullptr)
       rename_error(error, fields, n);
     return 400;
   }
+  if (status != 0) {
+    error = unavailable;
+    return status;
+  }
+  out.insert(out.end(), commands.begin(), commands.end());
   return 202;
 }
 

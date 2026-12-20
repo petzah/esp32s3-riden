@@ -126,11 +126,18 @@ class RidenWeb : public Component,
   bool match(const char *url, size_t len, std::string &sub, std::string &prefix) const;
   // Handles a request. Safe to call from the HTTP server task.
   void handle(const HttpRequest &request, HttpResponse &response);
+#ifdef USE_ESP32
+  // handle() on the worker task (bigger stack); returns when it is done.
+  void handle_on_worker(const HttpRequest &request, HttpResponse &response);
+  static void worker_task_(void *arg);
+#endif
 
  protected:
   void queue_(std::vector<Command> &commands);
-  void handle_api_v1_(const HttpRequest &request, HttpResponse &response);
-  void handle_mcp_(const HttpRequest &request, HttpResponse &response);
+  // Kept out of line: see handle().
+  __attribute__((noinline)) void handle_page_(const HttpRequest &request, HttpResponse &response);
+  __attribute__((noinline)) void handle_api_v1_(const HttpRequest &request, HttpResponse &response);
+  __attribute__((noinline)) void handle_mcp_(const HttpRequest &request, HttpResponse &response);
   // False for a browser request (it has an Origin) that did not address the dongle by its own
   // name or IP address: blocks DNS rebinding against the API and MCP endpoints.
   bool origin_allowed_(const HttpRequest &request) const;
@@ -152,6 +159,10 @@ class RidenWeb : public Component,
   uint16_t port_{80};
   uint32_t boot_id_{0};  // random, picked in setup()
   McpConfig mcp_;
+#ifdef USE_ESP32
+  void *worker_{nullptr};               // TaskHandle_t of the request worker
+  void *volatile worker_job_{nullptr};  // the WorkerJob being handled
+#endif
 
   // Firmware/pairing info for the HTTP task, refreshed on the main loop.
   Mutex firmware_mutex_;

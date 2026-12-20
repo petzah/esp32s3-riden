@@ -16,6 +16,10 @@
 #endif
 
 #ifdef USE_ESP32
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <esp_http_server.h>
+
 #include "esphome/components/web_server_base/web_server_base.h"
 #ifdef USE_CAPTIVE_PORTAL
 #include "esphome/components/captive_portal/captive_portal.h"
@@ -164,7 +168,8 @@ void RidenWeb::handle_api_v1_(const HttpRequest &request, HttpResponse &response
       return;
     }
   }
-  riden::Snapshot snap;
+  auto snap_ptr = std::make_unique<riden::Snapshot>();
+  riden::Snapshot &snap = *snap_ptr;
   this->parent_->snapshot(snap);
   DongleInfo info;
   this->dongle_info_(info);
@@ -195,7 +200,8 @@ void RidenWeb::handle_mcp_(const HttpRequest &request, HttpResponse &response) {
   headers.protocol_version = request.header("MCP-Protocol-Version");
   headers.method = request.header("Mcp-Method");
   headers.name = request.header("Mcp-Name");
-  riden::Snapshot snap;
+  auto snap_ptr = std::make_unique<riden::Snapshot>();
+  riden::Snapshot &snap = *snap_ptr;
   this->parent_->snapshot(snap);
 #ifdef ESPHOME_PROJECT_VERSION
   const char *version = ESPHOME_PROJECT_VERSION;
@@ -218,11 +224,10 @@ void RidenWeb::handle_mcp_(const HttpRequest &request, HttpResponse &response) {
   response.body = std::move(reply.body);
 }
 
+// The HTTP server task has a small stack (4.5 KB on ESP32): each kind of request is handled
+// in its own function, so their locals never share one frame, and PSU snapshots live on the heap.
 void RidenWeb::handle(const HttpRequest &request, HttpResponse &response) {
   const std::string &sub = request.sub;
-  const std::string &prefix = request.prefix;
-  const ParamGetter &params = request.params;
-  const bool is_post = request.method == HttpRequest::POST;
   const bool api_v1 = sub == "/api/v1" || sub.compare(0, 8, "/api/v1/") == 0;
   const bool mcp = sub == "/mcp" || sub == "/mcp/";
   if (api_v1 || mcp) {
@@ -248,6 +253,14 @@ void RidenWeb::handle(const HttpRequest &request, HttpResponse &response) {
     }
     return;
   }
+  this->handle_page_(request, response);
+}
+
+void RidenWeb::handle_page_(const HttpRequest &request, HttpResponse &response) {
+  const std::string &sub = request.sub;
+  const std::string &prefix = request.prefix;
+  const ParamGetter &params = request.params;
+  const bool is_post = request.method == HttpRequest::POST;
   if (sub.empty()) {
     // Relative API URLs in the page need the trailing slash.
     response.status = 302;
@@ -552,6 +565,42 @@ void RidenWeb::dump_config() {
 // ---------------------------------------------------------------------------
 #ifdef USE_ESP32
 
+// Requests are handled on a task of our own: the HTTP server's task has a 4.5 KB stack, too
+// small for the API and MCP paths (JSON parsing, number formatting). The server task waits;
+// it handles one request at a time, so one job slot is enough.
+static const uint32_t WORKER_STACK_SIZE = 8192;
+
+struct WorkerJob {
+  const HttpRequest *request;
+  HttpResponse *response;
+  TaskHandle_t caller;
+};
+
+void RidenWeb::worker_task_(void *arg) {
+  auto *self = static_cast<RidenWeb *>(arg);
+  while (true) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    auto *job = static_cast<WorkerJob *>(self->worker_job_);
+    if (job == nullptr)
+      continue;
+    self->handle(*job->request, *job->response);
+    self->worker_job_ = nullptr;
+    xTaskNotifyGive(job->caller);
+  }
+}
+
+void RidenWeb::handle_on_worker(const HttpRequest &request, HttpResponse &response) {
+  if (this->worker_ == nullptr) {
+    this->handle(request, response);
+    return;
+  }
+  WorkerJob job{&request, &response, xTaskGetCurrentTaskHandle()};
+  this->worker_job_ = &job;
+  xTaskNotifyGive(static_cast<TaskHandle_t>(this->worker_));
+  // The job points into this stack frame: wait until it is done, however long it takes.
+  ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+}
+
 class RidenWebHandler : public AsyncWebHandler {
  public:
   explicit RidenWebHandler(RidenWeb *web) : web_(web) {}
@@ -612,7 +661,7 @@ class RidenWebHandler : public AsyncWebHandler {
     this->body_.clear();
     this->body_too_large_ = false;
     HttpResponse resp;
-    this->web_->handle(req, resp);
+    this->web_->handle_on_worker(req, resp);
 
     if (!resp.location.empty()) {
       request->redirect(resp.location);
@@ -626,6 +675,13 @@ class RidenWebHandler : public AsyncWebHandler {
       out = request->beginResponse(resp.status, resp.content_type, resp.body);
       out->addHeader("Cache-Control", "no-store");
     }
+    // ESPHome's server sends 500 for status codes it doesn't know: give those their own line.
+    const char *status_line = resp.status == 202   ? "202 Accepted"
+                              : resp.status == 405 ? "405 Method Not Allowed"
+                              : resp.status == 413 ? "413 Content Too Large"
+                                                   : nullptr;
+    if (status_line != nullptr)
+      httpd_resp_set_status(*request, status_line);
     if (resp.allow != nullptr)
       out->addHeader("Allow", resp.allow);
     request->send(out);
@@ -643,6 +699,13 @@ void RidenWeb::setup() {
 #ifdef USE_OTA_STATE_LISTENER
   ota::get_global_ota_callback()->add_global_state_listener(this);
 #endif
+  TaskHandle_t worker = nullptr;
+  if (xTaskCreate(RidenWeb::worker_task_, "riden_web", WORKER_STACK_SIZE, this, tskIDLE_PRIORITY + 5, &worker) ==
+      pdPASS) {
+    this->worker_ = worker;
+  } else {
+    ESP_LOGW(TAG, "No worker task; requests run on the HTTP server's own stack");
+  }
   auto *base = web_server_base::global_web_server_base;
 #ifdef USE_WEBSERVER_AUTH
   if (this->username_ != nullptr) {
