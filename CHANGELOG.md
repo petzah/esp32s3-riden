@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.2.1 – 2026-12-20
 
 - REST API and MCP request bodies are parsed with ArduinoJson (7.4.3, ESPHome's JSON library,
   already in the firmware for the update check) instead of a parser of our own. Nesting is
