@@ -1,6 +1,7 @@
 #include "riden_web.h"
 
 #include <algorithm>
+#include <cstring>
 #include <cinttypes>
 
 #include "esphome/core/application.h"
@@ -75,6 +76,7 @@ void RidenWeb::dongle_info_(DongleInfo &info) {
 #endif
   info.uptime_s = static_cast<uint32_t>(millis_64() / 1000);
   info.boot_id = this->boot_id_;
+  info.hotspot_own_password = this->hotspot_own_password();
 #ifdef USE_WIFI
   auto *wifi = wifi::global_wifi_component;
   if (wifi == nullptr)
@@ -228,6 +230,14 @@ void RidenWeb::handle_mcp_(const HttpRequest &request, HttpResponse &response) {
 // in its own function, so their locals never share one frame, and PSU snapshots live on the heap.
 void RidenWeb::handle(const HttpRequest &request, HttpResponse &response) {
   const std::string &sub = request.sub;
+  // Setup mode (the hotspot runs with the public password): only the page, its state (without any
+  // PSU data) and the WiFi/hotspot settings.
+  if (this->parent_->is_setup_mode() && !(sub.empty() || sub == "/" || sub == "/api/state" || sub == "/api/wifi")) {
+    response.status = 403;
+    response.body = "{\"ok\":false,\"error\":\"setup mode: the dongle has no WiFi network and runs its setup hotspot, "
+                    "so the PSU can't be used. Join a network, or set an own hotspot password.\"}";
+    return;
+  }
   const bool api_v1 = sub == "/api/v1" || sub.compare(0, 8, "/api/v1/") == 0;
   const bool mcp = sub == "/mcp" || sub == "/mcp/";
   if (api_v1 || mcp) {
@@ -285,6 +295,14 @@ void RidenWeb::handle_page_(const HttpRequest &request, HttpResponse &response) 
     firmware = this->firmware_;
   }
   if (sub == "/api/state") {
+    if (snap.setup_mode) {
+      // Nothing about the PSU or the firmware: only what the WiFi and hotspot settings need.
+      riden::Snapshot blank;
+      blank.paused = true;
+      blank.setup_mode = true;
+      response.body = render_state(blank, info, FirmwareInfo{});
+      return;
+    }
     response.body = render_state(snap, info, firmware);
     return;
   }
@@ -403,6 +421,14 @@ void RidenWeb::execute_(const Command &command) {
 #ifdef USE_WIFI
       ESP_LOGI(TAG, "Saving WiFi network '%s' and reconnecting", command.ssid.c_str());
       wifi::global_wifi_component->save_wifi_sta(command.ssid, command.password);
+#endif
+      break;
+    case Command::SET_AP_PASSWORD:
+      this->save_hotspot_(command.password);
+#if defined(USE_WIFI) && defined(USE_WIFI_AP)
+      // The hotspot is configured before WiFi starts: restart once the reply has gone out.
+      ESP_LOGI(TAG, "Hotspot password changed: restarting");
+      this->set_timeout(1000, []() { App.safe_reboot(); });
 #endif
       break;
   }
@@ -544,6 +570,51 @@ void RidenWeb::loop() {
     this->execute_(c);
 }
 
+// Stored on the dongle (erased by a factory reset).
+struct HotspotSettings {
+  char password[64];  // "" = the public setup password
+};
+
+void RidenWeb::load_hotspot_() {
+  this->hotspot_pref_ = global_preferences->make_preference<HotspotSettings>(fnv1_hash("riden_hotspot_v1"));
+  HotspotSettings stored{};
+  if (this->hotspot_pref_.load(&stored)) {
+    stored.password[sizeof(stored.password) - 1] = '\0';
+    if (!riden::hotspot_password_public(stored.password, strlen(stored.password)))
+      memcpy(this->hotspot_password_, stored.password, sizeof(stored.password));
+  }
+#if defined(USE_WIFI) && defined(USE_WIFI_AP)
+  // Runs before WiFi starts (and after the on_boot automation that names the hotspot).
+  auto *wifi = wifi::global_wifi_component;
+  if (wifi == nullptr || !wifi->has_ap())
+    return;
+  wifi::WiFiAP ap = wifi->get_ap();
+  if (this->hotspot_own_password()) {
+    ap.set_password(this->hotspot_password_);
+    // "Riden PSU Setup a1b2c3" -> "Riden PSU a1b2c3": not the setup hotspot any more.
+    std::string ssid(ap.get_ssid().c_str(), ap.get_ssid().size());
+    const size_t pos = ssid.find(" Setup ");
+    if (pos != std::string::npos) {
+      ssid.erase(pos, 6);
+      ap.set_ssid(ssid);
+    }
+    wifi->set_ap(ap);
+    ESP_LOGI(TAG, "Hotspot: own password (PSU access over the hotspot allowed)");
+  } else {
+    ESP_LOGI(TAG, "Hotspot: public setup password %s (no PSU access while it is up)", riden::SETUP_HOTSPOT_PASSWORD);
+  }
+#endif
+}
+
+void RidenWeb::save_hotspot_(const std::string &password) {
+  HotspotSettings stored{};
+  strncpy(stored.password, password.c_str(), sizeof(stored.password) - 1);
+  this->hotspot_pref_.save(&stored);
+  global_preferences->sync();
+  memcpy(this->hotspot_password_, stored.password, sizeof(stored.password));
+  ESP_LOGI(TAG, "Hotspot password %s", password.empty() ? "back to the public setup password" : "set");
+}
+
 void RidenWeb::dump_config() {
   ESP_LOGCONFIG(TAG,
                 "Riden web UI:\n"
@@ -614,8 +685,10 @@ class RidenWebHandler : public AsyncWebHandler {
 #ifdef USE_CAPTIVE_PORTAL
     // While the fallback AP is up, the WiFi setup portal owns the root (it must answer
     // every URL to trigger the phone's sign-in popup); the UI stays at /psu/.
+    // With an own hotspot password the hotspot is for using the PSU: the page takes the root too,
+    // so a phone's sign-in popup opens it.
     if (prefix.empty() && captive_portal::global_captive_portal != nullptr &&
-        captive_portal::global_captive_portal->is_active())
+        captive_portal::global_captive_portal->is_active() && !this->web_->hotspot_own_password())
       return false;
 #endif
     return true;
@@ -699,6 +772,7 @@ void RidenWeb::setup() {
 #ifdef USE_OTA_STATE_LISTENER
   ota::get_global_ota_callback()->add_global_state_listener(this);
 #endif
+  this->load_hotspot_();
   TaskHandle_t worker = nullptr;
   if (xTaskCreate(RidenWeb::worker_task_, "riden_web", WORKER_STACK_SIZE, this, tskIDLE_PRIORITY + 5, &worker) ==
       pdPASS) {
@@ -733,6 +807,7 @@ void RidenWeb::setup() {
 #ifdef USE_OTA_STATE_LISTENER
   ota::get_global_ota_callback()->add_global_state_listener(this);
 #endif
+  this->load_hotspot_();
   // CLOEXEC: a host OTA re-execs the binary, which must be able to listen again.
   this->listen_fd_ = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
   int one = 1;

@@ -10,7 +10,7 @@ Home Assistant entities, the front-panel keypad, polling and reporting, and the 
 |---|---|
 | Sensors | Output voltage / current / power, input voltage, internal and probe temperature, battery voltage, charge (Ah), energy (Wh) |
 | Controls | Voltage setpoint, current setpoint, OVP limit, OCP limit, backlight (0–5), output on/off, buzzer, output on power-up, boot logo, confirm preset recall, keep output on at recall, preset M1–M9 recall, sync clock, remote control (keypad lock), HA reporting interval |
-| Status | Status (`Off`/`CV`/`CC`/`OVP`/`OCP`/`Disconnected`/`Front panel`), constant current, OVP/OCP tripped, keypad locked, battery mode, PSU connected |
+| Status | Status (`Off`/`CV`/`CC`/`OVP`/`OCP`/`Disconnected`/`Front panel`/`Setup mode`), constant current, OVP/OCP tripped, keypad locked, battery mode, PSU connected |
 | Diagnostics | Model, firmware version, serial number, WiFi signal, IP |
 
 ## Front-panel keypad lock
@@ -41,6 +41,11 @@ read per interval: PSU Connected, model and serial stay current, Status stays
 `Front panel` and readings stay paused. The catch: **each check locks the PSU keypad
 for about 3 s**. Set it in the web UI's Dongle tab, with the Home Assistant
 select **Released Check**, or as the default with `released_check:`.
+
+In **setup mode** (the dongle has no network and runs its setup hotspot, see
+[Hotspot](setup.md#hotspot)) the keypad is released too, and the PSU is checked once a
+minute whatever Released Check says. Status reads `Setup mode`. Remote control can't be
+turned on until the network is back; then it returns to the mode from before.
 
 ## Polling speed and Home Assistant reporting
 

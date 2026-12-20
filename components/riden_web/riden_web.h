@@ -7,6 +7,7 @@
 #include "esphome/core/component.h"
 #include "esphome/core/defines.h"
 #include "esphome/core/helpers.h"
+#include "esphome/core/preferences.h"
 #include "esphome/components/riden/riden.h"
 #ifdef USE_UPDATE
 #include "esphome/components/update/update_entity.h"
@@ -118,6 +119,8 @@ class RidenWeb : public Component,
 #endif
 
   const std::string &get_base_path() const { return this->base_path_; }
+  // An own hotspot password is stored (it unlocks PSU access over the hotspot).
+  bool hotspot_own_password() const { return this->hotspot_password_[0] != '\0'; }
   const char *get_username() const { return this->username_; }
   const char *get_password() const { return this->password_; }
 
@@ -141,6 +144,9 @@ class RidenWeb : public Component,
   // False for a browser request (it has an Origin) that did not address the dongle by its own
   // name or IP address: blocks DNS rebinding against the API and MCP endpoints.
   bool origin_allowed_(const HttpRequest &request) const;
+  // The own hotspot password, stored on the dongle; applied to the AP before WiFi starts.
+  void load_hotspot_();
+  void save_hotspot_(const std::string &password);
   void dongle_info_(DongleInfo &info);
   void execute_(const Command &command);
   void refresh_firmware_();
@@ -159,6 +165,8 @@ class RidenWeb : public Component,
   uint16_t port_{80};
   uint32_t boot_id_{0};  // random, picked in setup()
   McpConfig mcp_;
+  char hotspot_password_[64]{};  // "" = the public setup password
+  ESPPreferenceObject hotspot_pref_;
 #ifdef USE_ESP32
   void *worker_{nullptr};               // TaskHandle_t of the request worker
   void *volatile worker_job_{nullptr};  // the WorkerJob being handled

@@ -2,6 +2,8 @@
 // Kept free of framework dependencies so it can be unit-tested on the host.
 #pragma once
 
+#include <cstring>
+
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -300,10 +302,18 @@ inline int released_check_index(uint32_t seconds) {
   return -1;
 }
 
+// The setup hotspot's password (published in the docs). While the dongle's hotspot runs with it, or
+// open, it is in setup mode: nothing reaches the PSU. An own password unlocks the hotspot.
+static const char *const SETUP_HOTSPOT_PASSWORD = "ridenpsu";
+inline bool hotspot_password_public(const char *password, size_t len) {
+  return len == 0 || (len == 8 && memcmp(password, SETUP_HOTSPOT_PASSWORD, 8) == 0);
+}
+
 struct Snapshot {
   bool online{false};
   bool model_detected{false};
   bool paused{false};  // remote control paused so the PSU keypad can be used
+  bool setup_mode{false};  // the hotspot runs with the public password: no PSU access
   ModelInfo model{model_from_id(0)};
   uint16_t regs[REGISTER_CACHE_SIZE]{};
   bool valid[REGISTER_CACHE_SIZE]{};

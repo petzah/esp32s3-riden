@@ -84,6 +84,7 @@ td input{max-width:110px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--bad);color:#fff;padding:10px 16px;border-radius:8px;display:none;max-width:90vw}
 #toast.info{background:var(--fg);color:var(--bg)}
 .hidden{display:none!important}
+.setup .psuonly{display:none!important}
 .banner{background:var(--cc);color:#fff;padding:8px 16px;font-size:14px}
 input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);width:100%;min-width:0}
 @media (max-width:560px){.chartbar .legend{width:100%}.readouts{grid-template-columns:1fr 1fr}.field{grid-template-columns:90px 1fr auto}nav{margin-left:0;width:100%}}
@@ -97,21 +98,22 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
   <span id="conn">connecting…</span>
   <span id="ver" class="ver"></span>
   <nav id="tabs">
-    <button data-tab="control" class="active">Control</button>
-    <button data-tab="presets">Presets</button>
-    <button data-tab="settings">Settings</button>
+    <button data-tab="control" class="active psuonly">Control</button>
+    <button data-tab="presets" class="psuonly">Presets</button>
+    <button data-tab="settings" class="psuonly">Settings</button>
     <button data-tab="dongle">Dongle</button>
   </nav>
 </header>
 
-<div id="apbanner" class="banner hidden">The dongle is in WiFi setup mode (own hotspot).
-  Set the WiFi network under <b>Dongle</b>, or keep using this page over the hotspot.</div>
+<div id="setupbanner" class="banner hidden">Setup mode: the dongle has no WiFi network and runs its setup
+  hotspot, so the PSU can't be used. Enter a WiFi network below, or set your own hotspot password to use
+  the PSU over the hotspot.</div>
 
-<div id="localbanner" class="banner hidden">Keypad unlocked: the dongle has stopped talking to the PSU, so the
+<div id="localbanner" class="banner hidden psuonly">Keypad unlocked: the dongle has stopped talking to the PSU, so the
   PSU releases its keypad lock within about 3 s. Readings here and in Home Assistant are paused.
   <b>Take over and Lock keypad</b>, or changing any setting, resumes remote control.</div>
 
-<main id="tab-control">
+<main id="tab-control" class="psuonly">
   <section class="card">
     <div class="readouts">
       <div class="ro"><div class="lbl">Voltage</div><div class="val" id="v">–<span class="unit">V</span></div></div>
@@ -171,7 +173,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
   <div id="tip"></div>
 </main>
 
-<main id="tab-presets" class="hidden">
+<main id="tab-presets" class="hidden psuonly">
   <section class="card">
     <h2>Stored presets</h2>
     <table>
@@ -183,7 +185,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
   </section>
 </main>
 
-<main id="tab-settings" class="hidden">
+<main id="tab-settings" class="hidden psuonly">
   <section class="card">
     <h2>Power supply</h2>
     <div class="toggle"><div>Key beep<small>Buzzer on key presses</small></div><label class="sw"><input type="checkbox" data-flag="buzzer"><span></span></label></div>
@@ -199,7 +201,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
 
 <main id="tab-dongle" class="hidden">
   <div class="grid2">
-    <section class="card">
+    <section class="card psuonly">
       <h2>PSU link</h2>
       <div class="field"><label for="addr">Address</label><input type="number" id="addr" min="1" max="247" step="1"><span></span></div>
       <div class="field"><label for="baud">Baud rate</label>
@@ -211,7 +213,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         115200 baud; slow baud rates need longer. How often Home Assistant gets the readings is set under <b>Home Assistant</b>.</p>
       <p class="note" id="linknote"></p>
     </section>
-    <section class="card">
+    <section class="card psuonly">
       <h2>Status</h2>
       <dl>
         <dt>Dongle firmware</dt><dd id="dversion">–</dd>
@@ -238,9 +240,22 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
       <div class="field"><label for="psk">Password</label><input type="password" id="psk" maxlength="64" autocomplete="new-password"><span></span></div>
       <div class="row"><button class="b" id="wifisave">Save &amp; connect</button></div>
       <p class="note">The dongle stores the network and reconnects. If it can't connect, it opens its own
-        hotspot again after about a minute; this page then stays reachable at <code>http://192.168.4.1/psu/</code>.</p>
+        hotspot again after about a minute (see <b>Hotspot</b>).</p>
     </section>
-    <section class="card" id="fwcard">
+    <section class="card" id="hotspotcard">
+      <h2>Hotspot</h2>
+      <dl style="margin-bottom:12px">
+        <dt>Password</dt><dd id="hspw">–</dd>
+        <dt>Hotspot</dt><dd id="hsactive">–</dd>
+      </dl>
+      <div class="field"><label for="appsk">Own password</label><input type="password" id="appsk" maxlength="63" autocomplete="new-password"><span></span></div>
+      <div class="row"><button class="b" id="apsave">Set own password</button><button class="b ghost" id="apreset">Back to ridenpsu</button></div>
+      <p class="note">The dongle opens its own hotspot when it has no WiFi network. With the default password
+        <code>ridenpsu</code> it is only for setting up WiFi: the PSU can't be used over it, and the dongle leaves the
+        keypad free, reading the PSU once a minute. With your own password (8–63 characters) the hotspot gives full
+        access to the PSU, also with no network at all. The dongle restarts to apply a change.</p>
+    </section>
+    <section class="card psuonly" id="fwcard">
       <h2>Firmware</h2>
       <dl style="margin-bottom:12px">
         <dt>Installed</dt><dd id="fwcur">–</dd>
@@ -254,7 +269,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         Home Assistant pairing are kept; the dongle restarts (about 30 s). Also available in Home Assistant as
         the <b>Firmware</b> update.</p>
     </section>
-    <section class="card">
+    <section class="card psuonly">
       <h2>Home Assistant</h2>
       <div class="field"><label for="hareport">Reporting</label>
         <select id="hareport"><option value="0">Off</option><option value="1">1s</option><option value="10">10s</option>
@@ -264,7 +279,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         sent at once. Also available in Home Assistant as <b>HA Reporting</b>. Stored on the dongle.</p>
       <p class="note" id="hapair"></p>
     </section>
-    <section class="card">
+    <section class="card psuonly">
       <h2>Keypad released</h2>
       <div class="field"><label for="relcheck">PSU check</label>
         <select id="relcheck"><option value="0">Off</option><option value="10">10s</option>
@@ -455,11 +470,19 @@ function render(s) {
   $("uptime").textContent = duration(s.dongle.uptime);
   renderFirmware(s);
   $("rssi").textContent = s.dongle.rssi === null ? "–" : s.dongle.rssi + " dBm";
-  const w = s.wifi;
+  const w = s.wifi, setup = !!s.setup_mode;
+  if (setup && !document.body.classList.contains("setup"))
+    document.querySelector('#tabs button[data-tab="dongle"]').click();  // the only tab in setup mode
+  document.body.classList.toggle("setup", setup);
+  $("setupbanner").classList.toggle("hidden", !setup);
   $("wificard").classList.toggle("hidden", !w);
-  $("apbanner").classList.toggle("hidden", !(w && w.ap && !w.connected));
+  const hs = s.hotspot || {};
+  $("hspw").textContent = hs.own_password ? "own password: full PSU access over the hotspot"
+    : "default (ridenpsu): WiFi setup only";
+  $("hsactive").textContent = hs.active ? "on" : "off (the dongle is on a network)";
   if (w) {
-    $("wifistatus").textContent = w.connected ? "connected" : (w.ap ? "setup hotspot active" : "connecting…");
+    $("wifistatus").textContent = w.connected ? "connected"
+      : w.ap ? (s.hotspot && s.hotspot.own_password ? "own hotspot active" : "setup hotspot active") : "connecting…";
     $("wifissid").textContent = w.ssid || "–";
     $("wifiip").textContent = w.ip || "–";
   }
@@ -822,6 +845,18 @@ $("linkreset").onclick = async () => {
   if (await post("link", {reset: 1})) { dirty.delete($("addr")); dirty.delete($("baud")); dirty.delete($("pollms")); toast("Back to firmware defaults", true); }
 };
 
+$("apsave").onclick = async () => {
+  const pw = $("appsk").value;
+  if (pw.length < 8 || pw.length > 63) { toast("The hotspot password must be 8 to 63 characters"); return; }
+  if (pw === "ridenpsu") { toast("Choose a password other than ridenpsu"); return; }
+  if (!confirm("Set this hotspot password? With it, anyone who knows it can use the PSU over the hotspot. The dongle restarts.")) return;
+  if (await post("wifi", {ap_password: pw})) { $("appsk").value = ""; toast("Saved — the dongle restarts", true); }
+};
+$("apreset").onclick = async () => {
+  if (!confirm("Back to the default hotspot password ridenpsu (WiFi setup only, no PSU access)? The dongle restarts.")) return;
+  if (await post("wifi", {ap_password_reset: 1})) toast("Saved — the dongle restarts", true);
+};
+
 $("wifisave").onclick = async () => {
   const ssid = $("ssid").value.trim();
   if (!ssid) { toast("Enter the network name"); return; }
@@ -834,17 +869,7 @@ $("wifisave").onclick = async () => {
 
 document.querySelectorAll("#range button").forEach(b => b.onclick = () => {
   range = +b.dataset.s;
-  $("wifisave").onclick = async () => {
-  const ssid = $("ssid").value.trim();
-  if (!ssid) { toast("Enter the network name"); return; }
-  if (!confirm("Switch the dongle to WiFi network \"" + ssid + "\"? The connection to this page will drop while it reconnects.")) return;
-  if (await post("wifi", {ssid: ssid, password: $("psk").value})) {
-    $("psk").value = "";
-    toast("Saved — the dongle is connecting to " + ssid, true);
-  }
-};
-
-document.querySelectorAll("#range button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll("#range button").forEach(x => x.classList.toggle("active", x === b));
   drawChart();
 });
 $("clear").onclick = () => {

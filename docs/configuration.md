@@ -10,8 +10,10 @@ Building your own image and the YAML options of the `riden` and `riden_web` comp
 accepts only images signed with the project's key, so your own build has to be
 flashed over USB once. After that it updates as you configure it:
 
-- **Personal options** (a hotspot password, a compiled-in network, a web login):
-  see `secrets.yaml.example` and the comments in `riden.yaml`.
+- **Personal options** (a compiled-in network or hotspot password, a web login): see
+  `secrets.yaml.example` and the comments in `riden.yaml`. A hotspot password other than
+  `ridenpsu` counts as your own: it gives full PSU access over the hotspot (see
+  [Hotspot](setup.md#hotspot)). The Dongle tab can set one at runtime, without a build.
 - **Your own signing keys:**
   1. Create them with `espsecure generate-signing-key --version 2 --scheme rsa3072 key.pem`.
   2. Replace the digests under `signed_ota_verification` with those of your keys.
@@ -88,6 +90,24 @@ Notes:
   [Updates](setup.md#updates)), however they arrive. The HTTP firmware upload that the
   captive portal brings along is switched off (`riden_web` sets ESPHome's
   `USE_WEBSERVER_OTA_DISABLED` flag when `web_server` isn't used).
-- The page is also always available at `/psu/`. While the dongle's setup hotspot
-  is active, ESPHome's WiFi setup page takes over `/` (phones need that for the
-  sign-in popup), but the PSU page stays at `http://192.168.4.1/psu/`.
+- The page is also always available at `/psu/`. While the dongle's hotspot with the
+  public password `ridenpsu` is up (setup mode), ESPHome's WiFi setup page takes over `/`
+  (phones need that for the sign-in popup). The page at `/psu/` then shows only the WiFi and
+  Hotspot settings, and every PSU request is refused. With an own hotspot password the
+  hotspot is for using the PSU, so the page also takes `/` there.
+
+## Hotspot next to the network
+
+The release firmware opens its hotspot only while it has no network. To keep it on all the
+time, next to the network (AP+STA, ESP32 only), build your own image with:
+
+```yaml
+wifi:
+  ap:
+    ap_mode: ALWAYS_ON
+    password: !secret fallback_ap_password   # your own, 8-63 characters, not ridenpsu
+```
+
+With your own password (in the YAML, or set later in the Dongle tab), the PSU is usable over
+both the network and the hotspot. Keep it private: anyone within range who knows it can use
+the PSU. With `ridenpsu` such a build would be in setup mode all the time.

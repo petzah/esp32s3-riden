@@ -2,6 +2,23 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+### Hotspot: password and setup mode
+- The dongle's hotspot is no longer open: its password is **`ridenpsu`**.
+- **Setup mode:** while the hotspot runs with that public password (first setup, after a
+  factory reset, or when the network has been gone for a minute), the PSU can't be used at
+  all. The page at `192.168.4.1/psu/` shows only the WiFi and Hotspot settings. Every PSU
+  request, the REST API and MCP answer 403, and Home Assistant API writes, remote control and
+  clock sync are refused. The dongle releases the keypad and reads the PSU once a minute.
+  When the network is back, it returns to its previous mode. Status shows `Setup mode`.
+- **Own hotspot password** (Dongle → Hotspot, 8–63 characters, stored on the dongle): the
+  hotspot becomes "Riden PSU xxxxxx" with full PSU access, at `http://192.168.4.1/`. This is for
+  use without any network. AP+STA (hotspot next to the network) is documented for your own
+  build (`ap_mode: ALWAYS_ON`).
+- The dongle no longer restarts every 15 minutes when no Home Assistant is connected
+  (`api: reboot_timeout: 0s`).
+
 ## 2.2.1 – 2026-12-20
 
 - REST API and MCP request bodies are parsed with ArduinoJson (7.4.3, ESPHome's JSON library,

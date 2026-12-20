@@ -9,6 +9,9 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
+#ifdef USE_WIFI
+#include "esphome/components/wifi/wifi_component.h"
+#endif
 
 namespace esphome {
 namespace riden {
@@ -144,8 +147,10 @@ void Riden::dump_config() {
 void Riden::update() {
   if (this->paused_) {
     // Keypad released: stay silent, apart from the optional check that the PSU answers.
-    if (this->released_check_s_ != 0 && this->queue_.empty() &&
-        (this->last_check_ == 0 || millis() - this->last_check_ >= this->released_check_s_ * 1000)) {
+    // In setup mode always every setup_check_s, whatever Released Check says.
+    const uint32_t check_s = this->setup_mode_ ? this->setup_check_s_ : this->released_check_s_;
+    if (check_s != 0 && this->queue_.empty() &&
+        (this->last_check_ == 0 || millis() - this->last_check_ >= check_s * 1000)) {
       this->last_check_ = std::max<uint32_t>(millis(), 1);
       this->enqueue_poll_(RequestKind::INFO);
     }
@@ -213,6 +218,11 @@ void Riden::enqueue_poll_(RequestKind kind) {
 }
 
 void Riden::enqueue_write_(uint16_t start, std::vector<uint16_t> values) {
+  if (this->setup_mode_) {
+    ESP_LOGW(TAG, "Setup mode: write to register %u refused (no PSU access while the setup hotspot is up)", start);
+    this->notify_listeners_();  // controls show the PSU's value again
+    return;
+  }
   if (this->paused_) {
     ESP_LOGI(TAG, "Write to register %u: resuming remote control", start);
     this->set_remote_control(true);
@@ -277,6 +287,10 @@ bool Riden::write_protection(bool current, float value) {
 
 void Riden::sync_clock() {
 #ifdef USE_TIME
+  if (this->setup_mode_) {
+    this->clock_sync_pending_ = true;  // a write: runs once setup mode has ended
+    return;
+  }
   if (this->time_ == nullptr) {
     ESP_LOGW(TAG, "Clock sync requested but no time_id is configured");
     return;
@@ -332,6 +346,18 @@ void Riden::send_(Request &request) {
 
 void Riden::loop() {
   const uint32_t now = millis();
+#if defined(USE_WIFI) && defined(USE_WIFI_AP)
+  if (now - this->last_setup_poll_ >= 1000) {
+    this->last_setup_poll_ = now;
+    auto *wifi = wifi::global_wifi_component;
+    if (wifi != nullptr) {
+      const auto ap = wifi->get_ap();
+      const bool setup = wifi->is_ap_active() && hotspot_password_public(ap.get_password().c_str(), ap.get_password().size());
+      if (setup != this->setup_mode_)
+        this->set_setup_mode(setup);
+    }
+  }
+#endif
 
   if (!this->busy_) {
     if (!this->queue_.empty() && now - this->last_done_ >= this->turnaround_time_)
@@ -484,7 +510,7 @@ void Riden::set_online_(bool online) {
         v = false;
     }
     this->queue_.clear();
-    this->publish_unavailable_(this->paused_ ? "Front panel" : "Disconnected");
+    this->publish_unavailable_(this->paused_ ? this->paused_status_() : "Disconnected");
   }
   if (this->connected_ != nullptr)
     this->connected_->publish_state(online);
@@ -523,6 +549,12 @@ void Riden::on_ota_global_state(ota::OTAState state, float progress, uint8_t err
 void Riden::set_remote_control(bool enabled) {
   if (enabled != this->paused_)
     return;  // already in that mode
+  if (enabled && this->setup_mode_) {
+    ESP_LOGW(TAG, "Setup mode: remote control stays off until the dongle is on a network (or has its own "
+                  "hotspot password)");
+    this->notify_listeners_();  // the Remote Control switch shows off again
+    return;
+  }
   {
     LockGuard guard(this->state_mutex_);
     this->paused_ = !enabled;
@@ -533,13 +565,45 @@ void Riden::set_remote_control(bool enabled) {
     // Drop pending requests; a transaction already in flight finishes normally.
     while (this->queue_.size() > (this->busy_ ? 1u : 0u))
       this->queue_.pop_back();
-    this->publish_unavailable_("Front panel");
+    this->publish_unavailable_(this->paused_status_());
   } else {
     ESP_LOGI(TAG, "Remote control resumed");
     this->consecutive_failures_ = 0;
     this->enqueue_poll_(this->model_detected_ ? RequestKind::STATUS : RequestKind::INFO);
     if (this->model_detected_)
       this->enqueue_poll_(RequestKind::BATTERY);
+  }
+  this->notify_listeners_();
+}
+
+void Riden::set_setup_mode(bool active) {
+  if (active == this->setup_mode_)
+    return;
+  if (active) {
+    this->remote_before_setup_ = !this->paused_;
+    if (!this->paused_)
+      this->set_remote_control(false);
+    {
+      LockGuard guard(this->state_mutex_);
+      this->setup_mode_ = true;
+    }
+    this->last_check_ = std::max<uint32_t>(millis(), 1);
+    ESP_LOGW(TAG, "Setup mode (hotspot with the public password): no PSU access; keypad released, "
+                  "PSU checked every %" PRIu32 " s",
+             this->setup_check_s_);
+    if (this->status_ != nullptr)
+      this->status_->publish_state(this->paused_status_());
+  } else {
+    {
+      LockGuard guard(this->state_mutex_);
+      this->setup_mode_ = false;
+    }
+    ESP_LOGI(TAG, "Setup mode ended: remote control %s, as before", this->remote_before_setup_ ? "on" : "off");
+    if (this->remote_before_setup_) {
+      this->set_remote_control(true);
+    } else if (this->status_ != nullptr) {
+      this->status_->publish_state(this->paused_status_());
+    }
   }
   this->notify_listeners_();
 }
@@ -713,6 +777,7 @@ void Riden::snapshot(Snapshot &out) {
   out.online = this->online_;
   out.model_detected = this->model_detected_;
   out.paused = this->paused_;
+  out.setup_mode = this->setup_mode_;
   out.model = this->model_;
   memcpy(out.regs, this->regs_, sizeof(out.regs));
   memcpy(out.valid, this->valid_, sizeof(out.valid));

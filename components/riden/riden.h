@@ -132,6 +132,14 @@ class Riden : public PollingComponent,
 #endif
   bool is_remote_control() const { return !this->paused_; }
 
+  // Setup mode: the dongle's hotspot is up with the public password (SETUP_HOTSPOT_PASSWORD). Then
+  // nothing reaches the PSU: the keypad is released and the PSU only checked every setup_check_s,
+  // and every write, clock sync and remote control resume is refused. Ending it restores the remote
+  // control mode from before. Detected from WiFi once a second; public for tests.
+  void set_setup_mode(bool active);
+  bool is_setup_mode() const { return this->setup_mode_; }
+  void set_setup_check_interval(uint32_t seconds) { this->setup_check_s_ = seconds != 0 ? seconds : 1; }
+
   // Thread-safe copy of the current state (for the web UI, which runs in the HTTP task).
   void snapshot(Snapshot &out);
 
@@ -229,6 +237,11 @@ class Riden : public PollingComponent,
   bool online_{false};
   bool model_detected_{false};
   bool paused_{false};
+  bool setup_mode_{false};
+  bool remote_before_setup_{false};
+  uint32_t setup_check_s_{60};
+  uint32_t last_setup_poll_{0};
+  const char *paused_status_() const { return this->setup_mode_ ? "Setup mode" : "Front panel"; }
   bool clock_sync_pending_{false};
   ModelInfo model_{model_from_id(0)};
   uint16_t regs_[REGISTER_CACHE_SIZE]{};

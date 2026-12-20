@@ -32,6 +32,7 @@ struct Command {
     SET_HA_REPORT,  // Home Assistant reporting interval (`report_s`, 0 = off)
     SET_RELEASED_CHECK,  // check interval while the keypad is released (`report_s`, 0 = off)
     SET_WIFI,    // store new WiFi credentials and reconnect
+    SET_AP_PASSWORD,  // store the own hotspot password (`password`, "" = back to the public one) and restart
     SET_REMOTE,  // `flag`: true = remote control (keypad locked), false = paused (keypad usable)
     FW_CHECK,    // look for a newer firmware release now
     FW_INSTALL,  // download and install the newer release (the dongle restarts)
@@ -200,6 +201,7 @@ struct DongleInfo {
   std::string ssid{};
   std::string ip{};
   uint32_t boot_id{0};  // random, new at every start: the page reloads when it changes
+  bool hotspot_own_password{false};  // an own hotspot password is set (else the public setup one)
 };
 
 // Firmware updates (from the release manifest) and Home Assistant pairing.
@@ -455,6 +457,16 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
   j.boolean(fw.encryption);
   j.key("paired");
   j.boolean(fw.ha_paired);
+  j.end_object();
+
+  j.key("setup_mode");
+  j.boolean(s.setup_mode);
+  j.key("hotspot");
+  j.begin_object();
+  j.key("own_password");
+  j.boolean(dongle.hotspot_own_password);
+  j.key("active");
+  j.boolean(dongle.ap_active);
   j.end_object();
 
   j.key("wifi");
@@ -751,7 +763,43 @@ inline bool parse_link(const ParamGetter &get, const Snapshot &s, std::vector<Co
 
 // Validates a POST to api/wifi: ssid (1-32 bytes) and password (empty for an
 // open network, else 8-64 characters as WPA2 requires).
+// Validates a POST to api/wifi:
+//   ssid (1-32 bytes) and password (empty for an open network, else 8-64 characters as WPA2 requires), or
+//   ap_password: the dongle's own hotspot password (8-63 printable characters, not the public one), or
+//   ap_password_reset=1: back to the public setup password.
+// The hotspot password can be stored on builds without WiFi too (the host test build).
 inline bool parse_wifi(const ParamGetter &get, bool wifi_available, std::vector<Command> &out, std::string &error) {
+  std::string text;
+  if (get("ap_password_reset", text)) {
+    bool b;
+    if (!detail::parse_bool(text, b) || !b) {
+      error = "ap_password_reset must be 1";
+      return false;
+    }
+    Command cmd{Command::SET_AP_PASSWORD};
+    out.push_back(cmd);
+    return true;
+  }
+  if (get("ap_password", text)) {
+    if (text.size() < 8 || text.size() > 63) {
+      error = "the hotspot password must be 8 to 63 characters";
+      return false;
+    }
+    for (char c : text) {
+      if (static_cast<unsigned char>(c) < 0x20 || static_cast<unsigned char>(c) > 0x7e) {
+        error = "the hotspot password may only use printable ASCII characters";
+        return false;
+      }
+    }
+    if (riden::hotspot_password_public(text.c_str(), text.size())) {
+      error = std::string("choose a password other than the public setup password ") + riden::SETUP_HOTSPOT_PASSWORD;
+      return false;
+    }
+    Command cmd{Command::SET_AP_PASSWORD};
+    cmd.password = text;
+    out.push_back(cmd);
+    return true;
+  }
   if (!wifi_available) {
     error = "WiFi is not available on this build";
     return false;

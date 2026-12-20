@@ -12,7 +12,9 @@ software:
 | Home Assistant API | port 6053 | Home Assistant's ESPHome integration (see [Using the dongle](usage.md#entities)) |
 
 Both run on the dongle itself: no extra server, no cloud. Both are also at `/psu/api/v1/` and
-`/psu/mcp`, which keep working while the setup hotspot is active.
+`/psu/mcp`. In setup mode (the dongle's hotspot with the public password `ridenpsu`, see
+[Hotspot](setup.md#hotspot)) both answer 403: they work over the hotspot only with an own hotspot
+password.
 
 The web page's own API (`/api/state`, `/api/set`, …) belongs to the page and may change with it.
 Integrations should use v1. Its names and units stay the same within version 1.
@@ -66,7 +68,7 @@ result. One request applies its fields in a fixed order: setpoints and limits fi
 | Status | Meaning |
 |---|---|
 | 400 | invalid request: unknown field, wrong type, value out of range (the message says which) |
-| 403 | refused browser request (see [Security](#security)) |
+| 403 | refused browser request (see [Security](#security)), or setup mode (see [Hotspot](setup.md#hotspot)) |
 | 404 | no such endpoint or preset slot |
 | 405 | wrong method (the `Allow` header names the right one) |
 | 409 | the PSU can't be reached now: not connected, or remote control is off (`POST api/v1/remote {"enabled":true}`) |

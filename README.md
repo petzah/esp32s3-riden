@@ -86,7 +86,9 @@ Serial number, WiFi network and IP address are masked.
    the PSU ([ESPHome Web](https://web.esphome.io/) works). Each board has its own files:
    [Setup](docs/setup.md).
 4. **WiFi:** ESPHome Web offers it right after flashing; otherwise join the **"Riden PSU Setup xxxxxx"**
-   hotspot.
+   hotspot with the password **`ridenpsu`**. While the dongle runs that setup hotspot, the PSU can't
+   be used over it. With your own hotspot password it can, also without any network:
+   [Hotspot](docs/setup.md#hotspot).
 5. **Home Assistant** (optional) discovers `riden-xxxxxx`: add it.
 6. **Open** `http://riden-xxxxxx.local/`.
 

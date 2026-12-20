@@ -251,6 +251,22 @@ int main(int argc, char **argv) {
   CHECK(!parse_wifi(params({{"ssid", ""}}), true, cmds, err));
   CHECK(!parse_wifi(params({{"ssid", std::string(33, 'x')}}), true, cmds, err));
   CHECK(!parse_wifi(params({{"ssid", "Lab"}}), false, cmds, err));
+  // Own hotspot password: 8-63 printable characters, not the public setup one; storable without WiFi.
+  cmds.clear();
+  CHECK(parse_wifi(params({{"ap_password", "my-bench-psu"}}), false, cmds, err));
+  CHECK(cmds.size() == 1 && cmds[0].type == Command::SET_AP_PASSWORD && cmds[0].password == "my-bench-psu");
+  CHECK(parse_wifi(params({{"ap_password", std::string(63, 'x')}}), true, cmds, err));
+  CHECK(!parse_wifi(params({{"ap_password", "short"}}), true, cmds, err) && err.find("8 to 63") != std::string::npos);
+  CHECK(!parse_wifi(params({{"ap_password", std::string(64, 'x')}}), true, cmds, err));
+  CHECK(!parse_wifi(params({{"ap_password", "ridenpsu"}}), true, cmds, err) && err.find("public") != std::string::npos);
+  CHECK(!parse_wifi(params({{"ap_password", "tab\there"}}), true, cmds, err));
+  CHECK(!parse_wifi(params({{"ap_password", "caf\xc3\xa9-psu-1"}}), true, cmds, err));
+  const size_t before = cmds.size();
+  CHECK(parse_wifi(params({{"ap_password_reset", "1"}}), false, cmds, err));
+  CHECK(cmds.size() == before + 1 && cmds.back().type == Command::SET_AP_PASSWORD && cmds.back().password.empty());
+  CHECK(!parse_wifi(params({{"ap_password_reset", "0"}}), true, cmds, err));
+  CHECK(riden::hotspot_password_public("", 0) && riden::hotspot_password_public("ridenpsu", 8) &&
+        !riden::hotspot_password_public("ridenpsu2", 9));
   DongleInfo winfo{"rd6030", "2026.11.2", "petzah.esp32s3-riden", "1.0.0", 1, true, -50, true, true, false,
                    "Lab \"5G\"", "192.168.1.50"};
   std::string wjson = render_state(s, winfo);

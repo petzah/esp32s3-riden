@@ -2,6 +2,10 @@
 # See docs/development.md#tests.
 esphome:
   name: riden-host-test
+  on_boot:
+    then:
+      # Setup mode checks the PSU every 60 s; the test can't wait that long.
+      - lambda: id(psu).set_setup_check_interval(3);
   project:
     name: "test.riden-host"
     version: "0.0.0-test"
@@ -121,3 +125,9 @@ select:
 button:
   - platform: riden
     sync_clock: {name: Sync Clock}
+  # The host build has no WiFi, so setup mode (hotspot with the public password) can't be
+  # detected: the test switches it with this button.
+  - platform: template
+    name: Test Setup Mode
+    on_press:
+      - lambda: id(psu).set_setup_mode(!id(psu).is_setup_mode());

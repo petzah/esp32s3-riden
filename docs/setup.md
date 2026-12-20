@@ -40,9 +40,10 @@ another board's image. Flash the one that matches your board.
 ## First start
 
 1. **WiFi.** Right after a USB flash, ESPHome Web offers to set WiFi over USB
-   (Improv). Otherwise join the open hotspot **"Riden PSU Setup xxxxxx"**: the setup
-   page pops up (or browse to `http://192.168.4.1/`). Pick the network and enter
-   its password.
+   (Improv). Otherwise join the hotspot **"Riden PSU Setup xxxxxx"** with the password
+   **`ridenpsu`**: the setup page pops up (or browse to `http://192.168.4.1/`). Pick the
+   network and enter its password. To use the dongle without any network, see
+   [Hotspot](#hotspot).
 2. **Home Assistant** (optional). It discovers `riden-xxxxxx` (Settings →
    Devices & services → ESPHome). Add it: Home Assistant creates an encryption
    key and stores it on the dongle. No key needs to be typed. The web UI's Dongle
@@ -58,16 +59,50 @@ the dongle to Home Assistant soon after setup, or leave the API unused.
 | When | How |
 |---|---|
 | Right after flashing over USB | ESPHome Web asks for the network (Improv over USB) |
-| Any time it has no working network | Join the open **"Riden PSU Setup xxxxxx"** hotspot. The setup page pops up, or browse to `http://192.168.4.1/`. Pick the network and enter its password |
+| Any time it has no working network | Join the **"Riden PSU Setup xxxxxx"** hotspot (password `ridenpsu`). The setup page pops up, or browse to `http://192.168.4.1/`. Pick the network and enter its password |
 | Later, from the network | PSU page → **Dongle** → WiFi → *Save & connect* |
 
 - The dongle stores the network itself, so it survives firmware updates.
 - If the network can't be reached for about a minute, the setup hotspot comes
-  back. The PSU page then works over the hotspot at `http://192.168.4.1/psu/`.
-  Home Assistant and the internet are not needed for that.
-- **The hotspot is open**, so anyone nearby can use the PSU page while it is up.
-  To protect it, build your own image with a hotspot password (see
-  [Building your own image](configuration.md#building-your-own-image)).
+  back, and the dongle goes into setup mode until the network is back (see
+  [Hotspot](#hotspot)).
+
+## Hotspot
+
+The dongle opens its own hotspot whenever it has no WiFi network: right after it is
+flashed, after a factory reset, or when its network can't be reached for about a minute.
+What the hotspot allows depends on its password:
+
+| Hotspot password | Name | What works over it |
+|---|---|---|
+| `ridenpsu` (default, published here) | Riden PSU Setup xxxxxx | **Setup mode:** only WiFi and hotspot settings |
+| Your own (8–63 characters) | Riden PSU xxxxxx | Everything: PSU page, REST API and MCP, at `http://192.168.4.1/` |
+
+**Setup mode** keeps a public hotspot from becoming a way into your PSU:
+
+- The PSU page at `http://192.168.4.1/psu/` shows only the WiFi and Hotspot settings.
+  Everything else is refused, the REST API and MCP included (403), and so is control from
+  the Home Assistant API: writes, turning remote control on, clock sync.
+- The dongle releases the PSU's keypad and reads the PSU only once a minute, to keep its
+  model and connection status current. The front panel stays usable (each check locks it
+  for about 3 s).
+- When the network is back, setup mode ends by itself. Remote control returns to what it
+  was before: if the dongle was controlling the PSU, it takes over again.
+
+**Your own hotspot password** is set in the PSU page: **Dongle → Hotspot → Set own
+password**, also in setup mode. It is stored on the dongle, and the dongle restarts to apply
+it. **Back to ridenpsu** undoes it, and so does a factory reset. Anyone who knows your
+password can use the PSU over the hotspot, so choose it like a WiFi password.
+
+**Use without any network (standalone):** on a dongle that has never been given a network
+(a new one, or after a [factory reset](#factory-reset)), join "Riden PSU Setup xxxxxx" with
+`ridenpsu` and open `http://192.168.4.1/psu/`. Skip the WiFi settings, and set your own
+hotspot password. After the restart, join "Riden PSU xxxxxx" with your password: the PSU
+page is at `http://192.168.4.1/`. With no network configured, the hotspot stays on. Home
+Assistant isn't needed, and the dongle doesn't restart when none connects.
+
+**Hotspot and network at the same time** takes your own build: see
+[Hotspot next to the network](configuration.md#hotspot-next-to-the-network).
 
 ## Updates
 

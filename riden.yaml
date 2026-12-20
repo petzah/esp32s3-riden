@@ -90,6 +90,9 @@ logger:
 # encrypted with it. A factory reset (below) removes it.
 api:
   encryption: {}
+  # Don't restart when no Home Assistant is connected (ESPHome's default is after 15 min):
+  # the dongle also works without it, over the web page, the REST API or its own hotspot.
+  reboot_timeout: 0s
 
 ota:
   # ESPHome OTA (dashboard / CLI), encrypted with the key Home Assistant set.
@@ -123,17 +126,23 @@ factory_reset:
 
 # WiFi is configured on the device, not compiled in:
 #  - right after the USB flash, ESPHome Web / Home Assistant offer to set it (Improv), or
-#  - join the open "${friendly_name} Setup xxxxxx" hotspot; the setup page opens by itself
-#    (or browse to http://192.168.4.1/), or
+#  - join the "${friendly_name} Setup xxxxxx" hotspot (password ridenpsu); the setup page opens
+#    by itself (or browse to http://192.168.4.1/), or
 #  - later: the Dongle tab of the PSU page.
 # Credentials stored this way survive firmware updates. The hotspot comes back if the
-# network can't be reached for a minute; the PSU page stays at http://192.168.4.1/psu/.
+# network can't be reached for a minute.
+# Setup mode: while the hotspot runs with the public password ridenpsu, the PSU can't be used
+# at all (only WiFi and hotspot settings at http://192.168.4.1/psu/), and the dongle leaves the
+# keypad free, reading the PSU once a minute. An own hotspot password, set in the Dongle tab and
+# stored on the dongle, makes the hotspot "Riden PSU xxxxxx" with full PSU access: for use
+# without any network.
 wifi:
   # The dongle sits inside a metal case: favour link stability over power saving.
   power_save_mode: none
-  # Open hotspot (named at boot, see on_boot above). Anyone nearby can use the PSU page
-  # while it is up: right after setup, or when the network is lost for a minute.
-  ap: {}
+  # Setup hotspot (named at boot, see on_boot above). ridenpsu is public (it's in the docs):
+  # with it the hotspot only sets up WiFi. The Dongle tab can set an own password at runtime.
+  ap:
+    password: ridenpsu
   # To compile in a network instead, uncomment (it then replaces any network set on
   # the device after each config change):
   # ssid: !secret wifi_ssid

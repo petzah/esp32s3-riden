@@ -799,6 +799,116 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
             break
     c.check(status == 202 and st["output"]["enabled"] is False and st["output"]["mode"] == "OFF", "output off via the API")
 
+    print("Setup mode (hotspot with the public password):")
+    from aioesphomeapi import APIClient as _SetupClient
+
+    sc = _SetupClient("127.0.0.1", API_PORT, None)
+    for _ in range(50):
+        try:
+            await sc.connect(login=True)
+            break
+        except Exception:  # noqa: BLE001 - the device may still be starting
+            await asyncio.sleep(0.2)
+    s_ents, _ = await sc.list_entities_services()
+    s_by = {e.name: e for e in s_ents}
+    s_states = {}
+    sc.subscribe_states(lambda st: s_states.__setitem__(st.key, st))
+
+    def s_value(name):
+        st = s_states.get(s_by[name].key)
+        return None if st is None else st.state
+
+    async def s_wait(pred, timeout=8.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if pred():
+                return True
+            await asyncio.sleep(0.2)
+        return pred()
+
+    def toggle_setup():
+        sc.button_command(s_by["Test Setup Mode"].key)
+
+    st = state()
+    c.check(not st["paused"] and st["online"] and st["setup_mode"] is False, "starts under remote control, not in setup mode")
+    toggle_setup()
+    c.check(await s_wait(lambda: s_value("Status") == "Setup mode"), f"Status shows 'Setup mode' ({s_value('Status')})")
+    c.check(await s_wait(lambda: s_value("Remote Control") is False), "keypad released (Remote Control off)")
+    status, _, raw = http("GET", "/api/state")
+    st = json.loads(raw)
+    c.check(status == 200 and st["setup_mode"] is True and st["paused"] is True, "/api/state answers, setup_mode: true")
+    c.check(st["info"]["model"] is None and st["output"]["voltage"] is None and st["info"]["serial"] is None
+            and all(p is None for p in st["presets"]), "...without any PSU data (model, readings, serial, presets)")
+    c.check(st["firmware"]["latest"] is None, "...and without firmware details")
+    status, _, raw = http("GET", "/")
+    c.check(status == 200 and gzip.decompress(raw).startswith(b"<!DOCTYPE html>"), "the page itself still loads (WiFi and hotspot settings)")
+    for method, path in [("POST", "/api/set?output=1"), ("POST", "/api/preset?n=1&v=1&i=1&ovp=2&ocp=2"),
+                         ("POST", "/api/link?interval=500"), ("GET", "/api/history"), ("POST", "/api/firmware?check=1"),
+                         ("GET", "/api/v1/status"), ("POST", "/api/v1/output?enabled=true"), ("GET", "/psu/api/v1/info")]:
+        status, _, raw = http(method, path)
+        c.check(status == 403 and b"setup mode" in raw, f"{method} {path}: 403 setup mode")
+    status, _, r = mcp("tools/list")
+    c.check(status == 403, "MCP: 403")
+    status, _, raw = http("POST", "/api/wifi?ap_password=short")
+    c.check(status == 400, "WiFi/hotspot settings stay usable (a bad value gets 400, not 403)")
+    writes0 = sim_log.read_text().count("write")
+    sc.number_command(s_by["Voltage Setpoint"].key, 7.0)
+    sc.switch_command(s_by["Output"].key, True)
+    sc.switch_command(s_by["Remote Control"].key, True)
+    sc.button_command(s_by["Sync Clock"].key)
+    await asyncio.sleep(2.5)
+    c.check(sim_log.read_text().count("write") == writes0, "HA writes (setpoint, output, clock) reach nothing")
+    c.check(s_value("Remote Control") is False, "HA can't turn remote control back on")
+    toggle_setup()
+    c.check(await s_wait(lambda: s_value("Remote Control") is True), "leaving setup mode: remote control on again, as before")
+    ok_ = await s_wait(lambda: state()["online"] and not state()["setup_mode"] and state()["output"]["voltage"] is not None)
+    c.check(ok_ and s_value("Status") in ("Off", "CV", "CC"), f"readings back, Status {s_value('Status')}")
+    status, _ = api("GET", "status")
+    c.check(status == 200, "REST API answers again")
+
+    # From a released keypad: setup mode then reads the PSU only every setup_check (3 s here).
+    http("POST", "/api/set?remote=0")
+    await s_wait(lambda: state()["paused"])
+    await asyncio.sleep(1.0)
+    ok0 = state()["link"]["ok"]
+    toggle_setup()
+    await asyncio.sleep(10)
+    toggle_setup()
+    await asyncio.sleep(0.5)
+    st = state()
+    n = st["link"]["ok"] - ok0
+    c.check(2 <= n <= 5, f"while in setup mode: {n} PSU reads in 10 s (one check every 3 s, no polling)")
+    c.check(st["paused"] and not st["setup_mode"], "it started released, so it stays released afterwards")
+    http("POST", "/api/set?remote=1")
+    await s_wait(lambda: state()["online"] and not state()["paused"])
+
+    print("Own hotspot password:")
+    st = state()
+    c.check(st["hotspot"] == {"own_password": False, "active": False}, f"default: public setup password ({st['hotspot']})")
+    for bad, why in [("short", "too short"), ("ridenpsu", "the public password"), ("x" * 64, "too long")]:
+        status, _, raw = http("POST", "/api/wifi?ap_password=" + bad)
+        c.check(status == 400, f"refused: {why}")
+    status, _, raw = http("POST", "/api/wifi?ap_password=bench-psu-42")
+    c.check(status == 200 and state()["hotspot"]["own_password"] is True, "own password set")
+    c.check("bench-psu-42" not in raw.decode() and "bench-psu-42" not in json.dumps(state()), "never shown back")
+    await sc.disconnect()
+    restart_device()
+    await asyncio.sleep(1.5)
+    c.check(state()["hotspot"]["own_password"] is True, "stored: still set after a restart")
+    status, _, _ = http("POST", "/api/wifi?ap_password_reset=1")
+    c.check(status == 200 and state()["hotspot"]["own_password"] is False, "reset to the public setup password")
+    for _ in range(40):
+        st = state()
+        if st["online"]:
+            break
+        await asyncio.sleep(0.25)
+    if st["paused"]:
+        http("POST", "/api/set?remote=1")
+        for _ in range(40):
+            if state()["online"] and not state()["paused"]:
+                break
+            await asyncio.sleep(0.25)
+
     print("Other RD60xx models (HA limits follow the model):")
     from aioesphomeapi import APIClient as _Client
     from aioesphomeapi import NumberInfo
