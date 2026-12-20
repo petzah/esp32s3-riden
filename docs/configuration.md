@@ -1,0 +1,93 @@
+# Configuration
+
+[README](../README.md) · [Hardware](hardware.md) · [Setup](setup.md) · [Using it](usage.md) · [Configuration](configuration.md) · [REST API and MCP](api.md) · [Development](development.md)
+
+Building your own image and the YAML options of the `riden` and `riden_web` components.
+
+## Building your own image
+
+`riden.yaml` needs no `secrets.yaml`. A dongle running the released firmware
+accepts only images signed with the project's key, so your own build has to be
+flashed over USB once. After that it updates as you configure it:
+
+- **Personal options** (a hotspot password, a compiled-in network, a web login):
+  see `secrets.yaml.example` and the comments in `riden.yaml`.
+- **Your own signing keys:**
+  1. Create them with `espsecure generate-signing-key --version 2 --scheme rsa3072 key.pem`.
+  2. Replace the digests under `signed_ota_verification` with those of your keys.
+  3. Sign each image with `tools/make_release.py`.
+  4. Point `update_manifest` at your own releases.
+- **No signature check at all:** remove the `signed_ota_verification` block. Also
+  remove `update:` (it would offer the project's releases).
+
+With ESPHome in Home Assistant (Device Builder add-on), copy `riden.yaml` and the
+`components/` folder into `/config/esphome/` (for a XIAO, also its
+`riden-xiao-*.yaml`, and build that one). With the CLI:
+
+```bash
+pip install esphome
+esphome run riden.yaml   # first time with the board on USB
+esphome run riden-xiao-c6.yaml   # a XIAO: its own file (it includes riden.yaml)
+```
+
+The XIAO files only change the chip, the pins and the release manifest; every
+other setting comes from `riden.yaml`.
+
+## The riden component
+
+```yaml
+riden:
+  id: psu
+  uart_id: uart_psu
+  address: 1                 # Modbus address set in the PSU menu
+  update_interval: 250ms     # how often the PSU is polled (default; the web UI can change it)
+  ha_reporting: 1min         # default HA Reporting: off, 1s, 10s, 1min, 10min, 1h, 24h
+  remote_control_on_boot: false  # false: keypad released after boot; true: poll at once
+                             # (an OTA update keeps the mode it found)
+  released_check: "off"      # while released, read the PSU every 10s/1min/10min (locks the keypad briefly)
+  response_timeout: 500ms
+  turnaround_time: 20ms      # pause between requests
+  settings_poll_divider: 10  # poll setpoints/OVP/OCP/buzzer every N updates
+  time_id: ha_time           # optional: keep the PSU clock in sync
+```
+
+Each entity under `sensor:`/`binary_sensor:`/`text_sensor:`/`number:`/
+`switch:`/`select:`/`button:` with `platform: riden` is optional. Leave out the
+ones you don't want. The `number` entities accept `min_value`, `max_value`,
+`step` and `mode`. The voltage/current numbers follow the detected model when
+`max_value`/`step` are left out: setpoints up to 2 % over the rating, OVP/OCP up
+to 10 % over, in the model's resolution (e.g. 0–6.12 A in 0.001 A steps on an
+RD6006). Set them in YAML to fix them instead.
+
+## Web interface (riden_web)
+
+The web page, its RAM history and the MCP server ([REST API and MCP](api.md#settings)):
+
+```yaml
+riden_web:
+  path: /                # default; use e.g. /psu if you also keep ESPHome's web_server
+  username: admin        # optional login (Basic auth)
+  password: !secret web_password
+  history:               # RAM only; interval: 0s turns it off
+    interval: 5s         # one averaged sample per interval (at least 1s)
+    length: 2h           # at most 2880 samples (length / interval)
+  mcp:                   # MCP server at <path>/mcp; leave out to switch it off
+    read_only: false     # true: only the reading tools
+    max_voltage: 24V     # optional caps for AI control
+    max_current: 3A
+```
+
+Notes:
+- The page replaces ESPHome's generic `web_server` page. If you want both, add
+  `web_server:` and set `riden_web: path: /psu`; the build refuses a config where
+  both claim `/`. With `web_server` present, set the login under
+  `web_server: auth:`, which then protects both pages.
+- Control requests have to be `POST` requests, and ESPHome rejects requests coming
+  from other websites. So a random web page you open can't switch your PSU on.
+- Firmware updates must be **signed** with the project's key (see
+  [Updates](setup.md#updates)), however they arrive. The HTTP firmware upload that the
+  captive portal brings along is switched off (`riden_web` sets ESPHome's
+  `USE_WEBSERVER_OTA_DISABLED` flag when `web_server` isn't used).
+- The page is also always available at `/psu/`. While the dongle's setup hotspot
+  is active, ESPHome's WiFi setup page takes over `/` (phones need that for the
+  sign-in popup), but the PSU page stays at `http://192.168.4.1/psu/`.

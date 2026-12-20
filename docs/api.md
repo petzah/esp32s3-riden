@@ -1,5 +1,7 @@
 # Integrations: REST API and MCP
 
+[README](../README.md) · [Hardware](hardware.md) · [Setup](setup.md) · [Using it](usage.md) · [Configuration](configuration.md) · [REST API and MCP](api.md) · [Development](development.md)
+
 Besides the web page and Home Assistant, the dongle has two interfaces for other
 software:
 
@@ -7,7 +9,7 @@ software:
 |---|---|---|
 | **REST API v1** | `http://riden-xxxxxx.local/api/v1/` | scripts, test benches, Node-RED, Home Assistant `rest_command`, anything that speaks HTTP and JSON |
 | **MCP server** | `http://riden-xxxxxx.local/mcp` | AI assistants (Claude Code, Claude Desktop, other MCP clients) |
-| Home Assistant API | port 6053 | Home Assistant's ESPHome integration (see the README) |
+| Home Assistant API | port 6053 | Home Assistant's ESPHome integration (see [Using the dongle](usage.md#entities)) |
 
 Both run on the dongle itself: no extra server, no cloud. Both are also at `/psu/api/v1/` and
 `/psu/mcp`, which keep working while the setup hotspot is active.

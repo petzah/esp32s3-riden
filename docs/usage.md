@@ -1,0 +1,107 @@
+# Using the dongle
+
+[README](../README.md) · [Hardware](hardware.md) · [Setup](setup.md) · [Using it](usage.md) · [Configuration](configuration.md) · [REST API and MCP](api.md) · [Development](development.md)
+
+Home Assistant entities, the front-panel keypad, polling and reporting, and the web interface.
+
+## Entities
+
+| Kind | Entities |
+|---|---|
+| Sensors | Output voltage / current / power, input voltage, internal and probe temperature, battery voltage, charge (Ah), energy (Wh) |
+| Controls | Voltage setpoint, current setpoint, OVP limit, OCP limit, backlight (0–5), output on/off, buzzer, output on power-up, boot logo, confirm preset recall, keep output on at recall, preset M1–M9 recall, sync clock, remote control (keypad lock), HA reporting interval |
+| Status | Status (`Off`/`CV`/`CC`/`OVP`/`OCP`/`Disconnected`/`Front panel`), constant current, OVP/OCP tripped, keypad locked, battery mode, PSU connected |
+| Diagnostics | Model, firmware version, serial number, WiFi signal, IP |
+
+## Front-panel keypad lock
+
+The stock Riden firmware locks the PSU's keypad while anything polls it over the
+interface, and releases it about 3 s after the last request. SHIFT + . can't
+unlock it while the dongle is polling. To use the front panel:
+
+- web UI: **Release and Unlock Keypad** (next to the output button), or
+- Home Assistant: switch **Remote Control** off.
+
+The dongle then stops talking to the PSU until you press **Take over and Lock keypad**, turn
+Remote Control back on, or change any setting from the web UI or Home Assistant
+(which resumes it automatically). Meanwhile readings show as unavailable and
+Status reads `Front panel`.
+
+After a power-up or restart the dongle starts with the keypad **released** and
+doesn't poll the PSU until you take over. To start polling right after boot instead,
+set `remote_control_on_boot: true`.
+
+A firmware update (OTA) is the exception: the dongle comes back in the mode it was in
+before the update (polling, or keypad released). The update saves that mode just
+before its reboot and the next boot clears it, so later restarts are unaffected.
+
+While the keypad is released the dongle can't tell whether the PSU is there. The
+optional **Released Check** (`off` by default; `10s`, `1min` or `10min`) sends one
+read per interval: PSU Connected, model and serial stay current, Status stays
+`Front panel` and readings stay paused. The catch: **each check locks the PSU keypad
+for about 3 s**. Set it in the web UI's Dongle tab, with the Home Assistant
+select **Released Check**, or as the default with `released_check:`.
+
+## Polling speed and Home Assistant reporting
+
+How often the dongle reads the PSU and how often Home Assistant hears about it
+are separate settings:
+
+| Setting | Where | Default | Range |
+|---|---|---|---|
+| Poll interval | web UI, Dongle tab → PSU link | 250 ms | 100–10000 ms |
+| HA Reporting | Home Assistant select **HA Reporting**, or web UI, Dongle tab → Home Assistant | 1min | Off, 1s, 10s, 1min, 10min, 1h, 24h |
+
+Both are stored on the dongle and survive reboots and updates. The YAML values
+(`update_interval`, `ha_reporting`) are only the defaults.
+
+A real RD6030 takes about 65–75 ms to answer a request (shown as **PSU response**
+on the Dongle tab). Each poll makes two requests, and every 10th poll makes three
+more for the settings and presets. At 250 ms that comes to about 8 requests per
+second, close to what the PSU can do, so going much lower gains little. At 115200
+baud a request takes only a few milliseconds on the wire, so the PSU's own response
+time dominates; at 19200 baud or lower, use a poll interval of 500 ms–1 s.
+
+HA Reporting only covers the measurements (voltages, current, power,
+temperatures, Ah, Wh). Output on/off, CC, OVP/OCP, keypad lock and every setting
+still reach Home Assistant at once. With **Off**, the measurements show as
+unavailable in Home Assistant, while the web UI keeps updating at full speed.
+
+## Web interface
+
+Open `http://riden-xxxxxx.local/` (the last 6 hex digits of the dongle's MAC address,
+also in the setup hotspot's name), or the dongle's IP address. The page lives in the
+firmware (about 13 KB gzipped) and loads nothing from the internet. It has four tabs:
+
+| Tab | What you can do |
+|---|---|
+| Control | Live V / A / W readouts, CV/CC/OVP/OCP badge, output on/off, voltage/current setpoints, OVP/OCP limits, input voltage, internal and probe temperature, Ah/Wh, keypad release, and live charts of V/A, power, input voltage, energy, charge and temperature (1 min – 2 h, kept in the browser, refreshed at the poll rate; hover or tap for the values at any moment) |
+| Presets | Edit the stored presets M1–M9 (V, I, OVP, OCP) and recall them |
+| Settings | All the PSU menu options: key beep, output on at power-up, confirm preset recall, keep output on at recall, boot logo, backlight, language, plus syncing the clock |
+| Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval and pairing status, PSU check while released, **firmware update** (latest release, one-click install with progress), request statistics and PSU response time, model/firmware/serial, uptime, WiFi signal |
+
+Home Assistant and the web page work side by side. A setting changed in either
+one shows up in the other on the next poll. Measurements reach Home Assistant at
+the **HA Reporting** interval.
+
+To script the PSU, use the [REST API v1](api.md) rather than the page's own API.
+
+### Chart history
+
+The charts keep up to 2 hours, from two sources:
+
+- **The browser** saves its own samples, taken at the poll rate, in its
+  localStorage. A refresh, or closing and reopening the page, keeps them. Each
+  browser keeps its own copy.
+- **The dongle** keeps a coarser history in RAM: one sample every 5 s (V/A/W and
+  input voltage averaged over those 5 s), 2 hours deep, about 40 KB. It is
+  **never written to flash** and is lost when the dongle restarts. When a page
+  opens, it fetches this history (`GET /api/history`) and uses it to fill the time
+  when no page was open.
+
+**Clear** empties the chart in that browser, and the dongle's older samples aren't
+merged back on the next load. Nothing is recorded while the PSU is disconnected or
+the keypad is released, so those times show as gaps.
+
+The page's path, a login and the history's length are set under `riden_web:`: see
+[Configuration](configuration.md#web-interface-riden_web).

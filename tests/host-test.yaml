@@ -1,5 +1,5 @@
 # Runs the riden component natively on Linux against tests/rd6030_sim.py.
-# See tests/README.md.
+# See docs/development.md#tests.
 esphome:
   name: riden-host-test
   project:
