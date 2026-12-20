@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.3.0 – 2026-12-20
 
 ### Hotspot: password and setup mode
 - The dongle's hotspot is no longer open: its password is **`ridenpsu`**.
