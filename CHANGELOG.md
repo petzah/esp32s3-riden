@@ -2,6 +2,13 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- REST API and MCP request bodies are parsed with ArduinoJson (7.4.3, ESPHome's JSON library,
+  already in the firmware for the update check) instead of a parser of our own. Nesting is
+  still limited to 10 levels. Every setpoint a PSU accepts reaches it unchanged.
+- Unit tests: `sh tests/unit.sh` runs all three (it fetches the ArduinoJson header once).
+
 ## 2.2.0 – 2026-12-20
 
 ### REST API and MCP server for integrations and AI assistants

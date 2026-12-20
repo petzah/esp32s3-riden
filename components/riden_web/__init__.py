@@ -19,7 +19,8 @@ DEPENDENCIES = ["riden"]
 def AUTO_LOAD():
     # On ESP32 the page is served by ESPHome's shared web server; the host
     # (Linux) build used for tests has a built-in minimal server instead.
-    return ["web_server_base"] if CORE.is_esp32 else []
+    # json: ArduinoJson parses the API and MCP request bodies.
+    return ["web_server_base", "json"] if CORE.is_esp32 else ["json"]
 
 
 riden_web_ns = cg.esphome_ns.namespace("riden_web")

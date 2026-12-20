@@ -1,5 +1,6 @@
 // Host unit tests for the integration interfaces: json_reader.h, riden_api_v1.h, riden_mcp.h.
 //   g++ -std=c++17 tests/test_integrations.cpp -o t && ./t
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -107,19 +108,39 @@ static void test_json_reader() {
   std::string e;
   CHECK(json_parse(R"( {"a":[1,-2.5e1,true,null],"b":{"c":"x\"\u00e9\ud83d\ude00"}} )", v, e));
   CHECK(v.is(JsonValue::OBJECT) && v.get("a") != nullptr && v.get("a")->values.size() == 4);
-  CHECK(v.get("a")->values[1].number == -25 && v.get("a")->values[1].text == "-2.5e1");
+  CHECK(v.get("a")->values[1].number == -25 && v.get("a")->values[1].text == "-25");
   CHECK(v.get("a")->values[2].boolean && v.get("a")->values[3].is(JsonValue::NUL));
   CHECK(v.get("b")->get("c")->text == "x\"\xC3\xA9\xF0\x9F\x98\x80");
   CHECK(v.get("missing") == nullptr);
-  for (const char *bad : {"", "{", "{\"a\":}", "[1,]", "01", "1.", "\"\\x\"", "tru", "{\"a\":1} x", "\"\\ud800\"",
-                          "\"a\nb\"", "{1:2}"}) {
+  // ArduinoJson is lenient about some things (leading zeros, text after the value, unquoted keys);
+  // these it refuses.
+  for (const char *bad : {"", "{", "{\"a\":}", "[1,]", "\"\\x\"", "tru", "{\"a\"}", "[1 2]", "1e999"}) {
     if (json_parse(bad, v, e)) {
       std::printf("FAIL: parsed %s\n", bad);
       failures++;
     }
   }
-  // Depth limit.
-  CHECK(!json_parse(std::string(40, '[') + std::string(40, ']'), v, e));
+  // Depth limit: 10 levels.
+  CHECK(json_parse(std::string(10, '[') + std::string(10, ']'), v, e));
+  CHECK(!json_parse(std::string(11, '[') + std::string(11, ']'), v, e) && e == "JSON nested too deeply");
+  CHECK(!json_parse("", v, e) && e == "empty");
+  CHECK(!json_parse("{\"a\":", v, e) && e == "unexpected end of JSON");
+  // Integers stay exact (JSON-RPC ids are echoed as sent), large ones too.
+  CHECK(json_parse("[9007199254740993,18446744073709551615,0.1]", v, e));
+  CHECK(v.values[0].text == "9007199254740993" && v.values[1].text == "18446744073709551615");
+  CHECK(std::fabs(v.values[2].number - 0.1) < 1e-7 && v.values[2].text == "0.1");
+  // ArduinoJson keeps about 7 significant digits (its parsing isn't always correctly rounded:
+  // 59.99 reads as 59.989998). The PSU needs at most 5: values on the PSU's own steps land on the
+  // same register value as the exact decimal. (A value exactly halfway between two steps, such as
+  // 12.345 V at 0.01 V, may round either way.)
+  CHECK(json_parse("[0.01,1.234,6.1234,0.0001,61.2,30.06,0.015,59.99]", v, e));
+  const float divs[] = {100, 1000, 10000, 10000, 100, 100, 1000, 100};
+  const uint16_t raw[] = {1, 1234, 61234, 1, 6120, 3006, 15, 5999};
+  for (size_t k = 0; k < 8; k++) {
+    float f = 0;
+    CHECK(riden_web::detail::parse_float(v.values[k].text, f) && riden::encode_scaled(f, divs[k]) == raw[k]);
+  }
+  CHECK(v.values[4].text == "61.2" && v.values[1].text == "1.234");
 }
 
 static void test_api_v1() {

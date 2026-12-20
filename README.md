@@ -460,13 +460,13 @@ some firmware versions; 20 is the safe choice.)
 
 `tests/` contains:
 
+- `unit.sh`: builds and runs the three unit tests below (`sh tests/unit.sh`). The first run
+  downloads the ArduinoJson single header, the version ESPHome uses, into `tests/.deps/`
+  and checks its SHA-256.
 - `test_protocol.cpp`: unit tests for framing, CRC, parsing and scaling
-  (`g++ -std=c++17 -Icomponents/riden tests/test_protocol.cpp && ./a.out`)
 - `test_web_api.cpp`: unit tests for the web API's JSON and request validation
-  (`g++ -std=c++17 tests/test_web_api.cpp && ./a.out`)
 - `test_integrations.cpp`: unit tests for the REST API v1, the MCP server (both protocol
-  eras, header checks, tools, caps, read-only) and the JSON reader
-  (`g++ -std=c++17 tests/test_integrations.cpp && ./a.out`)
+  eras, header checks, tools, caps, read-only) and JSON request parsing
 - `rd6030_sim.py`: an RD6030 simulator on a pseudo-terminal (10 Ω load, OVP
   behaviour, preset recall; `SIGUSR1` simulates unplugging, `SIGUSR2` swaps in
   another model, an RD6006 by default)
