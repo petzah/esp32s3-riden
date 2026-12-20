@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.2.0 – 2026-12-20
 
 ### REST API and MCP server for integrations and AI assistants
 - **REST API v1** at `/api/v1/`: JSON with SI units and stable names. It covers status,
@@ -20,6 +20,8 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
   (Claude Desktop).
 - Both use the web login if one is set. Browser requests from other sites, and DNS
   rebinding, are refused.
+- On ESP32, web requests are handled on a task of their own with an 8 KB stack (the web
+  server's own task has 4.5 KB). Tested on a real RD6030 over both interfaces.
 
 ### Seeed XIAO builds
 - New board files for the XIAO carrier: `riden-xiao-s3.yaml` (XIAO ESP32S3),
