@@ -44,10 +44,17 @@ def _register_sockets(config):
 
         # The page polls the API; allow a couple of browser connections.
         web_server_base.add_httpd_clients(2, "riden_web")
+        if CONF_MCP in config:
+            # An MCP client (AI assistant) keeps its own connection open.
+            web_server_base.add_httpd_clients(1, "riden_web_mcp")
     return config
 
 
 CONF_UPDATE_ID = "update_id"
+CONF_MCP = "mcp"
+CONF_READ_ONLY = "read_only"
+CONF_MAX_VOLTAGE = "max_voltage"
+CONF_MAX_CURRENT = "max_current"
 CONF_HISTORY = "history"
 CONF_INTERVAL = "interval"
 CONF_LENGTH = "length"
@@ -82,6 +89,17 @@ HISTORY_SCHEMA = cv.All(
     _validate_history,
 )
 
+# MCP server for AI assistants at <path>/mcp. Absent: off.
+MCP_SCHEMA = cv.Schema(
+    {
+        # Only the reading tools (status, presets, history).
+        cv.Optional(CONF_READ_ONLY, default=False): cv.boolean,
+        # Setpoints (and presets) above these are refused, below the PSU's own rating.
+        cv.Optional(CONF_MAX_VOLTAGE): cv.All(cv.voltage, cv.float_range(min=0, min_included=False)),
+        cv.Optional(CONF_MAX_CURRENT): cv.All(cv.current, cv.float_range(min=0, min_included=False)),
+    }
+)
+
 CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
@@ -96,6 +114,7 @@ CONFIG_SCHEMA = cv.All(
             # Update entity (e.g. `update: platform: http_request`) for the web UI's
             # one-click firmware update.
             cv.Optional(CONF_UPDATE_ID): cv.use_id(update.UpdateEntity),
+            cv.Optional(CONF_MCP): MCP_SCHEMA,
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.only_on(["esp32", "host"]),
@@ -156,6 +175,15 @@ async def to_code(config):
         cg.RawStatement(f"static const uint8_t RIDEN_WEB_INDEX_GZ[{len(data)}] = {{{array}}};")
     )
     cg.add(var.set_index(cg.RawExpression("RIDEN_WEB_INDEX_GZ"), len(data)))
+    if CONF_MCP in config:
+        mcp = config[CONF_MCP]
+        cg.add(
+            var.set_mcp(
+                mcp[CONF_READ_ONLY],
+                mcp.get(CONF_MAX_VOLTAGE, 0.0),
+                mcp.get(CONF_MAX_CURRENT, 0.0),
+            )
+        )
     if CONF_UPDATE_ID in config:
         upd = await cg.get_variable(config[CONF_UPDATE_ID])
         cg.add(var.set_update(upd, upd))

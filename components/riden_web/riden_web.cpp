@@ -29,6 +29,8 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
+
+#include <map>
 #endif
 
 namespace esphome {
@@ -44,7 +46,7 @@ static bool match_prefix(const std::string &base, const char *url, size_t len, s
   if (len < base.size() || base.compare(0, base.size(), url, base.size()) != 0)
     return false;
   sub.assign(url + base.size(), len - base.size());
-  return sub.empty() || sub == "/" || sub.compare(0, 5, "/api/") == 0;
+  return sub.empty() || sub == "/" || sub.compare(0, 5, "/api/") == 0 || sub == "/mcp" || sub == "/mcp/";
 }
 
 bool RidenWeb::match(const char *url, size_t len, std::string &sub, std::string &prefix) const {
@@ -92,8 +94,160 @@ void RidenWeb::dongle_info_(DongleInfo &info) {
 #endif
 }
 
-void RidenWeb::handle(bool is_post, const std::string &prefix, const std::string &sub, const ParamGetter &params,
-                      HttpResponse &response) {
+// Lower-case host part of a Host header or an Origin's authority, without the port.
+static std::string host_only(std::string host) {
+  if (!host.empty() && host[0] == '[') {  // [IPv6]:port
+    const size_t end = host.find(']');
+    host = host.substr(1, end == std::string::npos ? std::string::npos : end - 1);
+  } else {
+    const size_t colon = host.find(':');
+    if (colon != std::string::npos)
+      host.resize(colon);
+  }
+  for (auto &c : host)
+    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+  if (!host.empty() && host.back() == '.')
+    host.pop_back();
+  return host;
+}
+
+bool RidenWeb::origin_allowed_(const HttpRequest &request) const {
+  const std::string origin = request.header("Origin");
+  if (origin.empty())
+    return true;  // not a browser: curl, scripts, Home Assistant, MCP clients
+  const size_t scheme = origin.find("://");
+  if (scheme == std::string::npos)
+    return false;
+  const std::string host = host_only(request.header("Host"));
+  if (host.empty() || host_only(origin.substr(scheme + 3)) != host)
+    return false;  // cross-site
+  // Same-origin, but a DNS rebinding page is "same-origin" too: the browser must have used the
+  // dongle's own name or address.
+  std::string name = App.get_name().c_str();
+  for (auto &c : name)
+    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+  if (host == name || host == name + ".local" || host == "localhost" || host == "127.0.0.1")
+    return true;
+#ifdef USE_WIFI
+  if (wifi::global_wifi_component != nullptr) {
+    for (auto &ip : wifi::global_wifi_component->get_ip_addresses()) {
+      char buf[network::IP_ADDRESS_BUFFER_SIZE];
+      if (host == host_only(ip.str_to(buf)))
+        return true;
+    }
+    if (wifi::global_wifi_component->is_ap_active() && host == "192.168.4.1")
+      return true;
+  }
+#endif
+  return false;
+}
+
+void RidenWeb::handle_api_v1_(const HttpRequest &request, HttpResponse &response) {
+  std::string route = request.sub.substr(7);  // after "/api/v1"
+  if (!route.empty() && route[0] == '/')
+    route.erase(0, 1);
+  if (!route.empty() && route.back() == '/')
+    route.pop_back();
+  if (request.method == HttpRequest::OTHER) {
+    response.status = 405;
+    response.allow = "GET, POST";
+    response.body = v1::error_body("use GET or POST");
+    return;
+  }
+  JsonValue json;
+  const bool has_json = request.method == HttpRequest::POST && !request.body.empty();
+  if (has_json) {
+    std::string error;
+    if (!json_parse(request.body, json, error)) {
+      response.status = 400;
+      response.body = v1::error_body("invalid JSON: " + error);
+      return;
+    }
+  }
+  riden::Snapshot snap;
+  this->parent_->snapshot(snap);
+  DongleInfo info;
+  this->dongle_info_(info);
+  std::vector<Command> commands;
+  {
+    LockGuard guard(this->history_mutex_);
+    response.status = handle_api_v1(request.method == HttpRequest::POST, route, has_json ? &json : nullptr,
+                                    request.params, snap, info, this->mcp_,
+                                    this->history_.capacity() != 0 ? &this->history_ : nullptr, millis(),
+                                    this->history_interval_ms_, commands, response.body);
+  }
+  if (response.status == 405)
+    response.allow = route.empty() || route == "status" || route == "info" || route == "presets" || route == "history"
+                         ? "GET"
+                         : "POST";
+  this->queue_(commands);
+}
+
+void RidenWeb::handle_mcp_(const HttpRequest &request, HttpResponse &response) {
+  if (request.method != HttpRequest::POST) {
+    // No server-to-client stream (GET) and no sessions (DELETE).
+    response.status = 405;
+    response.allow = "POST";
+    response.body = "{\"ok\":false,\"error\":\"use POST\"}";
+    return;
+  }
+  McpHeaders headers;
+  headers.protocol_version = request.header("MCP-Protocol-Version");
+  headers.method = request.header("Mcp-Method");
+  headers.name = request.header("Mcp-Name");
+  riden::Snapshot snap;
+  this->parent_->snapshot(snap);
+#ifdef ESPHOME_PROJECT_VERSION
+  const char *version = ESPHOME_PROJECT_VERSION;
+#else
+  const char *version = ESPHOME_VERSION;
+#endif
+  const McpServerInfo server{"riden-dongle", App.get_name().c_str(), version};
+  std::vector<Command> commands;
+  McpReply reply;
+  {
+    LockGuard guard(this->history_mutex_);
+    reply = mcp_handle(request.body, headers, snap, this->mcp_, server,
+                       this->history_.capacity() != 0 ? &this->history_ : nullptr, millis(),
+                       this->history_interval_ms_, commands);
+  }
+  if (!commands.empty())
+    ESP_LOGI(TAG, "MCP: %u command(s) queued", unsigned(commands.size()));
+  this->queue_(commands);
+  response.status = reply.status;
+  response.body = std::move(reply.body);
+}
+
+void RidenWeb::handle(const HttpRequest &request, HttpResponse &response) {
+  const std::string &sub = request.sub;
+  const std::string &prefix = request.prefix;
+  const ParamGetter &params = request.params;
+  const bool is_post = request.method == HttpRequest::POST;
+  const bool api_v1 = sub == "/api/v1" || sub.compare(0, 8, "/api/v1/") == 0;
+  const bool mcp = sub == "/mcp" || sub == "/mcp/";
+  if (api_v1 || mcp) {
+    if (mcp && !this->mcp_.enabled) {
+      response.status = 404;
+      response.body = "{\"ok\":false,\"error\":\"MCP is not enabled on this dongle (riden_web: mcp:)\"}";
+      return;
+    }
+    if (!this->origin_allowed_(request)) {
+      response.status = 403;
+      response.body = "{\"ok\":false,\"error\":\"origin not allowed\"}";
+      return;
+    }
+    if (request.body_too_large) {
+      response.status = 413;
+      response.body = "{\"ok\":false,\"error\":\"request body too large\"}";
+      return;
+    }
+    if (mcp) {
+      this->handle_mcp_(request, response);
+    } else {
+      this->handle_api_v1_(request, response);
+    }
+    return;
+  }
   if (sub.empty()) {
     // Relative API URLs in the page need the trailing slash.
     response.status = 302;
@@ -418,21 +572,47 @@ class RidenWebHandler : public AsyncWebHandler {
     return true;
   }
 
+  // Non-form bodies (JSON for the API and MCP) arrive in chunks before handleRequest().
+  // The server runs one request at a time, so one buffer is enough.
+  void handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) override {
+    if (index == 0) {
+      this->body_.clear();
+      this->body_too_large_ = total > MAX_BODY_SIZE;
+      if (!this->body_too_large_)
+        this->body_.reserve(total);
+    }
+    if (!this->body_too_large_)
+      this->body_.append(reinterpret_cast<const char *>(data), len);
+  }
+
   // Origin and login checks are done by web_server_base's guard (see setup()).
   void handleRequest(AsyncWebServerRequest *request) override {
     char url_buf[AsyncWebServerRequest::URL_BUF_SIZE];
     StringRef url = request->url_to(url_buf);
-    std::string sub, prefix;
-    this->web_->match(url.c_str(), url.size(), sub, prefix);
-
-    ParamGetter params = [request](const char *name, std::string &value) {
+    HttpRequest req;
+    this->web_->match(url.c_str(), url.size(), req.sub, req.prefix);
+    req.method = request->method() == HTTP_POST ? HttpRequest::POST
+                 : request->method() == HTTP_GET ? HttpRequest::GET
+                                                 : HttpRequest::OTHER;
+    req.params = [request](const char *name, std::string &value) {
       if (!request->hasArg(name))
         return false;
       value = request->arg(name);
       return true;
     };
+    req.header = [request](const char *name) { return request->get_header(name).value_or(std::string()); };
+    // Only this request's body: one cut off by a broken connection never reached handleRequest().
+    const std::string type = request->get_header("Content-Type").value_or(std::string());
+    const bool raw_body = request->method() == HTTP_POST && request->contentLength() > 0 &&
+                          type.find("application/x-www-form-urlencoded") == std::string::npos;
+    if (raw_body && (this->body_too_large_ || this->body_.size() == request->contentLength())) {
+      req.body.swap(this->body_);
+      req.body_too_large = this->body_too_large_;
+    }
+    this->body_.clear();
+    this->body_too_large_ = false;
     HttpResponse resp;
-    this->web_->handle(request->method() == HTTP_POST, prefix, sub, params, resp);
+    this->web_->handle(req, resp);
 
     if (!resp.location.empty()) {
       request->redirect(resp.location);
@@ -446,11 +626,15 @@ class RidenWebHandler : public AsyncWebHandler {
       out = request->beginResponse(resp.status, resp.content_type, resp.body);
       out->addHeader("Cache-Control", "no-store");
     }
+    if (resp.allow != nullptr)
+      out->addHeader("Allow", resp.allow);
     request->send(out);
   }
 
  protected:
   RidenWeb *web_;
+  std::string body_;
+  bool body_too_large_{false};
 };
 
 void RidenWeb::setup() {
@@ -524,7 +708,8 @@ void RidenWeb::host_server_poll_() {
   setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
   std::string req;
   char buf[1024];
-  while (req.find("\r\n\r\n") == std::string::npos && req.size() < 8192) {
+  size_t head_end;
+  while ((head_end = req.find("\r\n\r\n")) == std::string::npos && req.size() < 8192) {
     ssize_t n = ::recv(fd, buf, sizeof(buf), 0);
     if (n <= 0)
       break;
@@ -532,17 +717,59 @@ void RidenWeb::host_server_poll_() {
   }
   size_t sp1 = req.find(' ');
   size_t sp2 = sp1 == std::string::npos ? std::string::npos : req.find(' ', sp1 + 1);
-  if (sp2 == std::string::npos) {
+  if (sp2 == std::string::npos || head_end == std::string::npos) {
     ::close(fd);
     return;
   }
-  bool is_post = req.compare(0, sp1, "POST") == 0;
+  // Header lines, names lower-cased.
+  std::map<std::string, std::string> headers;
+  for (size_t pos = req.find("\r\n") + 2; pos < head_end;) {
+    size_t eol = req.find("\r\n", pos);
+    std::string line = req.substr(pos, eol - pos);
+    pos = eol + 2;
+    size_t colon = line.find(':');
+    if (colon == std::string::npos)
+      continue;
+    std::string name = line.substr(0, colon);
+    for (auto &c : name)
+      c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+    size_t v = line.find_first_not_of(' ', colon + 1);
+    headers[name] = v == std::string::npos ? "" : line.substr(v);
+  }
+  HttpRequest request;
+  const std::string method = req.substr(0, sp1);
+  request.method = method == "POST" ? HttpRequest::POST : method == "GET" ? HttpRequest::GET : HttpRequest::OTHER;
+  request.header = [&headers](const char *name) {
+    std::string key = name;
+    for (auto &c : key)
+      c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+    auto it = headers.find(key);
+    return it == headers.end() ? std::string() : it->second;
+  };
+  const size_t length = strtoul(request.header("Content-Length").c_str(), nullptr, 10);
+  if (length > MAX_BODY_SIZE) {
+    request.body_too_large = true;
+  } else {
+    request.body = req.substr(head_end + 4);
+    while (request.body.size() < length) {
+      ssize_t n = ::recv(fd, buf, sizeof(buf), 0);
+      if (n <= 0)
+        break;
+      request.body.append(buf, n);
+    }
+    request.body.resize(std::min(request.body.size(), length));
+  }
   std::string target = req.substr(sp1 + 1, sp2 - sp1 - 1);
   size_t q = target.find('?');
   std::string path = url_decode(target.substr(0, q));
   std::string query = q == std::string::npos ? "" : target.substr(q + 1);
+  // A form body (the web UI's requests) adds its parameters to the query's.
+  if (request.header("Content-Type").find("application/x-www-form-urlencoded") != std::string::npos) {
+    query += (query.empty() ? "" : "&") + request.body;
+    request.body.clear();
+  }
 
-  ParamGetter params = [&query](const char *name, std::string &value) {
+  request.params = [&query](const char *name, std::string &value) {
     size_t pos = 0;
     while (pos <= query.size()) {
       size_t amp = query.find('&', pos);
@@ -560,9 +787,8 @@ void RidenWeb::host_server_poll_() {
   };
 
   HttpResponse resp;
-  std::string sub, prefix;
-  if (this->match(path.c_str(), path.size(), sub, prefix)) {
-    this->handle(is_post, prefix, sub, params, resp);
+  if (this->match(path.c_str(), path.size(), request.sub, request.prefix)) {
+    this->handle(request, resp);
   } else {
     resp.status = 404;
     resp.body = "not found";
@@ -570,6 +796,8 @@ void RidenWeb::host_server_poll_() {
   std::string head = "HTTP/1.0 " + std::to_string(resp.status) + " X\r\nConnection: close\r\n";
   if (!resp.location.empty())
     head += "Location: " + resp.location + "\r\n";
+  if (resp.allow != nullptr)
+    head += std::string("Allow: ") + resp.allow + "\r\n";
   const char *data = resp.body.data();
   size_t size = resp.body.size();
   if (resp.static_data != nullptr) {

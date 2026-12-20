@@ -168,6 +168,10 @@ riden_web:
   history:               # RAM only; interval: 0s turns it off
     interval: 5s         # one averaged sample per interval (at least 1s)
     length: 2h           # at most 2880 samples (length / interval)
+  mcp:                   # MCP server at <path>/mcp; leave out to switch it off
+    read_only: false     # true: only the reading tools
+    max_voltage: 24V     # optional caps for AI control
+    max_current: 3A
 ```
 
 Notes:
@@ -184,8 +188,32 @@ Notes:
 - The page is also always available at `/psu/`. While the dongle's setup hotspot
   is active, ESPHome's WiFi setup page takes over `/` (phones need that for the
   sign-in popup), but the PSU page stays at `http://192.168.4.1/psu/`.
-- The JSON API behind the page is documented in `components/riden_web/riden_web.h`,
-  if you want to script the PSU with `curl`.
+- To script the PSU, use the REST API v1 rather than the page's own API (see below).
+
+## Integrations: REST API and MCP
+
+Other software can control the PSU over the network without Home Assistant. See
+[docs/api.md](docs/api.md) for the full reference.
+
+- **REST API v1** at `http://riden-xxxxxx.local/api/v1/`: JSON with SI units and stable names,
+  for scripts, test benches, Node-RED and the like. [OpenAPI schema](docs/openapi.yaml).
+  ```sh
+  curl http://riden-xxxxxx.local/api/v1/status
+  curl -X POST http://riden-xxxxxx.local/api/v1/output -H 'Content-Type: application/json' \
+       -d '{"voltage":5,"current":0.5,"enabled":true}'
+  ```
+- **MCP server** at `http://riden-xxxxxx.local/mcp`, so an AI assistant can read and control
+  the PSU. It has 8 tools: status, output, protection, presets, history and remote control.
+  It can be read-only, or capped below the PSU's rating (`riden_web: mcp:`).
+  ```sh
+  claude mcp add --transport http riden http://riden-xxxxxx.local/mcp
+  ```
+  For clients that only run local (stdio) servers, such as Claude Desktop, there's a
+  dependency-free bridge: `tools/riden_mcp_bridge.py`.
+
+Both use the web page's login if one is set. Without one, anyone on the network can use them,
+as with the page. Web pages from other sites are refused, and DNS rebinding is blocked. Don't
+expose the dongle to the internet: use a VPN for remote access.
 
 ## Hardware
 
@@ -436,6 +464,9 @@ some firmware versions; 20 is the safe choice.)
   (`g++ -std=c++17 -Icomponents/riden tests/test_protocol.cpp && ./a.out`)
 - `test_web_api.cpp`: unit tests for the web API's JSON and request validation
   (`g++ -std=c++17 tests/test_web_api.cpp && ./a.out`)
+- `test_integrations.cpp`: unit tests for the REST API v1, the MCP server (both protocol
+  eras, header checks, tools, caps, read-only) and the JSON reader
+  (`g++ -std=c++17 tests/test_integrations.cpp && ./a.out`)
 - `rd6030_sim.py`: an RD6030 simulator on a pseudo-terminal (10 Ω load, OVP
   behaviour, preset recall; `SIGUSR1` simulates unplugging, `SIGUSR2` swaps in
   another model, an RD6006 by default)
@@ -445,7 +476,8 @@ some firmware versions; 20 is the safe choice.)
   disconnect/reconnect and clock sync. It also tests the web interface over HTTP:
   page, `/psu/` alias, state, setpoints, refused bad requests, preset editing,
   PSU settings, that Home Assistant sees web changes, and that link settings
-  survive a restart
+  survive a restart. It also drives the REST API v1 and the MCP server end to end (output,
+  presets, history, refused requests, MCP caps, remote control)
   (`python tests/run_host_test.py --workdir <scratch dir>`; nothing is written
   outside the work dir)
 

@@ -1,0 +1,318 @@
+openapi: 3.1.0
+info:
+  title: Riden PSU dongle REST API
+  version: "1"
+  description: |
+    REST API v1 of the Riden RD60xx WiFi dongle (petzah/esp32s3-riden). See docs/api.md.
+    Values are SI units; a value not read from the PSU yet is null. Writes are queued and
+    applied on the dongle's next poll of the PSU (202); read /status afterwards.
+servers:
+  - url: http://riden-xxxxxx.local/api/v1
+    description: The dongle (replace xxxxxx, or use its IP address)
+security:
+  - {}
+  - basic: []
+components:
+  securitySchemes:
+    basic:
+      type: http
+      scheme: basic
+      description: Only when riden_web has a username/password.
+  schemas:
+    Ok:
+      type: object
+      properties:
+        ok: {const: true}
+      required: [ok]
+    Error:
+      type: object
+      properties:
+        ok: {const: false}
+        error: {type: string}
+      required: [ok, error]
+    Volts: {type: [number, "null"], description: V}
+    Amps: {type: [number, "null"], description: A}
+    Status:
+      type: object
+      properties:
+        connected: {type: boolean, description: "The PSU answers. While false, values are the last read."}
+        remote_control: {type: boolean, description: "false: keypad released, the dongle doesn't talk to the PSU."}
+        model: {type: [string, "null"], examples: [RD6030]}
+        output:
+          type: object
+          properties:
+            enabled: {type: [boolean, "null"]}
+            mode: {type: [string, "null"], enum: [OFF, CV, CC, OVP, OCP, null]}
+            voltage: {$ref: "#/components/schemas/Volts"}
+            current: {$ref: "#/components/schemas/Amps"}
+            power: {type: [number, "null"], description: W}
+        setpoint:
+          type: object
+          properties:
+            voltage: {$ref: "#/components/schemas/Volts"}
+            current: {$ref: "#/components/schemas/Amps"}
+        protection:
+          type: object
+          properties:
+            ovp: {$ref: "#/components/schemas/Volts"}
+            ocp: {$ref: "#/components/schemas/Amps"}
+            tripped: {type: [string, "null"], enum: [OVP, OCP, null]}
+        input_voltage: {$ref: "#/components/schemas/Volts"}
+        temperature:
+          type: object
+          properties:
+            internal: {type: [number, "null"], description: °C}
+            probe: {type: [number, "null"], description: "°C, null without the probe"}
+        energy:
+          type: object
+          properties:
+            charge_ah: {type: [number, "null"]}
+            energy_wh: {type: [number, "null"]}
+        battery:
+          type: object
+          properties:
+            mode: {type: [boolean, "null"]}
+            voltage: {$ref: "#/components/schemas/Volts"}
+        preset: {type: [integer, "null"], description: "Active preset, 0 = M0"}
+        keypad_locked: {type: [boolean, "null"]}
+    Limits:
+      type: object
+      properties:
+        voltage_max: {type: number}
+        current_max: {type: number}
+        ovp_max: {type: number}
+        ocp_max: {type: number}
+        voltage_step: {type: number}
+        current_step: {type: number}
+    Info:
+      type: object
+      properties:
+        api_version: {const: 1}
+        psu:
+          type: object
+          properties:
+            model: {type: [string, "null"]}
+            model_id: {type: [integer, "null"]}
+            firmware: {type: [string, "null"], examples: ["1.47"]}
+            serial: {type: [string, "null"]}
+            rated_voltage: {type: number}
+            rated_current: {type: number}
+        limits: {$ref: "#/components/schemas/Limits"}
+        dongle:
+          type: object
+          properties:
+            name: {type: string}
+            version: {type: string}
+            esphome: {type: string}
+            uptime_s: {type: integer}
+            rssi: {type: [integer, "null"]}
+            ip: {type: [string, "null"]}
+        mcp:
+          type: object
+          properties:
+            enabled: {type: boolean}
+            read_only: {type: boolean}
+            max_voltage: {type: [number, "null"]}
+            max_current: {type: [number, "null"]}
+    Preset:
+      type: object
+      properties:
+        slot: {type: integer, minimum: 1, maximum: 9}
+        voltage: {$ref: "#/components/schemas/Volts"}
+        current: {$ref: "#/components/schemas/Amps"}
+        ovp: {$ref: "#/components/schemas/Volts"}
+        ocp: {$ref: "#/components/schemas/Amps"}
+    Settings:
+      type: object
+      properties:
+        buzzer: {type: [boolean, "null"]}
+        backlight: {type: [integer, "null"], minimum: 0, maximum: 5}
+        language: {type: [integer, "null"], minimum: 0, maximum: 15}
+        boot_logo: {type: [boolean, "null"]}
+        output_on_power_up: {type: [boolean, "null"]}
+        confirm_preset_recall: {type: [boolean, "null"]}
+        keep_output_on_recall: {type: [boolean, "null"]}
+    History:
+      type: object
+      properties:
+        now_ms: {type: integer}
+        step_s: {type: number}
+        size: {type: integer}
+        next: {type: integer, description: "Pass as after= for the next page"}
+        more: {type: boolean}
+        samples:
+          type: array
+          description: "[age_s, V, A, W, Wh, Ah, °C, probe °C | null, V in], oldest first"
+          items: {type: array}
+  responses:
+    Queued:
+      description: Queued; applied on the next poll.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Ok"}
+    Invalid:
+      description: Invalid request (unknown field, wrong type, out of range).
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    Unavailable:
+      description: The PSU can't be reached now (not connected, or remote control is off).
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+  parameters:
+    Slot:
+      name: n
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1, maximum: 9}
+paths:
+  /status:
+    get:
+      summary: Measurements and output state
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Status"}
+  /info:
+    get:
+      summary: Model, accepted ranges, dongle and MCP settings
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Info"}
+  /presets:
+    get:
+      summary: Presets M1 to M9
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/Preset"}
+  /settings:
+    get:
+      summary: PSU menu settings
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Settings"}
+    post:
+      summary: Change PSU menu settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                buzzer: {type: boolean}
+                backlight: {type: integer, minimum: 0, maximum: 5}
+                language: {type: integer, minimum: 0, maximum: 15}
+                boot_logo: {type: boolean}
+                output_on_power_up: {type: boolean}
+                confirm_preset_recall: {type: boolean}
+                keep_output_on_recall: {type: boolean}
+      responses:
+        "202": {$ref: "#/components/responses/Queued"}
+        "400": {$ref: "#/components/responses/Invalid"}
+        "409": {$ref: "#/components/responses/Unavailable"}
+  /history:
+    get:
+      summary: Measurement history kept in RAM, paged
+      parameters:
+        - {name: after, in: query, schema: {type: integer}, description: "Return samples after this sequence number"}
+        - {name: limit, in: query, schema: {type: integer, maximum: 240}}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/History"}
+        "404":
+          description: History is off on this build
+  /output:
+    post:
+      summary: Setpoints, protection limits and output on/off
+      description: Setpoints and limits are applied before `enabled`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                voltage: {type: number, minimum: 0, description: V}
+                current: {type: number, minimum: 0, description: A}
+                ovp: {type: number, minimum: 0, description: V}
+                ocp: {type: number, minimum: 0, description: A}
+                enabled: {type: boolean}
+            example: {voltage: 5, current: 0.5, enabled: true}
+      responses:
+        "202": {$ref: "#/components/responses/Queued"}
+        "400": {$ref: "#/components/responses/Invalid"}
+        "409": {$ref: "#/components/responses/Unavailable"}
+  /presets/{n}:
+    post:
+      summary: Store a preset
+      parameters: [{$ref: "#/components/parameters/Slot"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [voltage, current, ovp, ocp]
+              properties:
+                voltage: {type: number, minimum: 0}
+                current: {type: number, minimum: 0}
+                ovp: {type: number, minimum: 0}
+                ocp: {type: number, minimum: 0}
+      responses:
+        "202": {$ref: "#/components/responses/Queued"}
+        "400": {$ref: "#/components/responses/Invalid"}
+        "404": {description: No such slot}
+        "409": {$ref: "#/components/responses/Unavailable"}
+  /presets/{n}/recall:
+    post:
+      summary: Make a preset active
+      parameters: [{$ref: "#/components/parameters/Slot"}]
+      responses:
+        "202": {$ref: "#/components/responses/Queued"}
+        "404": {description: No such slot}
+        "409": {$ref: "#/components/responses/Unavailable"}
+  /remote:
+    post:
+      summary: Take over the PSU (true) or release its keypad (false)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: {type: boolean}
+      responses:
+        "202": {$ref: "#/components/responses/Queued"}
+        "400": {$ref: "#/components/responses/Invalid"}
+  /clock/sync:
+    post:
+      summary: Set the PSU clock from the dongle's time
+      responses:
+        "202": {$ref: "#/components/responses/Queued"}
+        "409": {$ref: "#/components/responses/Unavailable"}

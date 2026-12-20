@@ -104,6 +104,10 @@ switch:
 riden_web:
   port: 18080
   update_id: firmware_update
+  # MCP for AI assistants, capped below the RD6030's rating.
+  mcp:
+    max_voltage: 24V
+    max_current: 5A
   history:
     interval: 1s
     length: 10min

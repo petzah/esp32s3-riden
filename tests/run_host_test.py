@@ -27,11 +27,19 @@ OTA_PORT = 18266
 WEB = "http://127.0.0.1:18080"
 
 
-def http(method, path, timeout=5):
-    """Returns (status, headers, body bytes) without raising on HTTP errors."""
+def http(method, path, timeout=5, body=None, headers=None):
+    """Returns (status, headers, body bytes) without raising on HTTP errors.
+
+    `body` (a dict or list) is sent as JSON.
+    """
     import urllib.request
 
-    req = urllib.request.Request(WEB + path, method=method)
+    data = None
+    headers = dict(headers or {})
+    if body is not None:
+        data = json.dumps(body).encode()
+        headers.setdefault("Content-Type", "application/json")
+    req = urllib.request.Request(WEB + path, method=method, data=data, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, r.headers, r.read()
@@ -43,6 +51,48 @@ def state():
     status, _, body = http("GET", "/api/state")
     assert status == 200, status
     return json.loads(body)
+
+
+def api(method, route, body=None, headers=None):
+    """REST API v1: returns (status, parsed JSON or None)."""
+    status, _, raw = http(method, "/api/v1/" + route, body=body, headers=headers)
+    return status, json.loads(raw) if raw else None
+
+
+MCP_META = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientCapabilities": {},
+    "io.modelcontextprotocol/clientInfo": {"name": "run_host_test", "version": "1"},
+}
+
+
+def mcp(method, params=None, modern=False, rpc_id=1, path="/mcp", headers=None):
+    """One MCP request; returns (HTTP status, headers, parsed JSON or None).
+
+    modern: the 2026-07-28 form (_meta and the mirrored headers), else a 2025 session request.
+    """
+    params = dict(params or {})
+    hdrs = {"Accept": "application/json, text/event-stream"}
+    if modern:
+        params["_meta"] = MCP_META
+        hdrs.update({"MCP-Protocol-Version": "2026-07-28", "Mcp-Method": method})
+        if method == "tools/call":
+            hdrs["Mcp-Name"] = params["name"]
+    else:
+        hdrs["MCP-Protocol-Version"] = "2025-06-18"
+    hdrs.update(headers or {})
+    msg = {"jsonrpc": "2.0", "method": method, "params": params}
+    if rpc_id is not None:
+        msg["id"] = rpc_id
+    status, h, raw = http("POST", path, body=msg, headers=hdrs)
+    return status, h, json.loads(raw) if raw else None
+
+
+def tool(name, arguments=None, modern=False):
+    """Calls an MCP tool: returns (isError, text, structuredContent)."""
+    _, _, r = mcp("tools/call", {"name": name, "arguments": arguments or {}}, modern=modern)
+    res = r["result"]
+    return res["isError"], res["content"][0]["text"], res.get("structuredContent")
 
 
 def build(workdir: Path, tty: Path) -> Path:
@@ -626,6 +676,128 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
         await asyncio.sleep(0.25)
     c.check(st["online"] and st["link"]["address"] == 1 and not st["link"]["overridden"], "back online at address 1")
     c.check(st["link"]["interval_ms"] == 1000 and not st["link"]["interval_overridden"], "poll interval back to 1000 ms")
+
+    print("REST API v1:")
+    status, st = api("GET", "status")
+    c.check(status == 200 and st["connected"] and st["remote_control"] and st["model"] == "RD6030",
+            "GET status: connected RD6030 under remote control")
+    status, info = api("GET", "info")
+    c.check(status == 200 and info["api_version"] == 1 and info["psu"]["firmware"] == "1.47"
+            and info["limits"]["voltage_max"] == 61.2, "GET info: firmware 1.47, accepted range 0-61.2 V")
+    c.check(info["mcp"] == {"enabled": True, "read_only": False, "max_voltage": 24.0, "max_current": 5.0},
+            f"GET info: MCP on, capped at 24 V / 5 A ({info['mcp']})")
+    status, r = api("POST", "output", {"voltage": 5, "current": 1, "enabled": True})
+    c.check(status == 202 and r == {"ok": True}, "POST output {voltage 5, current 1, enabled}: 202 queued")
+    st = None
+    for _ in range(30):
+        await asyncio.sleep(0.25)
+        _, st = api("GET", "status")
+        if st["output"]["enabled"] and st["output"]["voltage"] == 5.0:
+            break
+    c.check(st["setpoint"] == {"voltage": 5.0, "current": 1.0} and st["output"]["mode"] == "CV"
+            and st["output"]["current"] == 0.5, f"output on at 5 V, 0.5 A into 10 ohm, CV ({st['output']})")
+    status, r = api("POST", "output", {"volts": 5})
+    c.check(status == 400 and "unknown field 'volts'" in r["error"], f"unknown field refused ({r['error']})")
+    status, r = api("POST", "output", {"current": 99})
+    c.check(status == 400 and "current must be between 0 and 30.60" in r["error"], "out-of-range current refused")
+    status, r = api("POST", "output", {"current": "x"})
+    c.check(status == 400, "non-numeric current refused")
+    status, _, raw = http("POST", "/api/v1/output", headers={"Content-Type": "application/x-www-form-urlencoded"})
+    c.check(status == 400, "empty POST refused")
+    status, _, raw = http("POST", "/api/v1/output?ocp=2.5")
+    c.check(status == 202, "query/form parameters work too (ocp=2.5)")
+    status, r = api("POST", "presets/9", {"voltage": 3.3, "current": 0.2, "ovp": 4, "ocp": 0.3})
+    c.check(status == 202, "POST presets/9")
+    for _ in range(30):
+        await asyncio.sleep(0.25)
+        _, presets = api("GET", "presets")
+        if presets[8]["voltage"] == 3.3:
+            break
+    c.check(presets[8] == {"slot": 9, "voltage": 3.3, "current": 0.2, "ovp": 4.0, "ocp": 0.3},
+            f"GET presets: M9 read back ({presets[8]})")
+    status, _ = api("POST", "presets/10", {})
+    c.check(status == 404, "preset slot 10: 404")
+    status, r = api("GET", "history?limit=3")
+    c.check(status == 200 and len(r["samples"]) <= 3, "GET history (paged)")
+    status, _ = api("GET", "output")
+    c.check(status == 405, "GET on a write route: 405")
+    status, _ = api("POST", "output", {"voltage": 5}, headers={"Origin": "http://evil.example", "Host": "evil.example"})
+    c.check(status == 403, "browser request from another site: 403")
+    status, _ = api("POST", "output", {"voltage": 5},
+                    headers={"Origin": "http://rebind.example:18080", "Host": "rebind.example:18080"})
+    c.check(status == 403, "DNS rebinding (same-origin, foreign name): 403")
+    status, _ = api("POST", "output", {"voltage": 5},
+                    headers={"Origin": "http://127.0.0.1:18080", "Host": "127.0.0.1:18080"})
+    c.check(status == 202, "browser request addressed to the dongle itself: allowed")
+
+    print("MCP server:")
+    status, h, r = mcp("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                      "clientInfo": {"name": "t", "version": "1"}})
+    c.check(status == 200 and r["result"]["protocolVersion"] == "2025-06-18"
+            and r["result"]["serverInfo"]["name"] == "riden-dongle", "2025-06-18 initialize")
+    status, _, r = mcp("notifications/initialized", rpc_id=None)
+    c.check(status == 202 and r is None, "notification: 202, no body")
+    _, _, r = mcp("tools/list")
+    names = [t["name"] for t in r["result"]["tools"]]
+    c.check(names == ["get_status", "set_output", "set_protection", "list_presets", "save_preset",
+                      "recall_preset", "get_history", "set_remote_control"], f"tools/list: {len(names)} tools")
+    err, text, sc = tool("get_status")
+    c.check(not err and sc["status"]["output"]["voltage"] == 5.0 and sc["limits"]["voltage_max"] == 24.0,
+            "get_status: 5 V, limit shown as 24 V (MCP cap)")
+    err, text, _ = tool("set_output", {"voltage": 30})
+    c.check(err and "MCP limit of 24 V" in text, f"set_output 30 V refused by the cap ({text})")
+    err, text, _ = tool("set_output", {"voltage": 6, "current": 0.8})
+    c.check(not err and text.startswith("Queued: voltage 6.00 V, current 0.80 A."), f"set_output 6 V ({text[:40]}...)")
+    for _ in range(30):
+        await asyncio.sleep(0.25)
+        _, _, sc = tool("get_status")
+        if sc["status"]["output"]["voltage"] == 6.0:
+            break
+    c.check(sc["status"]["output"]["voltage"] == 6.0 and sc["status"]["output"]["current"] == 0.6,
+            "...applied: 6 V, 0.6 A")
+    err, text, sc = tool("list_presets")
+    c.check(not err and sc["presets"][8]["voltage"] == 3.3, "list_presets")
+    err, text, sc = tool("get_history", {"minutes": 5, "points": 4})
+    c.check(not err and sc["columns"][1] == "voltage" and 1 <= len(sc["rows"]) <= 4,
+            f"get_history: {len(sc['rows'])} row(s) of {sc['samples']} samples")
+    err, text, _ = tool("set_output", {"ovp": 5})
+    c.check(err and "unknown argument 'ovp'" in text, "unknown argument refused")
+    # 2026-07-28: stateless requests with _meta and mirrored headers.
+    status, _, r = mcp("server/discover", modern=True)
+    c.check(status == 200 and r["result"]["supportedVersions"][0] == "2026-07-28"
+            and r["result"]["resultType"] == "complete", "2026-07-28 server/discover")
+    err, text, sc = tool("get_status", modern=True)
+    c.check(not err and sc["status"]["connected"], "2026-07-28 tools/call get_status")
+    status, _, r = mcp("tools/list", modern=True, headers={"Mcp-Method": "tools/call"})
+    c.check(status == 400 and r["error"]["code"] == -32020, "Mcp-Method mismatch: 400, -32020")
+    status, h, _ = http("GET", "/mcp")
+    c.check(status == 405 and h.get("Allow") == "POST", "GET /mcp: 405 (no SSE stream)")
+    status, _, r = mcp("tools/list", path="/psu/mcp")
+    c.check(status == 200 and len(r["result"]["tools"]) == 8, "also at /psu/mcp")
+    status, _, _ = mcp("tools/list", headers={"Origin": "http://evil.example", "Host": "evil.example"})
+    c.check(status == 403, "MCP from a foreign web page: 403")
+    err, text, _ = tool("set_remote_control", {"enabled": False})
+    c.check(not err, "set_remote_control false (keypad released)")
+    await asyncio.sleep(1.5)
+    err, text, sc = tool("get_status")
+    c.check(not sc["status"]["remote_control"] and text.startswith("Remote control is off"),
+            "get_status tells the AI that remote control is off")
+    err, text, _ = tool("set_output", {"enabled": False})
+    c.check(err and "remote control is off" in text, "writes refused while released")
+    err, text, _ = tool("set_remote_control", {"enabled": True})
+    for _ in range(40):
+        await asyncio.sleep(0.25)
+        _, st = api("GET", "status")
+        if st["connected"]:
+            break
+    c.check(st["connected"] and st["remote_control"], "set_remote_control true: polling again")
+    status, _ = api("POST", "output", {"enabled": False})
+    for _ in range(30):
+        await asyncio.sleep(0.25)
+        _, st = api("GET", "status")
+        if not st["output"]["enabled"]:
+            break
+    c.check(status == 202 and st["output"]["enabled"] is False and st["output"]["mode"] == "OFF", "output off via the API")
 
     print("Other RD60xx models (HA limits follow the model):")
     from aioesphomeapi import APIClient as _Client

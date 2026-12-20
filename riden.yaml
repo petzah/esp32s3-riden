@@ -157,6 +157,12 @@ riden_web:
   # Uncomment to require a login:
   # username: admin
   # password: !secret web_password
+  # MCP server for AI assistants at http://riden-xxxxxx.local/mcp (docs/api.md). The REST
+  # API for other integrations (/api/v1/) is always on. With a login set above, both need it.
+  mcp:
+    read_only: false       # true: only the reading tools (status, presets, history)
+    # max_voltage: 24V     # refuse setpoints above these, below the PSU's own rating
+    # max_current: 3A
 
 time:
   - platform: homeassistant

@@ -4,6 +4,23 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
 
 ## Unreleased
 
+### REST API and MCP server for integrations and AI assistants
+- **REST API v1** at `/api/v1/`: JSON with SI units and stable names. It covers status,
+  info (model, accepted ranges), output setpoints and on/off, protection limits, presets
+  (store and recall), PSU settings, history, remote control and clock sync. JSON bodies are
+  strict (an unknown field is an error), and form parameters work too. Writes return
+  202, or 409 while the PSU can't be reached. Reference in `docs/api.md`, plus an OpenAPI
+  schema in `docs/openapi.yaml`.
+- **MCP server** at `/mcp`, so AI assistants can control the PSU. It has 8 tools: status,
+  output, protection, list/save/recall presets, history and remote control. It speaks
+  Streamable HTTP with protocol 2026-07-28 and the older 2025-03-26/06-18/11-25. Optional
+  `riden_web: mcp:` settings: `read_only`, and `max_voltage`/`max_current` caps. Write tools
+  are marked destructive. The release firmware has it on, without caps.
+- `tools/riden_mcp_bridge.py`: a stdio bridge for clients that only start local servers
+  (Claude Desktop).
+- Both use the web login if one is set. Browser requests from other sites, and DNS
+  rebinding, are refused.
+
 ### Seeed XIAO builds
 - New board files for the XIAO carrier: `riden-xiao-s3.yaml` (XIAO ESP32S3),
   `riden-xiao-c6.yaml` (XIAO ESP32C6) and `riden-xiao-c5.yaml` (XIAO ESP32-C5).

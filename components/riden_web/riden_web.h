@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -15,10 +16,27 @@
 #endif
 
 #include "history.h"
+#include "riden_api_v1.h"
+#include "riden_mcp.h"
 #include "riden_web_api.h"
 
 namespace esphome {
 namespace riden_web {
+
+// Request bodies above this size are refused (413); MCP and API requests are far smaller.
+static const size_t MAX_BODY_SIZE = 8192;
+
+struct HttpRequest {
+  enum Method : uint8_t { GET, POST, OTHER };
+  Method method{GET};
+  std::string prefix;  // the matched prefix (the configured path or the /psu alias)
+  std::string sub;     // the rest of the path
+  ParamGetter params;  // query and form parameters
+  // A request header, "" if absent (names are case-insensitive).
+  std::function<std::string(const char *name)> header;
+  std::string body;  // a JSON (or other non-form) body
+  bool body_too_large{false};
+};
 
 struct HttpResponse {
   int status{200};
@@ -27,6 +45,7 @@ struct HttpResponse {
   const uint8_t *static_data{nullptr};  // pre-gzipped page
   size_t static_size{0};
   std::string location;  // set for redirects
+  const char *allow{nullptr};  // Allow header (405 responses)
 };
 
 // Web UI for a Riden PSU: serves the page and a small JSON API.
@@ -40,6 +59,9 @@ struct HttpResponse {
 //   POST <path>/api/link    address, baud | reset=1
 //   POST <path>/api/wifi    ssid, password
 //   POST <path>/api/firmware check=1 (look for a release now) | install=1 (one-click update)
+// That API belongs to the page and may change with it. Integrations use the stable one:
+//   <path>/api/v1/...       REST API v1, JSON (riden_api_v1.h, docs/api.md)
+//   POST <path>/mcp         MCP server for AI assistants (riden_mcp.h), if enabled
 // The UI is also always reachable at /psu/ -- including while the WiFi setup
 // (captive) portal owns the rest of the server.
 static const char *const ALIAS_PATH = "/psu";
@@ -69,6 +91,13 @@ class RidenWeb : public Component,
     this->index_size_ = size;
   }
   void set_port(uint16_t port) { this->port_ = port; }
+  // MCP endpoint at <path>/mcp: read-only, and caps on the voltage/current it may set (0 = none).
+  void set_mcp(bool read_only, float max_voltage, float max_current) {
+    this->mcp_.enabled = true;
+    this->mcp_.read_only = read_only;
+    this->mcp_.max_voltage = max_voltage;
+    this->mcp_.max_current = max_current;
+  }
   // RAM history: one averaged sample every `interval_ms`, `samples` kept (0 = off).
   void set_history(uint32_t interval_ms, size_t samples) {
     this->history_interval_ms_ = interval_ms;
@@ -96,11 +125,15 @@ class RidenWeb : public Component,
   // matched prefix (the configured path or the /psu alias), `prefix` the prefix itself.
   bool match(const char *url, size_t len, std::string &sub, std::string &prefix) const;
   // Handles a request. Safe to call from the HTTP server task.
-  void handle(bool is_post, const std::string &prefix, const std::string &sub, const ParamGetter &params,
-              HttpResponse &response);
+  void handle(const HttpRequest &request, HttpResponse &response);
 
  protected:
   void queue_(std::vector<Command> &commands);
+  void handle_api_v1_(const HttpRequest &request, HttpResponse &response);
+  void handle_mcp_(const HttpRequest &request, HttpResponse &response);
+  // False for a browser request (it has an Origin) that did not address the dongle by its own
+  // name or IP address: blocks DNS rebinding against the API and MCP endpoints.
+  bool origin_allowed_(const HttpRequest &request) const;
   void dongle_info_(DongleInfo &info);
   void execute_(const Command &command);
   void refresh_firmware_();
@@ -118,6 +151,7 @@ class RidenWeb : public Component,
   size_t index_size_{0};
   uint16_t port_{80};
   uint32_t boot_id_{0};  // random, picked in setup()
+  McpConfig mcp_;
 
   // Firmware/pairing info for the HTTP task, refreshed on the main loop.
   Mutex firmware_mutex_;

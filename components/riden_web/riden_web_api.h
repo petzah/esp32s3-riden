@@ -106,6 +106,8 @@ class JsonWriter {
     out_ += '"';
     need_comma_ = true;
   }
+  // Inserts an already serialised JSON value.
+  void raw_json(const std::string &json) { value_(json.c_str()); }
   const std::string &str() const { return out_; }
 
  private:
