@@ -11,7 +11,8 @@
 # -j N builds N boards at once (default 3). The first board of each chip family builds alone,
 # so a cold cache downloads ESP-IDF and each compiler only once.
 # --release needs a clean checkout whose riden.yaml has that version, and the signing key in
-# RIDEN_SIGNING_KEY (default ~/.config/riden-signing/primary.pem).
+# RIDEN_SIGNING_KEY (default ~/.config/riden-signing/primary.pem). RIDEN_SECRETS (default
+# secrets.yaml) names a secrets.yaml whose values must not appear in any image.
 set -eu
 cd "$(dirname "$0")/.."
 ALL_BOARDS="s3 xiao-s3 xiao-c6 xiao-c5 supermini-c3 supermini-c6"
@@ -95,14 +96,17 @@ if [ -n "$RELEASE" ]; then
       $board_arg --version "$RELEASE" --key /key/primary.pem --out "dist/v$RELEASE" | grep -E "signature|written"
   done
   docker compose run --rm -T --entrypoint chown esphome -R "$(id -u):$(id -g)" "dist/v$RELEASE"
-  if [ -f secrets.yaml ]; then  # none of the local secrets may be in an image
-    python3 - "dist/v$RELEASE" <<'EOF'
+  SECRETS="${RIDEN_SECRETS:-secrets.yaml}"
+  if [ -f "$SECRETS" ]; then  # none of the local secrets may be in an image
+    python3 - "dist/v$RELEASE" "$SECRETS" <<'EOF'
 import glob, sys
-values = [l.split(':', 1)[1].strip().strip('"\'') for l in open('secrets.yaml')
+values = [l.split(':', 1)[1].strip().strip('"\'') for l in open(sys.argv[2])
           if ':' in l and not l.lstrip().startswith('#')]
 bad = [f for f in glob.glob(sys.argv[1] + '/*.bin') if any(v and v.encode() in open(f, 'rb').read() for v in values)]
 print('secret scan:', 'LEAK in ' + ', '.join(bad) if bad else 'clean')
 sys.exit(1 if bad else 0)
 EOF
+  else
+    echo "secret scan skipped: no $SECRETS (set RIDEN_SECRETS to your secrets.yaml)"
   fi
 fi

@@ -86,12 +86,13 @@ the web page (the badge next to the title, and Dongle → Status). To make a rel
 2. In a clean checkout of the tag (e.g. `git worktree add ../rel vX.Y.Z`), build, sign and
    check every board:
    ```bash
-   tools/build.sh --release X.Y.Z      # key: RIDEN_SIGNING_KEY, default ~/.config/riden-signing/primary.pem
+   RIDEN_SECRETS=~/path/to/secrets.yaml tools/build.sh --release X.Y.Z
+   # key: RIDEN_SIGNING_KEY, default ~/.config/riden-signing/primary.pem
    ```
    This compiles all six boards (see [Building](#building)), signs each update image,
    checks the signature, writes `manifest.json` and `manifest-<board>.json` (the chip
    family is read from each image) into `dist/vX.Y.Z`, and scans the images for the values
-   in a local `secrets.yaml`, if there is one.
+   in the `secrets.yaml` that `RIDEN_SECRETS` names (a fresh checkout has none of its own).
 3. By hand, the same per board: `esphome compile riden-<board>.yaml`, then
    `python tools/make_release.py --build .esphome/build/riden-<board>/build --board <board>
    --version X.Y.Z --key <key> --out dist/vX.Y.Z` (for `riden.yaml`: `.esphome/build/riden/build`
