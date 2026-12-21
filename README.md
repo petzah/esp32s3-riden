@@ -54,8 +54,8 @@ Assistant number ranges and steps.
 
 ## Screenshots
 
-The web interface (v2.4.0) running on a real RD6030, driving a varying load at 24.7 V
-(0.6–2 A, about 20 W on average) and polling every 250 ms. The charts show the last 5 minutes.
+The web interface (v2.4.1) running on a real RD6030, driving a varying load at 24.7 V
+(0.6–2.2 A, about 23 W on average) and polling every 250 ms. The charts show the last 5 minutes.
 Serial number, WiFi network, IP and MAC addresses and the dongle's name are masked, also in
 the debug log.
 
@@ -67,7 +67,9 @@ the debug log.
 
 | Dongle | Phone, dark mode |
 |---|---|
-| ![Dongle tab: PSU link, status with MAC address, WiFi, hotspot, firmware update, Home Assistant reporting, released check, and the debug log with the reboot button](docs/screenshots/dongle.png) | <img src="docs/screenshots/phone-dark.png" alt="Control tab on a phone in dark mode" width="300"> |
+| ![Dongle tab: PSU link, status with MAC address, WiFi, hotspot, firmware update, Home Assistant reporting and released check](docs/screenshots/dongle.png) | <img src="docs/screenshots/phone-dark.png" alt="Control tab on a phone in dark mode" width="300"> |
+
+![Debug tab: the dongle's live log, with Pause, Clear and Reboot dongle](docs/screenshots/debug.png)
 
 ## Quick start
 

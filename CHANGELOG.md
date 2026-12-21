@@ -2,6 +2,11 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- Web page: on phones the five tabs fit again (in 2.4.1 the Debug tab pushed the tab bar past
+  the screen edge, so the page scrolled sideways).
+
 ## 2.4.1 – 2026-12-21
 
 - The debug log has its own **Debug** tab (after Dongle), with a log view as tall as the window.
