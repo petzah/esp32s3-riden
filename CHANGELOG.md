@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.4.1 – 2026-12-21
 
 - The debug log has its own **Debug** tab (after Dongle), with a log view as tall as the window.
 - `tools/build.sh` and `docker-compose.yml`: build (and, with `--release`, sign and check)
