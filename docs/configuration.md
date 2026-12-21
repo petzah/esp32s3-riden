@@ -26,6 +26,10 @@ With ESPHome in Home Assistant (Device Builder add-on), copy `riden.yaml` and th
 `components/` folder into `/config/esphome/` (for a XIAO, also its
 `riden-xiao-*.yaml` or `riden-supermini-*.yaml`, and build that one). With the CLI:
 
+To only build (no flashing), with nothing installed on the host: `tools/build.sh <board>`
+in this repository (see [Building](development.md#building)); the images end up in
+`dist/dev/<board>/` (`firmware.factory.bin` for USB at offset 0, `firmware.ota.bin`, both unsigned). To build and flash from your computer:
+
 ```bash
 pip install esphome
 esphome run riden.yaml   # first time with the board on USB

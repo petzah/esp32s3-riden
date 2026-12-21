@@ -1,0 +1,24 @@
+# Firmware builds in ESPHome's official image (the version the release uses). Two named volumes
+# keep what would otherwise be rebuilt in every new container: ESP-IDF and the compilers
+# ("idf-cache", ESPHome keeps them in /root/.cache/esphome) and every board's build folder
+# ("esphome-cache"). Only the first build installs them; later builds are incremental.
+# Use it through tools/build.sh; by hand:  docker compose run --rm esphome compile riden.yaml
+name: riden-build
+
+services:
+  esphome:
+    image: ghcr.io/esphome/esphome:2026.11.2
+    working_dir: /config
+    entrypoint: ["esphome"]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"   # no root-owned __pycache__ folders in the checkout
+    volumes:
+      - ./:/config
+      - esphome-cache:/config/.esphome
+      - idf-cache:/root/.cache/esphome
+      # Private signing key, only for releases (tools/build.sh --release sets it).
+      - ${RIDEN_SIGNING_KEY:-/dev/null}:/key/primary.pem:ro
+
+volumes:
+  esphome-cache:
+  idf-cache:

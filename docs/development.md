@@ -51,6 +51,30 @@ some firmware versions; 20 is the safe choice.)
 Tested with ESPHome 2026.11.2. The simulator follows the published register
 map; the firmware itself also runs on a real RD6030 (firmware 1.47).
 
+## Building
+
+`tools/build.sh` builds the firmware in ESPHome's official image (pinned in
+`docker-compose.yml`, the version releases use), with nothing installed on the host:
+
+```bash
+tools/build.sh                       # every board
+tools/build.sh s3 supermini-c3       # some: s3 (riden.yaml), xiao-s3, xiao-c6, xiao-c5, supermini-c3, supermini-c6
+tools/build.sh -j 2                  # boards built at once (default 3)
+tools/build.sh --clean-cache         # drop the caches
+```
+
+Two Docker volumes keep ESP-IDF, the compilers and each board's build folder between runs,
+so only the first build installs them and later builds recompile only what changed. They
+take about 7 GB (in Docker's storage, not the checkout). Measured on an 8-core machine:
+
+| Build | Before (fresh container each time) | With the caches |
+|---|---|---|
+| One board, first build | 123 s | 130 s |
+| One board, nothing changed | 123 s | 5 s |
+| One board, one source file changed | 123 s | 16–18 s |
+| All six boards, first build | 765 s | 466 s (3 at a time) |
+| All six boards, one source file changed | 765 s | 64 s |
+
 ## Releases
 
 The release version is set once, in `riden.yaml` (`substitutions: version`). The
@@ -59,20 +83,19 @@ the web page (the badge next to the title, and Dongle → Status). To make a rel
 
 1. Bump `version` in `riden.yaml` and add an entry to `CHANGELOG.md`; commit and
    tag `vX.Y.Z`.
-2. Build every board from a clean checkout of the tag: `esphome compile riden.yaml`,
-   then `riden-xiao-s3.yaml`, `riden-xiao-c6.yaml`, `riden-xiao-c5.yaml`,
-   `riden-supermini-c3.yaml` and `riden-supermini-c6.yaml` (each has its own build folder).
-3. Sign each and write its manifest:
+2. In a clean checkout of the tag (e.g. `git worktree add ../rel vX.Y.Z`), build, sign and
+   check every board:
    ```bash
-   python tools/make_release.py --build .esphome/build/riden/build \
-       --version X.Y.Z --key ~/.config/riden-signing/primary.pem --out dist/vX.Y.Z
-   for b in xiao-s3 xiao-c6 xiao-c5 supermini-c3 supermini-c6; do
-     python tools/make_release.py --build .esphome/build/riden-$b/build --board $b \
-         --version X.Y.Z --key ~/.config/riden-signing/primary.pem --out dist/vX.Y.Z
-   done
+   tools/build.sh --release X.Y.Z      # key: RIDEN_SIGNING_KEY, default ~/.config/riden-signing/primary.pem
    ```
-   This signs each update image, checks the signature, and writes `manifest.json`
-   and `manifest-<board>.json` (the chip family is read from each image).
+   This compiles all six boards (see [Building](#building)), signs each update image,
+   checks the signature, writes `manifest.json` and `manifest-<board>.json` (the chip
+   family is read from each image) into `dist/vX.Y.Z`, and scans the images for the values
+   in a local `secrets.yaml`, if there is one.
+3. By hand, the same per board: `esphome compile riden-<board>.yaml`, then
+   `python tools/make_release.py --build .esphome/build/riden-<board>/build --board <board>
+   --version X.Y.Z --key <key> --out dist/vX.Y.Z` (for `riden.yaml`: `.esphome/build/riden/build`
+   and no `--board`).
 4. Publish a GitHub release for the tag with all the files (three per board).
    Dongles find their manifest at `releases/latest/download/manifest….json`.
 

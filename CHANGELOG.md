@@ -2,6 +2,13 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- `tools/build.sh` and `docker-compose.yml`: build (and, with `--release`, sign and check)
+  every board in ESPHome's image, with ESP-IDF, the compilers and the build folders cached in
+  Docker volumes. All six boards: 64 s after a small change, was 765 s. See
+  [Building](docs/development.md#building).
+
 ## 2.4.0 – 2026-12-21
 
 - New boards: **ESP32-C3 Super Mini** (`riden-supermini-c3.yaml`; its blue LED is on while
