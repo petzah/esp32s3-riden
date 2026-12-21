@@ -1,0 +1,25 @@
+# Riden RD60xx dongle on an ESP32-C6 Super Mini. Everything comes from riden.yaml;
+# only the chip, the pins and the release manifest differ.
+#
+# Wiring (PSU dongle header -> ESP32-C6 Super Mini), as for the S3 Super Mini:
+#   5V  -> 5V      GND -> GND
+#   TX  -> GPIO17 (RX)      RX -> GPIO16 (TX)      EN -> not connected
+#   status LED: the board's WS2812 RGB LED on GPIO8
+
+substitutions:
+  uart_tx_pin: GPIO16           # U0TXD, "TX" on the board
+  uart_rx_pin: GPIO17           # U0RXD, "RX" on the board
+  status_led_pin: GPIO8
+  update_manifest: https://github.com/petzah/esp32s3-riden/releases/latest/download/manifest-supermini-c6.json
+
+packages:
+  riden: !include riden.yaml
+
+esphome:
+  # Own build folder, so the board files don't overwrite each other's builds.
+  build_path: build/riden-supermini-c6
+
+esp32:
+  board: esp32-c6-devkitc-1
+  variant: esp32c6
+  flash_size: 4MB

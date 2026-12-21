@@ -17,9 +17,8 @@ Each [release](https://github.com/petzah/esp32s3-riden/releases) has:
 | `manifest.json` | What the dongle's update check reads (ESP Web Tools format) |
 
 The files above are for the ESP32-S3 Super Mini and the ESP32-S3-MINI board. The
-Seeed XIAO carrier takes any of three XIAOs, each with its own build; its files
-carry the board's name (`riden-dongle-vX.Y.Z-xiao-c6-factory.bin`,
-`manifest-xiao-c6.json`, ...):
+other boards each have their own build, and their files carry the board's name
+(`riden-dongle-vX.Y.Z-xiao-c6-factory.bin`, `manifest-supermini-c3.json`, ...):
 
 | Board | Config | Release files | UART TX / RX | Status LED |
 |---|---|---|---|---|
@@ -27,6 +26,8 @@ carry the board's name (`riden-dongle-vX.Y.Z-xiao-c6-factory.bin`,
 | XIAO ESP32S3 | `riden-xiao-s3.yaml` | `…-xiao-s3…`, `manifest-xiao-s3.json` | GPIO43 / GPIO44 (D6 / D7) | GPIO9 (D10) |
 | XIAO ESP32C6 | `riden-xiao-c6.yaml` | `…-xiao-c6…`, `manifest-xiao-c6.json` | GPIO16 / GPIO17 (D6 / D7) | GPIO18 (D10) |
 | XIAO ESP32-C5 | `riden-xiao-c5.yaml` | `…-xiao-c5…`, `manifest-xiao-c5.json` | GPIO11 / GPIO12 (D6 / D7) | GPIO10 (D10) |
+| ESP32-C3 Super Mini | `riden-supermini-c3.yaml` | `…-supermini-c3…`, `manifest-supermini-c3.json` | GPIO21 / GPIO20 (TX / RX) | blue LED, GPIO8 |
+| ESP32-C6 Super Mini | `riden-supermini-c6.yaml` | `…-supermini-c6…`, `manifest-supermini-c6.json` | GPIO16 / GPIO17 (TX / RX) | GPIO8 |
 
 Each build checks only its own board's manifest, so a dongle is never offered
 another board's image. Flash the one that matches your board.
@@ -36,6 +37,10 @@ another board's image. Flash the one that matches your board.
   to `ALWAYS_ON` in `riden-xiao-c6.yaml` and build it yourself.
 - **XIAO ESP32-C5:** has no built-in antenna: fit the antenna that comes with it
   to the U.FL socket. It joins 2.4 GHz or 5 GHz networks.
+- **ESP32-C3 and ESP32-C6 Super Mini:** wired like the S3 Super Mini: 5V, GND, and the
+  pins marked TX and RX (PSU TX to the board's RX). The C3's single blue LED is on while
+  the PSU doesn't answer, blinks while Home Assistant isn't connected, and is off when all
+  is well; the C6 has an RGB LED with the usual colours.
 
 ## First start
 

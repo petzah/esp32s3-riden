@@ -8,6 +8,9 @@
 #   riden-xiao-s3.yaml   XIAO ESP32S3
 #   riden-xiao-c6.yaml   XIAO ESP32C6
 #   riden-xiao-c5.yaml   XIAO ESP32-C5
+# Other Super Mini boards, wired like the S3 Super Mini (5V, GND, TX/RX pins):
+#   riden-supermini-c3.yaml   ESP32-C3 Super Mini
+#   riden-supermini-c6.yaml   ESP32-C6 Super Mini
 #
 # Wiring (PSU dongle header -> Super Mini):
 #   5V  -> 5V      GND -> GND
@@ -334,7 +337,8 @@ light:
     restore_mode: ALWAYS_OFF
 
 interval:
-  - interval: 1s
+  - id: status_led_update
+    interval: 1s
     then:
       - lambda: |-
           static int last = -1;

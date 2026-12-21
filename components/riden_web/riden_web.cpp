@@ -77,6 +77,8 @@ void RidenWeb::dongle_info_(DongleInfo &info) {
   info.uptime_s = static_cast<uint32_t>(millis_64() / 1000);
   info.boot_id = this->boot_id_;
   info.hotspot_own_password = this->hotspot_own_password();
+  char mac[MAC_ADDRESS_PRETTY_BUFFER_SIZE];
+  info.mac = get_mac_address_pretty_into_buffer(mac);
 #ifdef USE_WIFI
   auto *wifi = wifi::global_wifi_component;
   if (wifi == nullptr)

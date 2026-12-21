@@ -58,19 +58,19 @@ the web page (the badge next to the title, and Dongle → Status). To make a rel
 1. Bump `version` in `riden.yaml` and add an entry to `CHANGELOG.md`; commit and
    tag `vX.Y.Z`.
 2. Build every board from a clean checkout of the tag: `esphome compile riden.yaml`,
-   then `riden-xiao-s3.yaml`, `riden-xiao-c6.yaml` and `riden-xiao-c5.yaml`
-   (each has its own build folder).
+   then `riden-xiao-s3.yaml`, `riden-xiao-c6.yaml`, `riden-xiao-c5.yaml`,
+   `riden-supermini-c3.yaml` and `riden-supermini-c6.yaml` (each has its own build folder).
 3. Sign each and write its manifest:
    ```bash
    python tools/make_release.py --build .esphome/build/riden/build \
        --version X.Y.Z --key ~/.config/riden-signing/primary.pem --out dist/vX.Y.Z
-   for b in xiao-s3 xiao-c6 xiao-c5; do
+   for b in xiao-s3 xiao-c6 xiao-c5 supermini-c3 supermini-c6; do
      python tools/make_release.py --build .esphome/build/riden-$b/build --board $b \
          --version X.Y.Z --key ~/.config/riden-signing/primary.pem --out dist/vX.Y.Z
    done
    ```
    This signs each update image, checks the signature, and writes `manifest.json`
-   and `manifest-xiao-*.json` (the chip family is read from each image).
+   and `manifest-<board>.json` (the chip family is read from each image).
 4. Publish a GitHub release for the tag with all the files (three per board).
    Dongles find their manifest at `releases/latest/download/manifest….json`.
 

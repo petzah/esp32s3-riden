@@ -224,6 +224,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         <dt>Poll interval</dt><dd id="interval">–</dd>
         <dt>PSU response</dt><dd id="rtt">–</dd>
         <dt>Dongle</dt><dd id="dname">–</dd>
+        <dt>MAC address</dt><dd id="dmac">–</dd>
         <dt>ESPHome</dt><dd id="esphome">–</dd>
         <dt>Uptime</dt><dd id="uptime">–</dd>
         <dt>WiFi signal</dt><dd id="rssi">–</dd>
@@ -462,6 +463,7 @@ function render(s) {
   $("interval").textContent = l.interval_ms + " ms";
   $("rtt").textContent = l.response_ms ? l.response_ms.toFixed(1) + " ms average" : "–";
   $("dname").textContent = s.dongle.name;
+  $("dmac").textContent = s.dongle.mac || "–";
   $("esphome").textContent = s.dongle.esphome;
   const ver = s.dongle.version;
   $("ver").textContent = ver ? "v" + ver : "";

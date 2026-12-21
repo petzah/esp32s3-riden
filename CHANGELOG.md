@@ -2,6 +2,14 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- New boards: **ESP32-C3 Super Mini** (`riden-supermini-c3.yaml`; its blue LED is on while
+  the PSU doesn't answer, blinks while Home Assistant isn't connected) and **ESP32-C6 Super
+  Mini** (`riden-supermini-c6.yaml`, RGB LED). Both are wired like the S3 Super Mini, to the pins
+  marked TX/RX. Release files `riden-dongle-vX.Y.Z-supermini-c3…` / `-supermini-c6…`.
+- The Dongle tab's Status shows the dongle's MAC address (also `mac` in `api/v1/info`).
+
 ## 2.3.0 – 2026-12-20
 
 ### Hotspot: password and setup mode

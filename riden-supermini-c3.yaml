@@ -1,0 +1,54 @@
+# Riden RD60xx dongle on an ESP32-C3 Super Mini. Everything comes from riden.yaml,
+# except the chip, the pins, the release manifest and the status LED: this board has a
+# plain blue LED instead of an RGB one.
+#
+# Wiring (PSU dongle header -> ESP32-C3 Super Mini), as for the S3 Super Mini:
+#   5V  -> 5V      GND -> GND
+#   TX  -> GPIO20 (RX)      RX -> GPIO21 (TX)      EN -> not connected
+#
+# Blue LED (GPIO8, lit when low): on = PSU not answering, blinking = PSU OK but Home
+# Assistant not connected, off = all good.
+
+substitutions:
+  uart_tx_pin: GPIO21           # U0TXD, "TX" on the board
+  uart_rx_pin: GPIO20           # U0RXD, "RX" on the board
+  update_manifest: https://github.com/petzah/esp32s3-riden/releases/latest/download/manifest-supermini-c3.json
+
+packages:
+  riden: !include riden.yaml
+
+esphome:
+  # Own build folder, so the board files don't overwrite each other's builds.
+  build_path: build/riden-supermini-c3
+
+esp32:
+  board: esp32-c3-devkitm-1
+  variant: esp32c3
+  flash_size: 4MB
+
+# riden.yaml's RGB status LED and its colour logic don't fit a single blue LED.
+light:
+  - id: !remove status_rgb
+interval:
+  - id: !remove status_led_update
+  - interval: 250ms
+    then:
+      - lambda: |-
+          static uint8_t tick = 0;
+          tick = (tick + 1) % 8;
+          bool on;
+          if (!id(psu_connected).state) {
+            on = true;                                 // PSU not answering
+          } else if (!global_api_server->is_connected()) {
+            on = tick < 4;                             // Home Assistant not connected: 1 s on, 1 s off
+          } else {
+            on = false;                                // all good
+          }
+          id(status_led).set_state(on);
+
+output:
+  - platform: gpio
+    id: status_led
+    pin:
+      number: GPIO8
+      inverted: true

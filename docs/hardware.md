@@ -72,6 +72,7 @@ How often the dongle polls, and what to do at lower baud rates: see
 
 ## Boards
 
-The ESP32-S3 Super Mini wired as above, the ESP32-S3-MINI board and the Seeed XIAO carrier all run
-this firmware. Each has its own release files, pins and status LED: see
+The ESP32-S3 Super Mini wired as above, the ESP32-C3 and ESP32-C6 Super Minis (wired the same
+way, to their TX/RX pins), the ESP32-S3-MINI board and the Seeed XIAO carrier all run this
+firmware. Each has its own release files, pins and status LED: see
 [Ready-made firmware](setup.md#ready-made-firmware-no-build-needed).

@@ -202,6 +202,7 @@ struct DongleInfo {
   std::string ip{};
   uint32_t boot_id{0};  // random, new at every start: the page reloads when it changes
   bool hotspot_own_password{false};  // an own hotspot password is set (else the public setup one)
+  std::string mac{};  // the dongle's WiFi MAC address, "aa:bb:cc:dd:ee:ff"
 };
 
 // Firmware updates (from the release manifest) and Home Assistant pairing.
@@ -415,6 +416,8 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
   j.integer(dongle.uptime_s);
   j.key("boot");
   j.integer(dongle.boot_id);
+  j.key("mac");
+  j.string(dongle.mac.c_str());
   j.key("rssi");
   if (dongle.has_rssi) {
     j.integer(dongle.rssi);

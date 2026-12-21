@@ -102,6 +102,7 @@ components:
           type: object
           properties:
             name: {type: string}
+            mac: {type: string, examples: ["D0:CF:13:2F:6B:04"]}
             version: {type: string}
             esphome: {type: string}
             uptime_s: {type: integer}

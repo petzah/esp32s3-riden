@@ -24,7 +24,7 @@ flashed over USB once. After that it updates as you configure it:
 
 With ESPHome in Home Assistant (Device Builder add-on), copy `riden.yaml` and the
 `components/` folder into `/config/esphome/` (for a XIAO, also its
-`riden-xiao-*.yaml`, and build that one). With the CLI:
+`riden-xiao-*.yaml` or `riden-supermini-*.yaml`, and build that one). With the CLI:
 
 ```bash
 pip install esphome

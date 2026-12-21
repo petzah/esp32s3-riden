@@ -249,6 +249,8 @@ inline std::string render_info(const Snapshot &s, const DongleInfo &d, const Mcp
   j.string(d.project_version);
   j.key("esphome");
   j.string(d.esphome_version);
+  j.key("mac");
+  j.string(d.mac.c_str());
   j.key("uptime_s");
   j.integer(d.uptime_s);
   j.key("rssi");

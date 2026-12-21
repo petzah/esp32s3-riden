@@ -35,7 +35,8 @@ REPO = "https://github.com/petzah/esp32s3-riden"
 # esp_image_header_t.chip_id (ESP-IDF esp_app_format.h) -> ESP Web Tools chipFamily
 CHIP_FAMILIES = {0x0000: "ESP32", 0x0002: "ESP32-S2", 0x0005: "ESP32-C3", 0x0009: "ESP32-S3",
                  0x000C: "ESP32-C2", 0x000D: "ESP32-C6", 0x0010: "ESP32-H2", 0x0017: "ESP32-C5"}
-BOARD_NAMES = {"xiao-s3": "XIAO ESP32S3", "xiao-c6": "XIAO ESP32C6", "xiao-c5": "XIAO ESP32-C5"}
+BOARD_NAMES = {"xiao-s3": "XIAO ESP32S3", "xiao-c6": "XIAO ESP32C6", "xiao-c5": "XIAO ESP32-C5",
+               "supermini-c3": "ESP32-C3 Super Mini", "supermini-c6": "ESP32-C6 Super Mini"}
 
 
 def chip_family(image: Path) -> str:
