@@ -54,10 +54,12 @@ Assistant number ranges and steps.
 
 ## Screenshots
 
-The web interface (v1.8.0) running on a real RD6030, driving a load at 25 V and polling every 250 ms. The smoother left part of the charts came from the dongle's RAM history, recorded before the page was opened; the rest is the page's own 250 ms samples. The pointer is over the V/A chart, so the crosshair runs through all the charts and the tooltip shows that moment's readings.
-Serial number, WiFi network and IP address are masked.
+The web interface (v2.4.0) running on a real RD6030, driving a varying load at 24.7 V
+(0.6–2 A, about 20 W on average) and polling every 250 ms. The charts show the last 5 minutes.
+Serial number, WiFi network, IP and MAC addresses and the dongle's name are masked, also in
+the debug log.
 
-![Control tab: live readouts, setpoints, measurements, and voltage/current, power, energy, charge and temperature charts with a hover crosshair and tooltip](docs/screenshots/control.png)
+![Control tab: live readouts, setpoints, measurements, and voltage/current, power, input voltage, energy, charge and temperature charts](docs/screenshots/control.png)
 
 | Presets | Settings |
 |---|---|
@@ -65,7 +67,7 @@ Serial number, WiFi network and IP address are masked.
 
 | Dongle | Phone, dark mode |
 |---|---|
-| ![Dongle tab: PSU link with poll interval, Home Assistant reporting, WiFi and status](docs/screenshots/dongle.png) | <img src="docs/screenshots/phone-dark.png" alt="Control tab on a phone in dark mode" width="300"> |
+| ![Dongle tab: PSU link, status with MAC address, WiFi, hotspot, firmware update, Home Assistant reporting, released check, and the debug log with the reboot button](docs/screenshots/dongle.png) | <img src="docs/screenshots/phone-dark.png" alt="Control tab on a phone in dark mode" width="300"> |
 
 ## Quick start
 
