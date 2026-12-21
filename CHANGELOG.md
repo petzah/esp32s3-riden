@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.4.2 – 2026-12-21
 
 - Web page: on phones the five tabs fit again (in 2.4.1 the Debug tab pushed the tab bar past
   the screen edge, so the page scrolled sideways).
