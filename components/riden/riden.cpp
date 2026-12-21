@@ -162,13 +162,20 @@ void Riden::update() {
     return;
   }
   this->enqueue_poll_(RequestKind::STATUS);
-  this->enqueue_poll_(RequestKind::BATTERY);
-  if (this->update_count_ % this->config_poll_divider_ == 0) {
+  // The PSU answers only ~8 requests/s: the slow values (Ah, Wh, probe temperature) are read about
+  // once a second, and the settings and presets on different updates, so that V/A keep their pace.
+  const uint32_t battery_every = std::max<uint32_t>(1000 / std::max<uint32_t>(this->get_update_interval(), 1), 1);
+  if (this->update_count_ % battery_every == 0)
+    this->enqueue_poll_(RequestKind::BATTERY);
+  const uint32_t every = this->config_poll_divider_, phase = this->update_count_ % every;
+  const bool first = this->update_count_ == 0;  // just connected: everything at once
+  if (phase == 0)
     this->enqueue_poll_(RequestKind::CONFIG);
-    if (this->poll_presets_) {
+  if (this->poll_presets_) {
+    if (first || phase == every / 3)
       this->enqueue_poll_(RequestKind::PRESET_A);
+    if (first || phase == every * 2 / 3)
       this->enqueue_poll_(RequestKind::PRESET_B);
-    }
   }
   this->update_count_++;
 
@@ -234,14 +241,26 @@ void Riden::enqueue_write_(uint16_t start, std::vector<uint16_t> values) {
   uint8_t fc = values.size() == 1 ? FC_WRITE_SINGLE : FC_WRITE_MULTIPLE;
   // The front request may be in flight; never touch it while busy.
   size_t first = this->busy_ ? 1 : 0;
-  // Coalesce with a pending, identical-shape write (e.g. a dragged slider).
-  for (size_t i = first; i < this->queue_.size(); i++) {
+  // Coalesce with a pending, identical-shape write (e.g. a dragged slider), newest first, but never
+  // past a write whose order matters: "off", then "5 V and on" must not switch on before the 5 V.
+  bool can_merge = true, only_setpoints = true;
+  for (size_t i = this->queue_.size(); i-- > first && (can_merge || only_setpoints);) {
     auto &r = this->queue_[i];
-    if (r.kind == RequestKind::WRITE && r.start == start && r.values.size() == values.size()) {
-      r.values = std::move(values);
-      r.attempts = 0;
-      return;
+    if (r.kind != RequestKind::WRITE)
+      continue;
+    if (r.start == start && r.values.size() == values.size()) {
+      if (can_merge) {
+        r.values = std::move(values);
+        r.attempts = 0;
+        return;
+      }
+      // "On" is already pending with only setpoints after it: a second "on" adds nothing.
+      if (start == reg::OUTPUT && r.values == values)
+        return;
+      break;
     }
+    can_merge = can_merge && !write_order_matters(r.start, r.values.size(), start, values.size());
+    only_setpoints = only_setpoints && (r.start == reg::V_SET || r.start == reg::I_SET);
   }
   if (this->queue_.size() >= MAX_QUEUE) {
     ESP_LOGW(TAG, "Request queue full, dropping write to register %u", start);

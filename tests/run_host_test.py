@@ -480,6 +480,28 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     status, _, body = http("POST", "/api/wifi?ssid=Lab&password=secretpass")
     c.check(status == 400 and "not available" in json.loads(body)["error"], "WiFi change refused without WiFi")
 
+    print("Write order (output never on at the old voltage):")
+    wrong = 0
+    for _ in range(25):
+        http("POST", "/api/set?output=0")
+        http("POST", "/api/set?voltage=12")
+        await asyncio.sleep(0.5)
+        n0 = len(sim_log.read_text().splitlines())
+        http("POST", "/api/set?output=0")
+        http("POST", "/api/set?voltage=5&output=1")
+        await asyncio.sleep(0.5)
+        writes = [ln.split("write ")[1] for ln in sim_log.read_text().splitlines()[n0:] if "write " in ln]
+        if "reg 18 = 1" not in writes or "reg 8 = 500" not in writes[: writes.index("reg 18 = 1")]:
+            wrong += 1
+    c.check(wrong == 0, f"off, then 5 V + on: the voltage is always written first ({wrong} of 25 wrong)")
+    for k in range(40):  # faster than the PSU: must merge, not overflow the queue
+        http("POST", f"/api/set?voltage={5 + k / 100:.2f}&current=1&output=1")
+    await asyncio.sleep(1.5)
+    st = state()
+    c.check(st["output"]["v_set"] == 5.39 and st["output"]["on"], f"40 quick changes: the last one wins ({st['output']['v_set']} V)")
+    http("POST", "/api/set?output=0")
+    await asyncio.sleep(0.5)
+
     print("Poll interval (web):")
     vkey = by_name["Output Voltage"].key
     status, _, _ = http("POST", "/api/link?interval=50")
@@ -495,7 +517,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     await asyncio.sleep(3)
     st2 = state()
     rate = (st2["link"]["ok"] - st1["link"]["ok"]) / 3
-    c.check(rate >= 6, f"PSU polled faster ({rate:.1f} requests/s)")
+    c.check(5 <= rate <= 8, f"PSU polled faster, slow values only once a second ({rate:.1f} requests/s)")
     ha = counts.get(vkey, 0) - n0
     c.check(1 <= ha <= 4, f"Home Assistant still gets ~1 update/s ({ha} in 3 s)")
     c.check(st2["link"]["response_ms"] > 0, f"PSU response time reported ({st2['link']['response_ms']} ms)")

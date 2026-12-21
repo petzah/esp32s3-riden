@@ -86,6 +86,15 @@ int main() {
   CHECK(encode_scaled(1000.0f, 100) == 65535);
   CHECK(encode_scaled(29.99f, 100) == 2999);
 
+  // Pending writes that may be merged past each other, and those that may not
+  CHECK(write_order_matters(reg::OUTPUT, 1, reg::V_SET, 1) && write_order_matters(reg::V_SET, 1, reg::OUTPUT, 1));
+  CHECK(write_order_matters(reg::PRESET, 1, reg::OVP, 1));
+  CHECK(write_order_matters(reg::V_SET, 1, reg::OVP, 1) && write_order_matters(reg::OCP, 1, reg::I_SET, 1));
+  CHECK(write_order_matters(84, 4, 86, 1) && write_order_matters(86, 1, 84, 4));  // overlap
+  CHECK(!write_order_matters(84, 4, 88, 4));
+  CHECK(!write_order_matters(reg::V_SET, 1, reg::I_SET, 1));
+  CHECK(!write_order_matters(reg::OVP, 1, 86, 1));  // M0 and the active preset's limit
+
   if (failures == 0)
     std::printf("All protocol tests passed\n");
   return failures == 0 ? 0 : 1;

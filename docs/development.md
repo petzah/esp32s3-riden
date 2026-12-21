@@ -16,7 +16,7 @@ some firmware versions; 20 is the safe choice.)
 |---|---|---|
 | 0–3 | model id, serial, firmware | on connect |
 | 4–20 | temperature, V/I set, V/I/P out, V in, keypad, protection, CV/CC, output, preset, range | every update |
-| 32–41 | battery mode/voltage, probe temperature, Ah, Wh | every update |
+| 32–41 | battery mode/voltage, probe temperature, Ah, Wh | about once a second (every update from 1 s up) |
 | 48–53 | clock (written only) | – |
 | 66–83 | settings, backlight, M0 V/I/OVP/OCP | every 10th update |
 | 84–119 | presets M1–M9 (V, I, OVP, OCP each) | every 10th update, only with `riden_web` |

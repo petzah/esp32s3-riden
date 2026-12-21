@@ -72,6 +72,19 @@ static const uint16_t REGISTER_CACHE_SIZE = 120;  // registers 0..119
 static const uint8_t NUM_PRESETS = 9;             // M1..M9 (M0 is the live setting)
 inline uint16_t preset_register(uint8_t n) { return reg::M0_V + 4 * n; }  // n = 0..9
 
+// Whether two writes (first register, count) must reach the PSU in the order they were requested.
+// Output on/off and preset recall act on everything set before them; a setpoint and a protection
+// limit can trip the PSU when swapped; writes that overlap depend on their order by definition.
+inline bool write_order_matters(uint16_t a, size_t a_count, uint16_t b, size_t b_count) {
+  if (a < b + b_count && b < a + a_count)
+    return true;
+  auto is_action = [](uint16_t r) { return r == reg::OUTPUT || r == reg::PRESET; };
+  auto is_setpoint = [](uint16_t r) { return r == reg::V_SET || r == reg::I_SET; };
+  if (is_action(a) || is_action(b))
+    return true;
+  return (is_setpoint(a) && b >= reg::M0_V) || (is_setpoint(b) && a >= reg::M0_V);
+}
+
 // The register holding the OVP (current = false) or OCP (current = true) limit that is in
 // force. Recalling preset Mn (n >= 1, register 19) makes Mn's own limits active, and the PSU
 // does not copy them into 82/83 (verified on an RD6030 with firmware 1.47). With M0 active,

@@ -541,58 +541,79 @@ function renderPresets(s) {
   });
 }
 
+const CHARTS = ["chart", "pchart", "vinchart", "echart", "qchart", "tchart"];
+
+// One pass over the samples since t0: {pts, and per column lo, hi, first, last (null: no value), sum of W}.
+// No Math.max(...values): with 2 h of fast samples that is more arguments than some browsers take.
+function chartStats(t0) {
+  const st = {pts: [], lo: Array(9).fill(null), hi: Array(9).fill(null), first: Array(9).fill(null), last: Array(9).fill(null), sumP: 0};
+  for (const p of hist) {
+    if (p[0] < t0) continue;
+    st.pts.push(p);
+    st.sumP += p[3];
+    for (let k = 1; k < 9; k++) {
+      const v = p[k];
+      if (v === null || v === undefined) continue;
+      if (st.first[k] === null) { st.first[k] = st.lo[k] = st.hi[k] = v; }
+      else if (v < st.lo[k]) st.lo[k] = v;
+      else if (v > st.hi[k]) st.hi[k] = v;
+      st.last[k] = v;
+    }
+  }
+  return st;
+}
+
 function drawChart() {
+  if (document.hidden || !CHARTS.some(id => $(id).clientWidth)) return;  // not on screen: drawn when shown again
   const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n);
   const t0 = Date.now() / 1000 - range;
-  const pts = hist.filter(p => p[0] >= t0);
+  const st = chartStats(t0), pts = st.pts;
   const vdec = S && S.info.v_decimals !== undefined ? S.info.v_decimals : 2, idec = S && S.info.i_decimals !== undefined ? S.info.i_decimals : 2;
   hoverT = hover ? t0 + hover.frac * range : null;
   $("tip").style.display = "none";  // shown again by the hovered chart's plot()
-  const peak = k => Math.max(0, ...pts.map(p => p[k]));
+  const peak = k => Math.max(0, st.hi[k]);
   plot($("chart"), pts, t0, [
     {idx: 1, col: col("--v"), side: "l", max: niceMax(Math.max(1, peak(1))), name: "Voltage", unit: "V", dec: vdec},
     {idx: 2, col: col("--i"), side: "r", max: niceMax(Math.max(0.1, peak(2))), name: "Current", unit: "A", dec: idec},
   ]);
   plot($("pchart"), pts, t0, [{idx: 3, col: col("--p"), side: "l", max: niceMax(Math.max(1, peak(3))), name: "Power", unit: "W", dec: 2}]);
-  inputChart(pts, t0, col("--vin"));
-  counterChart($("echart"), $("estats"), pts, t0, 4, col("--e"), "Wh", "Energy");
-  counterChart($("qchart"), $("qstats"), pts, t0, 5, col("--q"), "Ah", "Charge");
-  tempChart(pts, t0, col);
+  inputChart(st, t0, col("--vin"));
+  counterChart($("echart"), $("estats"), st, t0, 4, col("--e"), "Wh", "Energy");
+  counterChart($("qchart"), $("qstats"), st, t0, 5, col("--q"), "Ah", "Charge");
+  tempChart(st, t0, col);
   // Peak and average over the samples in the visible window.
   $("pstats").textContent = pts.length
-    ? "peak " + peak(3).toFixed(2) + " W · avg " + (pts.reduce((a, p) => a + p[3], 0) / pts.length).toFixed(2) + " W"
+    ? "peak " + peak(3).toFixed(2) + " W · avg " + (st.sumP / pts.length).toFixed(2) + " W"
     : "";
 }
 
 // A cumulative counter (Wh, Ah): the axis spans the visible values rather than starting at 0,
 // so a small rise on top of a large total stays visible.
-function counterChart(c, statsEl, pts, t0, idx, color, unit, name) {
-  const vals = pts.map(p => p[idx]).filter(v => v !== null && v !== undefined);
-  const info = {name, unit, dec: 3};
-  if (!vals.length) { statsEl.textContent = ""; plot(c, pts, t0, [{idx, col: color, side: "l", min: 0, max: 1, ...info}]); return; }
-  const [min, max] = niceRange(Math.min(...vals), Math.max(...vals), 0.04);
-  plot(c, pts, t0, [{idx, col: color, side: "l", min, max, ...info}]);
-  const delta = vals[vals.length - 1] - vals[0];
-  statsEl.textContent = "now " + vals[vals.length - 1].toFixed(3) + " " + unit + " · " +
+function counterChart(c, statsEl, st, t0, idx, color, unit, name) {
+  const info = {name, unit, dec: 3}, last = st.last[idx];
+  if (last === null) { statsEl.textContent = ""; plot(c, st.pts, t0, [{idx, col: color, side: "l", min: 0, max: 1, ...info}]); return; }
+  const [min, max] = niceRange(st.lo[idx], st.hi[idx], 0.04);
+  plot(c, st.pts, t0, [{idx, col: color, side: "l", min, max, ...info}]);
+  const delta = last - st.first[idx];
+  statsEl.textContent = "now " + last.toFixed(3) + " " + unit + " · " +
     (delta >= 0 ? "+" : "") + delta.toFixed(3) + " " + unit + " in window";
 }
 
 // Input voltage: the axis spans the visible values (at least 1 V), so ripple and sag show.
-function inputChart(pts, t0, color) {
-  const vals = pts.map(p => p[8]).filter(v => v !== null && v !== undefined);
+function inputChart(st, t0, color) {
   const info = {idx: 8, col: color, side: "l", name: "Input", unit: "V", dec: 2};
-  if (!vals.length) { $("vinstats").textContent = ""; plot($("vinchart"), pts, t0, [{...info, min: 0, max: 1}]); return; }
-  const lo = Math.min(...vals), hi = Math.max(...vals);
+  if (st.last[8] === null) { $("vinstats").textContent = ""; plot($("vinchart"), st.pts, t0, [{...info, min: 0, max: 1}]); return; }
+  const lo = st.lo[8], hi = st.hi[8];
   const [min, max] = niceRange(lo, hi, 1);
-  plot($("vinchart"), pts, t0, [{...info, min, max}]);
-  $("vinstats").textContent = "now " + vals[vals.length - 1].toFixed(2) + " V · min " + lo.toFixed(2) + " · max " + hi.toFixed(2) + " V";
+  plot($("vinchart"), st.pts, t0, [{...info, min, max}]);
+  $("vinstats").textContent = "now " + st.last[8].toFixed(2) + " V · min " + lo.toFixed(2) + " · max " + hi.toFixed(2) + " V";
 }
 
 // Internal and probe temperature on one shared °C axis (labels in neutral colour).
 // The axis may go below 0; a missing probe leaves no line.
-function tempChart(pts, t0, col) {
-  const vals = pts.flatMap(p => [p[6], p[7]]).filter(v => v !== null && v !== undefined);
-  const [min, max] = vals.length ? niceRange(Math.min(...vals), Math.max(...vals), 10, true) : [0, 40];
+function tempChart(st, t0, col) {
+  const pts = st.pts, both = a => [a[6], a[7]].filter(v => v !== null);
+  const [min, max] = both(st.lo).length ? niceRange(Math.min(...both(st.lo)), Math.max(...both(st.hi)), 10, true) : [0, 40];
   const muted = col("--muted");
   plot($("tchart"), pts, t0, [
     {idx: 6, col: col("--t"), side: "l", min, max, labelCol: muted, name: "Internal", unit: "°C", dec: 0},
@@ -733,7 +754,7 @@ function redrawSoon() {
   if (!hoverFrame) hoverFrame = requestAnimationFrame(() => { hoverFrame = 0; drawChart(); });
 }
 
-for (const id of ["chart", "pchart", "vinchart", "echart", "qchart", "tchart"]) {
+for (const id of CHARTS) {
   const c = $(id);
   const track = e => {
     const v = c._view;
@@ -1012,8 +1033,10 @@ async function loadDongleHistory() {
 
 restoreHist();
 loadDongleHistory();
-setInterval(saveHist, 30000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveHist(); });
+// Saving writes all samples (up to ~2 MB): mostly when the page is hidden or closed, and every 5 minutes
+// in case the browser crashes (the dongle's own history fills such a gap).
+setInterval(() => { if (!document.hidden) saveHist(); }, 300000);
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveHist(); else drawChart(); });
 addEventListener("pagehide", saveHist);
 
 // Refresh as often as the dongle polls the PSU (200 ms .. 1 s).

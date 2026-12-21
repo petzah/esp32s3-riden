@@ -62,9 +62,10 @@ Both are stored on the dongle and survive reboots and updates. The YAML values
 (`update_interval`, `ha_reporting`) are only the defaults.
 
 A real RD6030 takes about 65–75 ms to answer a request (shown as **PSU response**
-on the Dongle tab). Each poll makes two requests, and every 10th poll makes three
-more for the settings and presets. At 250 ms that comes to about 8 requests per
-second, close to what the PSU can do, so going much lower gains little. At 115200
+on the Dongle tab). Each poll reads the output values. The Ah/Wh counters and the
+probe temperature are read about once a second, the settings and presets every 10th
+poll, spread over different polls. At 250 ms that comes to about 6 requests per second
+of the roughly 8 the PSU can do, so going much lower gains little. At 115200
 baud a request takes only a few milliseconds on the wire, so the PSU's own response
 time dominates; at 19200 baud or lower, use a poll interval of 500 ms–1 s.
 

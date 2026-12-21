@@ -2,6 +2,17 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- Fixed: "output off" followed quickly by "set 5 V, output on" could switch the output on at the
+  old voltage. Writes are now merged only where their order doesn't matter.
+- The Ah/Wh counters, probe temperature and battery values are read about once a second, and settings
+  and presets on different polls: about 6 instead of 9 requests per second at 250 ms, which the
+  PSU can keep up with.
+- Web page: much less work per refresh with long, fast chart histories, and none while the charts are
+  hidden. The browser's copy of the history is saved every 5 minutes and when the page is hidden or
+  closed (was every 30 s).
+
 ## 2.4.2 – 2026-12-21
 
 - Web page: on phones the five tabs fit again (in 2.4.1 the Debug tab pushed the tab bar past
