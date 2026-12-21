@@ -36,7 +36,7 @@ struct Command {
     SET_REMOTE,  // `flag`: true = remote control (keypad locked), false = paused (keypad usable)
     FW_CHECK,    // look for a newer firmware release now
     FW_INSTALL,  // download and install the newer release (the dongle restarts)
-    RESTART,     // restart the dongle (the PSU's output is not affected)
+    REBOOT,      // reboot the dongle (the PSU's output is not affected)
   };
   Type type;
   uint16_t reg{0};

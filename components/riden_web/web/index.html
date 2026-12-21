@@ -299,9 +299,9 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
     <h2>Debug</h2>
     <pre id="logbox"></pre>
     <div class="row"><button class="b ghost" id="logpause">Pause</button><button class="b ghost" id="logclear">Clear</button>
-      <button class="b" id="restartbtn">Restart dongle</button></div>
+      <button class="b" id="rebootbtn">Reboot dongle</button></div>
     <p class="note" id="lognote">The dongle's log, as on its USB serial port: the last few hundred lines are kept in
-      its RAM, and the view updates once a second while this tab is open. Restarting the dongle doesn't change the
+      its RAM, and the view updates once a second while this tab is open. Rebooting the dongle doesn't change the
       PSU's output.</p>
   </section>
 </main>
@@ -893,9 +893,9 @@ $("logpause").onclick = () => {
   if (!logPaused) pollLogs();
 };
 $("logclear").onclick = () => { $("logbox").textContent = ""; };
-$("restartbtn").onclick = async () => {
-  if (!confirm("Restart the dongle? It's back in a few seconds; the PSU's output doesn't change.")) return;
-  if (await post("restart", {})) toast("Restarting — the page reloads when the dongle is back", true);
+$("rebootbtn").onclick = async () => {
+  if (!confirm("Reboot the dongle? It's back in a few seconds; the PSU's output doesn't change.")) return;
+  if (await post("reboot", {})) toast("Rebooting — the page reloads when the dongle is back", true);
 };
 
 $("apsave").onclick = async () => {

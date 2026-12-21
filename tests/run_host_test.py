@@ -914,7 +914,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
                 break
             await asyncio.sleep(0.25)
 
-    print("Debug log and restart (web):")
+    print("Debug log and reboot (web):")
     status, _, raw = http("GET", "/api/logs")
     logs = json.loads(raw)
     texts = [t for _, _, t in logs["lines"]]
@@ -931,11 +931,11 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     _, _, raw = http("GET", f"/api/logs?after={nxt}")
     new = json.loads(raw)
     c.check(len(new["lines"]) > 0 and all(seq > nxt for seq, _, _ in new["lines"]), f"after=<seq>: only new lines ({len(new['lines'])})")
-    status, _, _ = http("GET", "/api/restart")
-    c.check(status == 405, "GET /api/restart: 405")
+    status, _, _ = http("GET", "/api/reboot")
+    c.check(status == 405, "GET /api/reboot: 405")
     boot_before = state()["dongle"]["boot"]
-    status, _, _ = http("POST", "/api/restart")
-    c.check(status == 200, "POST /api/restart: 200")
+    status, _, _ = http("POST", "/api/reboot")
+    c.check(status == 200, "POST /api/reboot: 200")
     gone = False
     for _ in range(20):
         await asyncio.sleep(0.25)
@@ -944,7 +944,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
         except Exception:  # noqa: BLE001 - the process exited (host builds exit on restart)
             gone = True
             break
-    c.check(gone, "the dongle restarted (the host build's process ended)")
+    c.check(gone, "the dongle rebooted (the host build's process ended)")
     restart_device()
     await asyncio.sleep(1.5)
     c.check(state()["dongle"]["boot"] != boot_before, "back up with a new boot id")

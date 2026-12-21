@@ -238,7 +238,7 @@ void RidenWeb::handle(const HttpRequest &request, HttpResponse &response) {
   // Setup mode (the hotspot runs with the public password): only the page, its state (without any
   // PSU data) and the WiFi/hotspot settings.
   if (this->parent_->is_setup_mode() &&
-      !(sub.empty() || sub == "/" || sub == "/api/state" || sub == "/api/wifi" || sub == "/api/restart")) {
+      !(sub.empty() || sub == "/" || sub == "/api/state" || sub == "/api/wifi" || sub == "/api/reboot")) {
     response.status = 403;
     response.body = "{\"ok\":false,\"error\":\"setup mode: the dongle has no WiFi network and runs its setup hotspot, "
                     "so the PSU can't be used. Join a network, or set an own hotspot password.\"}";
@@ -333,14 +333,14 @@ void RidenWeb::handle_page_(const HttpRequest &request, HttpResponse &response) 
     response.body = this->logs_.render(after);
     return;
   }
-  if (sub == "/api/restart") {
+  if (sub == "/api/reboot") {
     if (!is_post) {
       response.status = 405;
       response.body = "{\"ok\":false,\"error\":\"use POST\"}";
       return;
     }
-    std::vector<Command> restart{Command{Command::RESTART}};
-    this->queue_(restart);
+    std::vector<Command> reboot{Command{Command::REBOOT}};
+    this->queue_(reboot);
     response.body = "{\"ok\":true}";
     return;
   }
@@ -450,9 +450,9 @@ void RidenWeb::execute_(const Command &command) {
       wifi::global_wifi_component->save_wifi_sta(command.ssid, command.password);
 #endif
       break;
-    case Command::RESTART:
+    case Command::REBOOT:
       // After the reply has gone out. The PSU keeps its output as it is.
-      ESP_LOGI(TAG, "Restart requested from the web page");
+      ESP_LOGI(TAG, "Reboot requested from the web page");
       this->set_timeout(500, []() { App.safe_reboot(); });
       break;
     case Command::SET_AP_PASSWORD:

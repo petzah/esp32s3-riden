@@ -83,7 +83,7 @@ firmware (about 13 KB gzipped) and loads nothing from the internet. It has four 
 | Control | Live V / A / W readouts, CV/CC/OVP/OCP badge, output on/off, voltage/current setpoints, OVP/OCP limits, input voltage, internal and probe temperature, Ah/Wh, keypad release, and live charts of V/A, power, input voltage, energy, charge and temperature (1 min – 2 h, kept in the browser, refreshed at the poll rate; hover or tap for the values at any moment) |
 | Presets | Edit the stored presets M1–M9 (V, I, OVP, OCP) and recall them |
 | Settings | All the PSU menu options: key beep, output on at power-up, confirm preset recall, keep output on at recall, boot logo, backlight, language, plus syncing the clock |
-| Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval and pairing status, PSU check while released, **firmware update** (latest release, one-click install with progress), request statistics and PSU response time, model/firmware/serial, MAC address, uptime, WiFi signal, own hotspot password, **Debug**: the dongle's live log and a **Restart** button |
+| Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval and pairing status, PSU check while released, **firmware update** (latest release, one-click install with progress), request statistics and PSU response time, model/firmware/serial, MAC address, uptime, WiFi signal, own hotspot password, **Debug**: the dongle's live log and a **Reboot** button |
 
 Home Assistant and the web page work side by side. A setting changed in either
 one shows up in the other on the next poll. Measurements reach Home Assistant at
@@ -91,7 +91,7 @@ the **HA Reporting** interval.
 
 To script the PSU, use the [REST API v1](api.md) rather than the page's own API.
 
-### Debug log and restart
+### Debug log and reboot
 
 The **Debug** card at the bottom of the Dongle tab shows the dongle's log, the same lines
 ESPHome prints on its USB serial port, without a cable. The dongle keeps the last ~12 KB of
@@ -99,9 +99,9 @@ lines in RAM (never in flash; gone after a restart). The card fetches new lines 
 while the tab is open (`GET api/logs?after=<seq>`). **Pause** stops scrolling, and **Clear** empties
 the view.
 
-**Restart dongle** restarts the dongle (`POST api/restart`); the page reloads when it is
-back. The PSU's output doesn't change, and after a restart the keypad is released as after
-any power-up. In setup mode the log is blocked (it shows PSU readings), but Restart works.
+**Reboot dongle** reboots the dongle (`POST api/reboot`); the page reloads when it is
+back. The PSU's output doesn't change, and after a reboot the keypad is released as after
+any power-up. In setup mode the log is blocked (it shows PSU readings), but Reboot works.
 
 ### Chart history
 

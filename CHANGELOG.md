@@ -10,7 +10,7 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
   marked TX/RX. Release files `riden-dongle-vX.Y.Z-supermini-c3…` / `-supermini-c6…`.
 - The Dongle tab's Status shows the dongle's MAC address (also `mac` in `api/v1/info`).
 - **Debug** card in the Dongle tab: the dongle's live log (the last ~12 KB of lines, kept in
-  RAM), with Pause and Clear, and a **Restart dongle** button. The PSU's output is not affected.
+  RAM), with Pause and Clear, and a **Reboot dongle** button. The PSU's output is not affected.
 
 ## 2.3.0 – 2026-12-20
 
