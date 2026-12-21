@@ -854,6 +854,8 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     c.check(status == 403, "MCP: 403")
     status, _, raw = http("POST", "/api/wifi?ap_password=short")
     c.check(status == 400, "WiFi/hotspot settings stay usable (a bad value gets 400, not 403)")
+    status, _, _ = http("GET", "/api/logs")
+    c.check(status == 403, "the log is blocked too (it shows PSU readings)")
     writes0 = sim_log.read_text().count("write")
     sc.number_command(s_by["Voltage Setpoint"].key, 7.0)
     sc.switch_command(s_by["Output"].key, True)
@@ -911,6 +913,46 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
             if state()["online"] and not state()["paused"]:
                 break
             await asyncio.sleep(0.25)
+
+    print("Debug log and restart (web):")
+    status, _, raw = http("GET", "/api/logs")
+    logs = json.loads(raw)
+    texts = [t for _, _, t in logs["lines"]]
+    c.check(status == 200 and len(texts) > 0, f"GET /api/logs: {len(texts)} line(s), more={logs['more']}")
+    c.check(any("[riden" in t for t in texts) and not any("\x1b" in t for t in texts),
+            "lines are the component log, without colour codes")
+    nxt = logs["next"]
+    while logs["more"]:
+        _, _, raw = http("GET", f"/api/logs?after={nxt}")
+        logs = json.loads(raw)
+        nxt = logs["next"]
+    http("POST", "/api/set?buzzer=1")  # something that logs
+    await asyncio.sleep(1.5)
+    _, _, raw = http("GET", f"/api/logs?after={nxt}")
+    new = json.loads(raw)
+    c.check(len(new["lines"]) > 0 and all(seq > nxt for seq, _, _ in new["lines"]), f"after=<seq>: only new lines ({len(new['lines'])})")
+    status, _, _ = http("GET", "/api/restart")
+    c.check(status == 405, "GET /api/restart: 405")
+    boot_before = state()["dongle"]["boot"]
+    status, _, _ = http("POST", "/api/restart")
+    c.check(status == 200, "POST /api/restart: 200")
+    gone = False
+    for _ in range(20):
+        await asyncio.sleep(0.25)
+        try:
+            state()
+        except Exception:  # noqa: BLE001 - the process exited (host builds exit on restart)
+            gone = True
+            break
+    c.check(gone, "the dongle restarted (the host build's process ended)")
+    restart_device()
+    await asyncio.sleep(1.5)
+    c.check(state()["dongle"]["boot"] != boot_before, "back up with a new boot id")
+    http("POST", "/api/set?remote=1")
+    for _ in range(40):
+        if state()["online"] and not state()["paused"]:
+            break
+        await asyncio.sleep(0.25)
 
     print("Other RD60xx models (HA limits follow the model):")
     from aioesphomeapi import APIClient as _Client

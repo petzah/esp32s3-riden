@@ -7,6 +7,7 @@
 
 #include "../components/riden_web/riden_web_api.h"
 #include "../components/riden_web/history.h"
+#include "../components/riden_web/log_buffer.h"
 
 using namespace esphome;
 using namespace esphome::riden_web;
@@ -404,6 +405,26 @@ int main(int argc, char **argv) {
           near(number_limits(rd6012p, NumberKind::CURRENT_SETPOINT).step, 0.001f));
     const auto unknown = riden::model_from_id(12345);
     CHECK(!unknown.known && near(number_limits(unknown, NumberKind::CURRENT_SETPOINT).max, 30.6f));
+  }
+
+  {
+    // Log buffer: colour codes and line ends dropped, paged, oldest lines dropped past the size limit.
+    LogBuffer logs;
+    const char colored[] = "\x1b[0;36m[D][riden:123]: Hello \"psu\"\x1b[0m\n";
+    logs.push(5, colored, sizeof(colored) - 1);
+    std::string r = logs.render(0);
+    CHECK(r == "{\"next\":1,\"more\":false,\"lines\":[[1,5,\"[D][riden:123]: Hello \\\"psu\\\"\"]]}");
+    CHECK(logs.render(1) == "{\"next\":1,\"more\":false,\"lines\":[]}");
+    std::string longline(1000, 'x');
+    logs.push(3, longline.c_str(), longline.size());
+    CHECK(logs.render(1).find(std::string(LOG_LINE_MAX, 'x') + "\"") != std::string::npos);  // cut at LOG_LINE_MAX
+    for (int k = 0; k < 400; k++)
+      logs.push(3, "[I][x:1]: line of filler text, about fifty bytes long", 50);
+    CHECK(logs.bytes() <= LOG_BUFFER_BYTES && logs.size() < 402);
+    r = logs.render(0);
+    CHECK(r.find("\"more\":true") != std::string::npos);  // pages of LOG_PAGE_MAX lines
+    CHECK(r.find("[1,5,") == std::string::npos);            // the oldest lines are gone
+    CHECK(logs.render(100000).find("\"next\":402") != std::string::npos);  // a seq from before a restart
   }
 
   if (failures == 0)

@@ -84,6 +84,10 @@ td input{max-width:110px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--bad);color:#fff;padding:10px 16px;border-radius:8px;display:none;max-width:90vw}
 #toast.info{background:var(--fg);color:var(--bg)}
 .hidden{display:none!important}
+#logbox{height:320px;overflow:auto;margin:0 0 12px;padding:8px;background:#0d1117;color:#c9d1d9;border-radius:8px;
+  font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
+#logbox .l1{color:#ff7b72}#logbox .l2{color:#ffa657}#logbox .l3{color:#7ee787}#logbox .l4{color:#79c0ff}
+#logbox .l5,#logbox .l6{color:#8b949e}
 .setup .psuonly{display:none!important}
 .banner{background:var(--cc);color:#fff;padding:8px 16px;font-size:14px}
 input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);width:100%;min-width:0}
@@ -291,6 +295,15 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         Also available in Home Assistant as <b>Released Check</b>. Stored on the dongle.</p>
     </section>
   </div>
+  <section class="card" id="debugcard" style="margin-top:16px">
+    <h2>Debug</h2>
+    <pre id="logbox"></pre>
+    <div class="row"><button class="b ghost" id="logpause">Pause</button><button class="b ghost" id="logclear">Clear</button>
+      <button class="b" id="restartbtn">Restart dongle</button></div>
+    <p class="note" id="lognote">The dongle's log, as on its USB serial port: the last few hundred lines are kept in
+      its RAM, and the view updates once a second while this tab is open. Restarting the dongle doesn't change the
+      PSU's output.</p>
+  </section>
 </main>
 
 <div id="toast"></div>
@@ -845,6 +858,44 @@ $("linkapply").onclick = async () => {
 };
 $("linkreset").onclick = async () => {
   if (await post("link", {reset: 1})) { dirty.delete($("addr")); dirty.delete($("baud")); dirty.delete($("pollms")); toast("Back to firmware defaults", true); }
+};
+
+// ---- Debug: the dongle's log ----
+let logAfter = 0, logPaused = false, logBusy = false;
+const LOG_KEEP = 1000;  // lines kept in the view
+async function pollLogs() {
+  if (logBusy || logPaused || $("tab-dongle").classList.contains("hidden")) return;
+  if (S && S.setup_mode) { $("lognote").textContent = "The log isn't available in setup mode (it shows PSU readings)."; return; }
+  logBusy = true;
+  try {
+    for (let page = 0; page < 5; page++) {
+      const r = await fetchT("api/logs?after=" + logAfter, {cache: "no-store"}, 5000);
+      if (!r.ok) break;
+      const d = await r.json();
+      const box = $("logbox"), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
+      for (const [seq, level, text] of d.lines) {
+        const line = document.createElement("div");
+        line.className = "l" + level;
+        line.textContent = text;
+        box.appendChild(line);
+      }
+      while (box.childElementCount > LOG_KEEP) box.firstElementChild.remove();
+      if (atEnd) box.scrollTop = box.scrollHeight;
+      logAfter = d.next;
+      if (!d.more) break;
+    }
+  } catch (e) {} finally { logBusy = false; }
+}
+setInterval(pollLogs, 1000);
+$("logpause").onclick = () => {
+  logPaused = !logPaused;
+  $("logpause").textContent = logPaused ? "Resume" : "Pause";
+  if (!logPaused) pollLogs();
+};
+$("logclear").onclick = () => { $("logbox").textContent = ""; };
+$("restartbtn").onclick = async () => {
+  if (!confirm("Restart the dongle? It's back in a few seconds; the PSU's output doesn't change.")) return;
+  if (await post("restart", {})) toast("Restarting — the page reloads when the dongle is back", true);
 };
 
 $("apsave").onclick = async () => {

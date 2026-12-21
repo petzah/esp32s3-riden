@@ -15,6 +15,9 @@
 #ifdef USE_API
 #include "esphome/components/api/api_server.h"
 #endif
+#ifdef USE_LOGGER
+#include "esphome/components/logger/logger.h"
+#endif
 
 #ifdef USE_ESP32
 #include <freertos/FreeRTOS.h>
@@ -234,7 +237,8 @@ void RidenWeb::handle(const HttpRequest &request, HttpResponse &response) {
   const std::string &sub = request.sub;
   // Setup mode (the hotspot runs with the public password): only the page, its state (without any
   // PSU data) and the WiFi/hotspot settings.
-  if (this->parent_->is_setup_mode() && !(sub.empty() || sub == "/" || sub == "/api/state" || sub == "/api/wifi")) {
+  if (this->parent_->is_setup_mode() &&
+      !(sub.empty() || sub == "/" || sub == "/api/state" || sub == "/api/wifi" || sub == "/api/restart")) {
     response.status = 403;
     response.body = "{\"ok\":false,\"error\":\"setup mode: the dongle has no WiFi network and runs its setup hotspot, "
                     "so the PSU can't be used. Join a network, or set an own hotspot password.\"}";
@@ -317,6 +321,27 @@ void RidenWeb::handle_page_(const HttpRequest &request, HttpResponse &response) 
       limit = 0;
     LockGuard guard(this->history_mutex_);
     response.body = render_history(this->history_, snap, millis(), this->history_interval_ms_, after, limit);
+    return;
+  }
+
+  if (sub == "/api/logs") {
+    std::string text;
+    uint32_t after = 0;
+    if (params("after", text) && !detail::parse_uint(text, after))
+      after = 0;
+    LockGuard guard(this->log_mutex_);
+    response.body = this->logs_.render(after);
+    return;
+  }
+  if (sub == "/api/restart") {
+    if (!is_post) {
+      response.status = 405;
+      response.body = "{\"ok\":false,\"error\":\"use POST\"}";
+      return;
+    }
+    std::vector<Command> restart{Command{Command::RESTART}};
+    this->queue_(restart);
+    response.body = "{\"ok\":true}";
     return;
   }
 
@@ -424,6 +449,11 @@ void RidenWeb::execute_(const Command &command) {
       ESP_LOGI(TAG, "Saving WiFi network '%s' and reconnecting", command.ssid.c_str());
       wifi::global_wifi_component->save_wifi_sta(command.ssid, command.password);
 #endif
+      break;
+    case Command::RESTART:
+      // After the reply has gone out. The PSU keeps its output as it is.
+      ESP_LOGI(TAG, "Restart requested from the web page");
+      this->set_timeout(500, []() { App.safe_reboot(); });
       break;
     case Command::SET_AP_PASSWORD:
       this->save_hotspot_(command.password);
@@ -576,6 +606,11 @@ void RidenWeb::loop() {
 struct HotspotSettings {
   char password[64];  // "" = the public setup password
 };
+
+void RidenWeb::on_log_(uint8_t level, const char *message, size_t len) {
+  LockGuard guard(this->log_mutex_);
+  this->logs_.push(level, message, len);
+}
 
 void RidenWeb::load_hotspot_() {
   this->hotspot_pref_ = global_preferences->make_preference<HotspotSettings>(fnv1_hash("riden_hotspot_v1"));
@@ -775,6 +810,13 @@ void RidenWeb::setup() {
   ota::get_global_ota_callback()->add_global_state_listener(this);
 #endif
   this->load_hotspot_();
+#ifdef USE_LOG_LISTENERS
+  if (logger::global_logger != nullptr)
+    logger::global_logger->add_log_callback(
+        this, [](void *self, uint8_t level, const char *tag, const char *message, size_t message_len) {
+          static_cast<RidenWeb *>(self)->on_log_(level, message, message_len);
+        });
+#endif
   TaskHandle_t worker = nullptr;
   if (xTaskCreate(RidenWeb::worker_task_, "riden_web", WORKER_STACK_SIZE, this, tskIDLE_PRIORITY + 5, &worker) ==
       pdPASS) {
@@ -810,6 +852,13 @@ void RidenWeb::setup() {
   ota::get_global_ota_callback()->add_global_state_listener(this);
 #endif
   this->load_hotspot_();
+#ifdef USE_LOG_LISTENERS
+  if (logger::global_logger != nullptr)
+    logger::global_logger->add_log_callback(
+        this, [](void *self, uint8_t level, const char *tag, const char *message, size_t message_len) {
+          static_cast<RidenWeb *>(self)->on_log_(level, message, message_len);
+        });
+#endif
   // CLOEXEC: a host OTA re-execs the binary, which must be able to listen again.
   this->listen_fd_ = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
   int one = 1;

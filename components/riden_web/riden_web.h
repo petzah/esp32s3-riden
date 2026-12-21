@@ -17,6 +17,7 @@
 #endif
 
 #include "history.h"
+#include "log_buffer.h"
 #include "riden_api_v1.h"
 #include "riden_mcp.h"
 #include "riden_web_api.h"
@@ -60,6 +61,8 @@ struct HttpResponse {
 //   POST <path>/api/link    address, baud | reset=1
 //   POST <path>/api/wifi    ssid, password
 //   POST <path>/api/firmware check=1 (look for a release now) | install=1 (one-click update)
+//   GET  <path>/api/logs    recent log lines (RAM): after=<seq> (paged)
+//   POST <path>/api/restart restart the dongle
 // That API belongs to the page and may change with it. Integrations use the stable one:
 //   <path>/api/v1/...       REST API v1, JSON (riden_api_v1.h, docs/api.md)
 //   POST <path>/mcp         MCP server for AI assistants (riden_mcp.h), if enabled
@@ -144,6 +147,8 @@ class RidenWeb : public Component,
   // False for a browser request (it has an Origin) that did not address the dongle by its own
   // name or IP address: blocks DNS rebinding against the API and MCP endpoints.
   bool origin_allowed_(const HttpRequest &request) const;
+  // A log line from ESPHome's logger (any task): kept for the Debug section.
+  void on_log_(uint8_t level, const char *message, size_t len);
   // The own hotspot password, stored on the dongle; applied to the AP before WiFi starts.
   void load_hotspot_();
   void save_hotspot_(const std::string &password);
@@ -166,6 +171,8 @@ class RidenWeb : public Component,
   uint32_t boot_id_{0};  // random, picked in setup()
   McpConfig mcp_;
   char hotspot_password_[64]{};  // "" = the public setup password
+  Mutex log_mutex_;
+  LogBuffer logs_;
   ESPPreferenceObject hotspot_pref_;
 #ifdef USE_ESP32
   void *worker_{nullptr};               // TaskHandle_t of the request worker

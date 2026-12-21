@@ -176,6 +176,11 @@ async def to_code(config):
         cg.RawStatement(f"static const uint8_t RIDEN_WEB_INDEX_GZ[{len(data)}] = {{{array}}};")
     )
     cg.add(var.set_index(cg.RawExpression("RIDEN_WEB_INDEX_GZ"), len(data)))
+    if "logger" in CORE.config:
+        # The Debug section of the page shows the recent log.
+        from esphome.components.logger import request_log_listener
+
+        request_log_listener()
     if CONF_MCP in config:
         mcp = config[CONF_MCP]
         cg.add(
