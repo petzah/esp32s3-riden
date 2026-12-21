@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.4.3 – 2026-12-21
 
 - Fixed: "output off" followed quickly by "set 5 V, output on" could switch the output on at the
   old voltage. Writes are now merged only where their order doesn't matter.
