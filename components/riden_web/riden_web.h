@@ -59,7 +59,7 @@ struct HttpResponse {
 //                           remote (0 = pause polling so the PSU keypad unlocks, 1 = resume)
 //   POST <path>/api/preset  n, v, i, ovp, ocp
 //   POST <path>/api/link    address, baud | reset=1
-//   POST <path>/api/wifi    ssid, password
+//   POST <path>/api/wifi    ssid, password | ap_password (own hotspot password) | ap_password_reset=1
 //   POST <path>/api/firmware check=1 (look for a release now) | install=1 (one-click update)
 //   GET  <path>/api/logs    recent log lines (RAM): after=<seq> (paged)
 //   POST <path>/api/reboot  reboot the dongle
@@ -68,6 +68,8 @@ struct HttpResponse {
 //   POST <path>/mcp         MCP server for AI assistants (riden_mcp.h), if enabled
 // The UI is also always reachable at /psu/ -- including while the WiFi setup
 // (captive) portal owns the rest of the server.
+// Setup mode (hotspot with the public password, see riden::SETUP_HOTSPOT_PASSWORD): only the
+// page, api/state (without PSU data), api/wifi and api/reboot answer; everything else gets 403.
 static const char *const ALIAS_PATH = "/psu";
 
 class RidenWeb : public Component,
@@ -124,8 +126,6 @@ class RidenWeb : public Component,
   const std::string &get_base_path() const { return this->base_path_; }
   // An own hotspot password is stored (it unlocks PSU access over the hotspot).
   bool hotspot_own_password() const { return this->hotspot_password_[0] != '\0'; }
-  const char *get_username() const { return this->username_; }
-  const char *get_password() const { return this->password_; }
 
   // True if `url` (path only) belongs to this UI; `sub` receives the part after the
   // matched prefix (the configured path or the /psu alias), `prefix` the prefix itself.

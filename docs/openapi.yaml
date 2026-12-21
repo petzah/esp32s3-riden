@@ -6,6 +6,7 @@ info:
     REST API v1 of the Riden RD60xx WiFi dongle (petzah/esp32s3-riden). See docs/api.md.
     Values are SI units; a value not read from the PSU yet is null. Writes are queued and
     applied on the dongle's next poll of the PSU (202); read /status afterwards.
+    In setup mode (the dongle's hotspot runs with the public password) every endpoint answers 403.
 servers:
   - url: http://riden-xxxxxx.local/api/v1
     description: The dongle (replace xxxxxx, or use its IP address)

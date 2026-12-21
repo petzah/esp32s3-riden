@@ -49,7 +49,7 @@ riden:
   released_check: "off"      # while released, read the PSU every 10s/1min/10min (locks the keypad briefly)
   response_timeout: 500ms
   turnaround_time: 20ms      # pause between requests
-  settings_poll_divider: 10  # poll setpoints/OVP/OCP/buzzer every N updates
+  settings_poll_divider: 10  # poll the settings (OVP/OCP, buzzer, ...) and presets every N updates
   time_id: ha_time           # optional: keep the PSU clock in sync
 ```
 
@@ -73,6 +73,8 @@ riden_web:
   history:               # RAM only; interval: 0s turns it off
     interval: 5s         # one averaged sample per interval (at least 1s)
     length: 2h           # at most 2880 samples (length / interval)
+  update_id: firmware_update  # optional: the update entity behind the Dongle tab's update button
+  # port: 8080           # host (Linux) test builds only; on ESP32 the page uses the web server (port 80)
   mcp:                   # MCP server at <path>/mcp; leave out to switch it off
     read_only: false     # true: only the reading tools
     max_voltage: 24V     # optional caps for AI control

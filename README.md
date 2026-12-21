@@ -1,14 +1,16 @@
-# Riden RD60xx → ESPHome (ESP32-S3 Super Mini)
+# Riden RD60xx → ESPHome (ESP32 Super Mini and others)
 
-Replaces the stock WiFi dongle of a Riden RD60xx bench power supply with an
-ESP32-S3 Super Mini running ESPHome, so you can control it from Home Assistant.
+Replaces the stock WiFi dongle of a Riden RD60xx bench power supply with a small ESP32
+board running ESPHome (an ESP32-S3, -C3 or -C6 Super Mini, a Seeed XIAO, or one of the
+boards in `hardware/`), so you can control it from Home Assistant, the dongle's own web
+page, a REST API or an AI assistant (MCP).
 
 Unlike a plain `modbus_controller` YAML config, this project ships a small
 ESPHome **external component** (`components/riden`) that:
 
 - talks Modbus RTU to the PSU itself: one transaction at a time, CRC/exception
   checks, timeouts, and up to 3 tries for each write
-- **detects the model** (RD6006/6006P/6012/6012P/6018/6018P/6024/6030) and
+- **detects the model** (RD6006/6006P/RK6006/6012/6012P/6018/6018P/6024/6030) and
   applies the right voltage/current/power scaling, including the RD6012P's
   current range switching
 - decodes the temperature **sign register** properly (negative probe readings work)
@@ -125,7 +127,7 @@ expose the dongle to the internet: use a VPN for remote access.
 |---|---|
 | [Hardware](docs/hardware.md) | Parts, wiring and how to identify the pins, PSU menu settings, status LED |
 | [Setup](docs/setup.md) | Release files for each board, first start, WiFi, updates, factory reset |
-| [Using the dongle](docs/usage.md) | Home Assistant entities, front-panel keypad lock, poll rate and HA reporting, web interface, chart history |
+| [Using the dongle](docs/usage.md) | Home Assistant entities, front-panel keypad lock, poll rate and HA reporting, web interface, chart history, debug log and reboot |
 | [Configuration](docs/configuration.md) | Building your own image, your own signing keys, YAML reference for `riden` and `riden_web` |
 | [REST API and MCP](docs/api.md) | REST API v1 for integrations, MCP server for AI assistants, security |
 | [Development](docs/development.md) | Register map, tests, how releases are made |

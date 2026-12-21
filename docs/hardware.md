@@ -6,7 +6,9 @@ Parts, wiring and the PSU menu settings.
 
 ## What you need
 
-- ESP32-S3 Super Mini (4 MB flash)
+- ESP32-S3 Super Mini (4 MB flash), or another supported board: an ESP32-C3 or ESP32-C6
+  Super Mini (wired the same way), a Seeed XIAO on the XIAO carrier, or the ESP32-S3-MINI
+  board (see [Boards](#boards))
 - a 4–5 pin 2.54 mm header/socket to match the PSU's dongle connector, plus wires
 - a multimeter
 
@@ -54,8 +56,10 @@ Other notes:
 - The RD6030's case is metal and the Super Mini's chip antenna is small. Place
   the antenna as close to the dongle slot opening as you can, and keep it clear
   of the metal case.
-- The on-board WS2812 LED (GPIO48; on the XIAO carrier, the carrier's LED) shows status: **red** = PSU not answering,
+- The on-board WS2812 LED (GPIO48; on the C6 Super Mini GPIO8; on the XIAO carrier, the carrier's LED) shows status: **red** = PSU not answering,
   **blue** = PSU OK but Home Assistant isn't connected, **dim green** = all good.
+  The ESP32-C3 Super Mini has a single blue LED instead: on = PSU not answering,
+  blinking = Home Assistant not connected, off = all good.
 
 ## PSU settings
 

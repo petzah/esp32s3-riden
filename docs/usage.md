@@ -9,9 +9,10 @@ Home Assistant entities, the front-panel keypad, polling and reporting, and the 
 | Kind | Entities |
 |---|---|
 | Sensors | Output voltage / current / power, input voltage, internal and probe temperature, battery voltage, charge (Ah), energy (Wh) |
-| Controls | Voltage setpoint, current setpoint, OVP limit, OCP limit, backlight (0–5), output on/off, buzzer, output on power-up, boot logo, confirm preset recall, keep output on at recall, preset M1–M9 recall, sync clock, remote control (keypad lock), HA reporting interval |
+| Controls | Voltage setpoint, current setpoint, OVP limit, OCP limit, backlight (0–5), output on/off, buzzer, output on power-up, boot logo, confirm preset recall, keep output on at recall, preset M1–M9 recall, sync clock, remote control (keypad lock), HA reporting interval, released check interval |
 | Status | Status (`Off`/`CV`/`CC`/`OVP`/`OCP`/`Disconnected`/`Front panel`/`Setup mode`), constant current, OVP/OCP tripped, keypad locked, battery mode, PSU connected |
 | Diagnostics | Model, firmware version, serial number, WiFi signal, IP |
+| Dongle | Firmware (update entity: installs new releases), Restart (button) |
 
 ## Front-panel keypad lock
 
@@ -76,7 +77,7 @@ unavailable in Home Assistant, while the web UI keeps updating at full speed.
 
 Open `http://riden-xxxxxx.local/` (the last 6 hex digits of the dongle's MAC address,
 also in the setup hotspot's name), or the dongle's IP address. The page lives in the
-firmware (about 13 KB gzipped) and loads nothing from the internet. It has four tabs:
+firmware (about 17 KB gzipped) and loads nothing from the internet. It has four tabs:
 
 | Tab | What you can do |
 |---|---|

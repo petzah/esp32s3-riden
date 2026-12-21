@@ -95,7 +95,6 @@ class Riden : public PollingComponent,
   // ---- API used by entities ----
   bool is_online() const { return this->online_; }
   bool is_model_detected() const { return this->model_detected_; }
-  const ModelInfo &get_model() const { return this->model_; }
   // True once the register has been read from (or written to) the PSU.
   bool has_register(uint16_t reg) const { return reg < REGISTER_CACHE_SIZE && this->valid_[reg]; }
   uint16_t get_register(uint16_t reg) const { return reg < REGISTER_CACHE_SIZE ? this->regs_[reg] : 0; }

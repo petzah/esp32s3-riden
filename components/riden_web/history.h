@@ -35,6 +35,8 @@ struct HistorySample {
 class HistoryBuffer {
  public:
   void init(size_t capacity) {
+    if (capacity > HISTORY_MAX_SAMPLES)
+      capacity = HISTORY_MAX_SAMPLES;
     this->buf_.reset(capacity != 0 ? new HistorySample[capacity] : nullptr);  // NOLINT
     this->cap_ = capacity;
     this->start_ = this->count_ = 0;

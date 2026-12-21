@@ -42,7 +42,9 @@ some firmware versions; 20 is the safe choice.)
   page, `/psu/` alias, state, setpoints, refused bad requests, preset editing,
   PSU settings, that Home Assistant sees web changes, and that link settings
   survive a restart. It also drives the REST API v1 and the MCP server end to end (output,
-  presets, history, refused requests, MCP caps, remote control)
+  presets, history, refused requests, MCP caps, remote control), setup mode (no PSU access,
+  keypad released, checks only; switched by a test button, as the host build has no WiFi),
+  the own hotspot password, the MAC address, the debug log and the reboot button
   (`python tests/run_host_test.py --workdir <scratch dir>`; nothing is written
   outside the work dir)
 
