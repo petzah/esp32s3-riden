@@ -84,7 +84,7 @@ td input{max-width:110px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--bad);color:#fff;padding:10px 16px;border-radius:8px;display:none;max-width:90vw}
 #toast.info{background:var(--fg);color:var(--bg)}
 .hidden{display:none!important}
-#logbox{height:320px;overflow:auto;margin:0 0 12px;padding:8px;background:#0d1117;color:#c9d1d9;border-radius:8px;
+#logbox{height:calc(100vh - 250px);min-height:300px;overflow:auto;margin:0 0 12px;padding:8px;background:#0d1117;color:#c9d1d9;border-radius:8px;
   font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
 #logbox .l1{color:#ff7b72}#logbox .l2{color:#ffa657}#logbox .l3{color:#7ee787}#logbox .l4{color:#79c0ff}
 #logbox .l5,#logbox .l6{color:#8b949e}
@@ -106,6 +106,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
     <button data-tab="presets" class="psuonly">Presets</button>
     <button data-tab="settings" class="psuonly">Settings</button>
     <button data-tab="dongle">Dongle</button>
+    <button data-tab="debug">Debug</button>
   </nav>
 </header>
 
@@ -295,8 +296,11 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         Also available in Home Assistant as <b>Released Check</b>. Stored on the dongle.</p>
     </section>
   </div>
-  <section class="card" id="debugcard" style="margin-top:16px">
-    <h2>Debug</h2>
+</main>
+
+<main id="tab-debug" class="hidden">
+  <section class="card" id="debugcard">
+    <h2>Log</h2>
     <pre id="logbox"></pre>
     <div class="row"><button class="b ghost" id="logpause">Pause</button><button class="b ghost" id="logclear">Clear</button>
       <button class="b" id="rebootbtn">Reboot dongle</button></div>
@@ -792,6 +796,7 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x === b));
   document.querySelectorAll("main").forEach(m => m.classList.toggle("hidden", m.id !== "tab-" + b.dataset.tab));
   if (b.dataset.tab === "control") drawChart();
+  if (b.dataset.tab === "debug") { $("logbox").scrollTop = $("logbox").scrollHeight; pollLogs(); }
 });
 document.addEventListener("input", e => { if (e.target.matches("input[type=number],select")) dirty.add(e.target); });
 
@@ -864,7 +869,7 @@ $("linkreset").onclick = async () => {
 let logAfter = 0, logPaused = false, logBusy = false;
 const LOG_KEEP = 1000;  // lines kept in the view
 async function pollLogs() {
-  if (logBusy || logPaused || $("tab-dongle").classList.contains("hidden")) return;
+  if (logBusy || logPaused || $("tab-debug").classList.contains("hidden")) return;
   if (S && S.setup_mode) { $("lognote").textContent = "The log isn't available in setup mode (it shows PSU readings)."; return; }
   logBusy = true;
   try {

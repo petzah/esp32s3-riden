@@ -4,6 +4,7 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
 
 ## Unreleased
 
+- The debug log has its own **Debug** tab (after Dongle), with a log view as tall as the window.
 - `tools/build.sh` and `docker-compose.yml`: build (and, with `--release`, sign and check)
   every board in ESPHome's image, with ESP-IDF, the compilers and the build folders cached in
   Docker volumes. All six boards: 64 s after a small change, was 765 s. See
