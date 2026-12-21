@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.4.0 – 2026-12-21
 
 - New boards: **ESP32-C3 Super Mini** (`riden-supermini-c3.yaml`; its blue LED is on while
   the PSU doesn't answer, blinks while Home Assistant isn't connected) and **ESP32-C6 Super
@@ -11,6 +11,7 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
 - The Dongle tab's Status shows the dongle's MAC address (also `mac` in `api/v1/info`).
 - **Debug** card in the Dongle tab: the dongle's live log (the last ~12 KB of lines, kept in
   RAM), with Pause and Clear, and a **Reboot dongle** button. The PSU's output is not affected.
+- Docs reviewed against the code: missing options and entities added, outdated figures fixed.
 
 ## 2.3.0 – 2026-12-20
 
