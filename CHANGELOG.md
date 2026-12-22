@@ -2,6 +2,11 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- The Dongle tab's Status shows the dongle's memory: free, lowest since the start, and the largest
+  free block (also `memory` in `api/v1/info`).
+
 ## 2.4.3 – 2026-12-21
 
 - Fixed: "output off" followed quickly by "set 5 V, output on" could switch the output on at the

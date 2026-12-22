@@ -109,6 +109,14 @@ components:
             uptime_s: {type: integer}
             rssi: {type: [integer, "null"]}
             ip: {type: [string, "null"]}
+            memory:
+              type: [object, "null"]
+              description: The dongle's internal RAM, in bytes
+              properties:
+                total: {type: integer}
+                free: {type: integer}
+                min_free: {type: integer, description: Lowest free memory since the start}
+                largest_block: {type: integer, description: Largest free block}
         mcp:
           type: object
           properties:

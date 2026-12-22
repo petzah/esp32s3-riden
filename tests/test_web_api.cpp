@@ -363,6 +363,11 @@ int main(int argc, char **argv) {
     CHECK(js.find("\"latest\":null") != std::string::npos);
     CHECK(js.find("\"check_failed\":false}") != std::string::npos);
     CHECK(js.find("\"uptime\":3600,\"boot\":0,") != std::string::npos);
+    CHECK(js.find("\"memory\":null}") != std::string::npos);  // not known, as on the host build
+    DongleInfo mem = info;
+    mem.heap_total = 300000, mem.heap_free = 150000, mem.heap_min_free = 120000, mem.heap_largest_block = 90000;
+    CHECK(render_state(s, mem).find("\"memory\":{\"total\":300000,\"free\":150000,\"min_free\":120000,"
+                                    "\"largest_block\":90000}}") != std::string::npos);
     CHECK(js.find("\"ha\":{\"encryption\":false,\"paired\":false}") != std::string::npos);
     // available, then installing with progress; paired
     fw.state = FirmwareInfo::AVAILABLE;

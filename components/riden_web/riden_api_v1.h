@@ -265,6 +265,7 @@ inline std::string render_info(const Snapshot &s, const DongleInfo &d, const Mcp
   } else {
     j.string(d.ip.c_str());
   }
+  write_memory(j, d);
   j.end_object();
   j.key("mcp");
   j.begin_object();

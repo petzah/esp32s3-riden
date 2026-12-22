@@ -22,6 +22,7 @@
 #ifdef USE_ESP32
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <esp_heap_caps.h>
 #include <esp_http_server.h>
 
 #include "esphome/components/web_server_base/web_server_base.h"
@@ -82,6 +83,14 @@ void RidenWeb::dongle_info_(DongleInfo &info) {
   info.hotspot_own_password = this->hotspot_own_password();
   char mac[MAC_ADDRESS_PRETTY_BUFFER_SIZE];
   info.mac = get_mac_address_pretty_into_buffer(mac);
+#ifdef USE_ESP32
+  multi_heap_info_t heap;
+  heap_caps_get_info(&heap, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  info.heap_total = heap.total_free_bytes + heap.total_allocated_bytes;
+  info.heap_free = heap.total_free_bytes;
+  info.heap_min_free = heap.minimum_free_bytes;
+  info.heap_largest_block = heap.largest_free_block;
+#endif
 #ifdef USE_WIFI
   auto *wifi = wifi::global_wifi_component;
   if (wifi == nullptr)

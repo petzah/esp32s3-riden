@@ -204,7 +204,31 @@ struct DongleInfo {
   uint32_t boot_id{0};  // random, new at every start: the page reloads when it changes
   bool hotspot_own_password{false};  // an own hotspot password is set (else the public setup one)
   std::string mac{};  // the dongle's WiFi MAC address, "aa:bb:cc:dd:ee:ff"
+  // Internal RAM (heap) in bytes; heap_total 0: not known (host build)
+  uint32_t heap_total{0};
+  uint32_t heap_free{0};
+  uint32_t heap_min_free{0};       // lowest since the start
+  uint32_t heap_largest_block{0};  // much smaller than heap_free: fragmented
 };
+
+// "memory" of the dongle, in bytes: null when not known.
+inline void write_memory(JsonWriter &j, const DongleInfo &d) {
+  j.key("memory");
+  if (d.heap_total == 0) {
+    j.null();
+    return;
+  }
+  j.begin_object();
+  j.key("total");
+  j.integer(d.heap_total);
+  j.key("free");
+  j.integer(d.heap_free);
+  j.key("min_free");
+  j.integer(d.heap_min_free);
+  j.key("largest_block");
+  j.integer(d.heap_largest_block);
+  j.end_object();
+}
 
 // Firmware updates (from the release manifest) and Home Assistant pairing.
 struct FirmwareInfo {
@@ -425,6 +449,7 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
   } else {
     j.null();
   }
+  write_memory(j, dongle);
   j.end_object();
 
   j.key("firmware");

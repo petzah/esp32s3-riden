@@ -234,6 +234,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         <dt>ESPHome</dt><dd id="esphome">–</dd>
         <dt>Uptime</dt><dd id="uptime">–</dd>
         <dt>WiFi signal</dt><dd id="rssi">–</dd>
+        <dt>Memory</dt><dd id="mem" title="The dongle's internal RAM: free now, lowest since the start, largest free block">–</dd>
       </dl>
     </section>
     <section class="card" id="wificard">
@@ -489,6 +490,9 @@ function render(s) {
   $("dversion").textContent = ver ? ver + (s.dongle.project ? " (" + s.dongle.project + ")" : "") : "–";
   $("uptime").textContent = duration(s.dongle.uptime);
   renderFirmware(s);
+  const m = s.dongle.memory, kb = b => Math.round(b / 1024);
+  $("mem").textContent = m ? kb(m.free) + " of " + kb(m.total) + " KB free · lowest " + kb(m.min_free) +
+    " KB · largest block " + kb(m.largest_block) + " KB" : "–";
   $("rssi").textContent = s.dongle.rssi === null ? "–" : s.dongle.rssi + " dBm";
   const w = s.wifi, setup = !!s.setup_mode;
   if (setup && !document.body.classList.contains("setup"))
