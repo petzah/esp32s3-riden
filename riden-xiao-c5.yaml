@@ -3,7 +3,7 @@
 # differ. The C5 has no built-in antenna: fit the antenna that comes with it to the
 # U.FL socket. It connects on 2.4 GHz or 5 GHz, whichever the network offers.
 #
-# Wiring (XIAO carrier, hardware/xiao):
+# Wiring (XIAO carrier):
 #   PSU TX -> D7 = GPIO12 (RX)      PSU RX -> D6 = GPIO11 (TX)
 #   status LED (WS2812B on the carrier) -> D10 = GPIO10
 #   PSU EN -> JP1 (open) -> D0 = GPIO1 (unused)

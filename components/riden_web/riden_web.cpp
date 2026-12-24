@@ -246,7 +246,8 @@ void RidenWeb::handle_mcp_(const HttpRequest &request, HttpResponse &response) {
 void RidenWeb::handle(const HttpRequest &request, HttpResponse &response) {
   const std::string &sub = request.sub;
   // Setup mode (the hotspot runs with the public password): only the page, its state (without any
-  // PSU data) and the WiFi/hotspot settings.
+  // PSU data), the WiFi/hotspot settings and a reboot. No factory reset: with the published password
+  // anyone in range could erase a dongle whose network is down for a moment.
   if (this->parent_->is_setup_mode() &&
       !(sub.empty() || sub == "/" || sub == "/api/state" || sub == "/api/wifi" || sub == "/api/reboot")) {
     response.status = 403;
@@ -360,6 +361,23 @@ void RidenWeb::handle_page_(const HttpRequest &request, HttpResponse &response) 
     response.body = "{\"ok\":true}";
     return;
   }
+  if (sub == "/api/factory-reset") {
+    if (!is_post) {
+      response.status = 405;
+      response.body = "{\"ok\":false,\"error\":\"use POST\"}";
+      return;
+    }
+    if (firmware.state == FirmwareInfo::INSTALLING) {
+      // The dongle restarts at the end of the update, and the reset would be lost.
+      response.status = 409;
+      response.body = "{\"ok\":false,\"error\":\"an update is being installed\"}";
+      return;
+    }
+    std::vector<Command> reset{Command{Command::FACTORY_RESET}};
+    this->queue_(reset);
+    response.body = "{\"ok\":true}";
+    return;
+  }
 
   bool (*parser)(const ParamGetter &, const riden::Snapshot &, std::vector<Command> &, std::string &) = nullptr;
   if (sub == "/api/set") {
@@ -470,6 +488,15 @@ void RidenWeb::execute_(const Command &command) {
       // After the reply has gone out. The PSU keeps its output as it is.
       ESP_LOGI(TAG, "Reboot requested from the web page");
       this->set_timeout(500, []() { App.safe_reboot(); });
+      break;
+    case Command::FACTORY_RESET:
+      ESP_LOGW(TAG, "Factory reset requested from the web page: erasing all settings");
+      this->set_timeout(500, []() {
+        // Nothing can be saved between the two: on the ESP32 storage stays closed until the restart.
+        global_preferences->reset();
+        global_preferences->sync();  // only the host build needs it, to write its emptied file
+        App.safe_reboot();
+      });
       break;
     case Command::SET_AP_PASSWORD:
       this->save_hotspot_(command.password);

@@ -65,6 +65,7 @@ struct HttpResponse {
 //   POST <path>/api/firmware check=1 (look for a release now) | install=1 (one-click update)
 //   GET  <path>/api/logs    recent log lines (RAM): after=<seq> (paged)
 //   POST <path>/api/reboot  reboot the dongle
+//   POST <path>/api/factory-reset  erase WiFi, Home Assistant key and all settings, then reboot
 // That API belongs to the page and may change with it. Integrations use the stable one:
 //   <path>/api/v1/...       REST API v1, JSON (riden_api_v1.h, docs/api.md)
 //   GET  <path>/llms.txt    how AI agents use the dongle (riden_llms.h, https://llmstxt.org)

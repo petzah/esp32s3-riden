@@ -19,7 +19,7 @@ some firmware versions; 20 is the safe choice.)
 | 32–41 | battery mode/voltage, probe temperature, Ah, Wh | about once a second (every update from 1 s up) |
 | 48–53 | clock (written only) | – |
 | 66–83 | settings, backlight, M0 V/I/OVP/OCP | every 10th update |
-| 84–119 | presets M1–M9 (V, I, OVP, OCP each) | every 10th update, only with `riden_web` |
+| 84–119 | presets M1–M9 (V, I, OVP, OCP each) | every 10th update, only with `riden_web` or the OVP/OCP `number` entities |
 
 ## Tests
 
@@ -31,7 +31,7 @@ some firmware versions; 20 is the safe choice.)
 - `test_protocol.cpp`: unit tests for framing, CRC, parsing and scaling
 - `test_web_api.cpp`: unit tests for the web API's JSON and request validation
 - `test_integrations.cpp`: unit tests for the REST API v1, the MCP server (both protocol
-  eras, header checks, tools, caps, read-only) and JSON request parsing
+  eras, header checks, tools, caps, read-only), `/llms.txt` and JSON request parsing
 - `rd6030_sim.py`: an RD6030 simulator on a pseudo-terminal (10 Ω load, OVP
   behaviour, preset recall; `SIGUSR1` simulates unplugging, `SIGUSR2` swaps in
   another model, an RD6006 by default)
@@ -44,7 +44,8 @@ some firmware versions; 20 is the safe choice.)
   survive a restart. It also drives the REST API v1 and the MCP server end to end (output,
   presets, history, refused requests, MCP caps, remote control), setup mode (no PSU access,
   keypad released, checks only; switched by a test button, as the host build has no WiFi),
-  the own hotspot password, the MAC address, the debug log and the reboot button
+  the own hotspot password, the MAC address, the debug log, the reboot button, the factory
+  reset, `/llms.txt`, the Released Check and the firmware update from a local manifest
   (`python tests/run_host_test.py --workdir <scratch dir>`; nothing is written
   outside the work dir)
 
@@ -72,8 +73,8 @@ take about 7 GB (in Docker's storage, not the checkout). Measured on an 8-core m
 | One board, first build | 123 s | 130 s |
 | One board, nothing changed | 123 s | 5 s |
 | One board, one source file changed | 123 s | 16–18 s |
-| All six boards, first build | 765 s | 466 s (3 at a time) |
-| All six boards, one source file changed | 765 s | 64 s |
+| Six boards, first build | 765 s | 466 s (3 at a time) |
+| Six boards, one source file changed | 765 s | 64 s |
 
 ## Releases
 

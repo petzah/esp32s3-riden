@@ -2,7 +2,7 @@
 # Everything comes from riden.yaml; only the chip, the pins, the antenna switch and
 # the release manifest differ.
 #
-# Wiring (XIAO carrier, hardware/xiao):
+# Wiring (XIAO carrier):
 #   PSU TX -> D7 = GPIO17 (RX)      PSU RX -> D6 = GPIO16 (TX)
 #   status LED (WS2812B on the carrier) -> D10 = GPIO18
 #   PSU EN -> JP1 (open) -> D0 = GPIO0 (unused)

@@ -322,6 +322,16 @@ static void test_mcp_tools() {
   CHECK(has(r.body, R"("isError":false)") && has(r.body, "Queued: voltage 5.00 V, current 0.50 A, output on."));
   CHECK(cmds.size() == 3 && cmds[2].reg == reg::OUTPUT);
   cmds.clear();
+  // 1 and 0 are taken as true and false, and the reply must say what was really queued.
+  r = call("set_output", R"({"enabled":1})", s, cmds, config);
+  CHECK(has(r.body, "Queued: output on.") && cmds.size() == 1 && cmds[0].values[0] == 1);
+  cmds.clear();
+  r = call("set_output", R"({"enabled":0})", s, cmds, config);
+  CHECK(has(r.body, "Queued: output off.") && cmds.size() == 1 && cmds[0].values[0] == 0);
+  cmds.clear();
+  r = call("set_remote_control", R"({"enabled":1})", s, cmds, config);
+  CHECK(has(r.body, "Remote control on") && cmds.size() == 1 && cmds[0].flag);
+  cmds.clear();
   r = call("set_output", R"({"voltage":5,"ovp":6})", s, cmds, config);
   CHECK(has(r.body, R"("isError":true)") && has(r.body, "unknown argument 'ovp'"));
   r = call("set_output", "{}", s, cmds, config);

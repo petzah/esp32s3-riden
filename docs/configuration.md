@@ -24,11 +24,13 @@ flashed over USB once. After that it updates as you configure it:
 
 With ESPHome in Home Assistant (Device Builder add-on), copy `riden.yaml` and the
 `components/` folder into `/config/esphome/`, also your board's file
-(`riden-supermini-s3.yaml`, `riden-xiao-c6.yaml`, ...), and build that one. With the CLI:
+(`riden-supermini-s3.yaml`, `riden-xiao-c6.yaml`, ...), and build that one.
 
 To only build (no flashing), with nothing installed on the host: `tools/build.sh <board>`
 in this repository (see [Building](development.md#building)); the images end up in
-`dist/dev/<board>/` (`firmware.factory.bin` for USB at offset 0, `firmware.ota.bin`, both unsigned). To build and flash from your computer:
+`dist/dev/<board>/` (`firmware.factory.bin` for USB at offset 0, `firmware.ota.bin`, both unsigned).
+
+To build and flash from your computer:
 
 ```bash
 pip install esphome

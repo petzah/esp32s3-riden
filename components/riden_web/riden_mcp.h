@@ -188,7 +188,7 @@ inline std::string describe(const JsonValue &args, const Snapshot &s) {
     } else if (key == "current" || key == "ocp") {
       add(key + " " + fmt_value(float(v.number), id, "A"));
     } else if (key == "enabled") {
-      add(v.boolean ? "output on" : "output off");
+      add(v1::json_true(&v) ? "output on" : "output off");
     }
   }
   return out;
@@ -259,7 +259,7 @@ inline ToolResult status_tool(const Context &c) {
     note = "Remote control is off: the dongle is not talking to the PSU (front-panel use). Values are the last "
            "ones read. set_remote_control(enabled=true) takes over (ask the user first).\n";
   } else if (!s.online) {
-    note = "The PSU is not answering. Values are the last ones read.\n";
+    note = "The PSU is not answering: its values are null until it does.\n";
   }
   return {false, note + j.str(), j.str()};
 }
@@ -377,8 +377,7 @@ inline ToolResult call_tool(const Tool &tool, const JsonValue &args, const Conte
   }
   if (name == "set_remote_control") {
     const int status = v1::write("remote", &args, nullptr, s, out, error);
-    const JsonValue *e = args.get("enabled");
-    const bool on = e != nullptr && e->is(JsonValue::BOOL) && e->boolean;
+    const bool on = v1::json_true(args.get("enabled"));
     if (status != 202)
       return tool_error(error);
     return {false,

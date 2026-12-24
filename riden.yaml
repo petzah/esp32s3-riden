@@ -1,4 +1,4 @@
-# Riden RD60xx controller on an ESP32-S3 Super Mini, replacing the stock WiFi dongle.
+# Riden RD60xx controller on a small ESP32 board, replacing the stock WiFi dongle.
 # One firmware for the whole family (RD6006/6006P/RK6006/6012/6012P/6018/6018P/6024/6030):
 # the model is detected and the scaling and Home Assistant limits follow it.
 #
@@ -13,7 +13,7 @@
 #   riden-xiao-c5.yaml        XIAO ESP32-C5
 # Built on its own, it still gives the ESP32-S3 Super Mini firmware (its defaults).
 #
-# Wiring (PSU dongle header -> Super Mini):
+# Wiring (PSU dongle header -> ESP32-S3 Super Mini; the board files have the others):
 #   5V  -> 5V      GND -> GND
 #   TX  -> GPIO44 (RX)      RX -> GPIO43 (TX)      EN -> not connected
 #
@@ -65,13 +65,13 @@ esp32:
   framework:
     type: esp-idf
     advanced:
+      # Refuse firmware older than the running version (the signed image's embedded
+      # version is compared; the same version may be installed again).
+      enable_ota_downgrade_protection: true
       # Firmware updates must be signed with one of these keys (RSA-3072, Secure Boot v2
       # signature block); anything else is refused, whether it arrives over ESPHome OTA
       # or the update button. Only the public-key digests are here; the private keys are
       # kept outside the repository. Flashing over USB is not affected.
-      # Refuse firmware older than the running version (the signed image's embedded
-      # version is compared; the same version may be installed again).
-      enable_ota_downgrade_protection: true
       signed_ota_verification:
         signing_scheme: rsa3072
         verification_keys:
@@ -123,7 +123,8 @@ update:
     update_interval: 6h
 
 # Power-cycle the PSU 5 times, each within 10 s of the last start: WiFi, the Home
-# Assistant key and all settings are erased (as on a new dongle).
+# Assistant key and all settings are erased (as on a new dongle). The web page has a button
+# for it too (Debug tab), but not in setup mode.
 factory_reset:
   resets_required: 5
   max_delay: 10s

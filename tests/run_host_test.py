@@ -141,6 +141,16 @@ class Checker:
             self.failures += 1
 
 
+def log_lines(after):
+    """(sequence number of the last line, the log lines after `after`)."""
+    lines, more = [], True
+    while more:
+        page = json.loads(http("GET", f"/api/logs?after={after}")[2])
+        lines += [t for _, _, t in page["lines"]]
+        after, more = page["next"], page["more"]
+    return after, lines
+
+
 async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, program: Path) -> int:
     from aioesphomeapi import APIClient
 
@@ -362,6 +372,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     c.check(await wait_ok_above(n0 + 1, 12), "next check one interval later")
     await asyncio.sleep(1.5)
     c.check(ok_count() == n0 + 2, f"still one request per check ({ok_count() - n0} in ~12 s)")
+    log_seq = log_lines(0)[0]
     sim.send_signal(signal.SIGUSR1)  # unplug
     await expect("PSU Connected", eq(False), "one failed check marks the PSU offline", timeout=15)
     await expect("Status", eq("Front panel"), "status stays 'Front panel' while offline")
@@ -376,6 +387,9 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     http("POST", "/api/set?released_check=600")
     await asyncio.sleep(1.5)
     c.check(state()["not_responding"], "check every 10 min: asked right away, not responding")
+    await asyncio.sleep(6)  # and once more after 5 s: at least the third failure in a row
+    warnings = sum("Power supply not responding" in t for t in log_lines(log_seq)[1])
+    c.check(warnings == 1, f"logged once per outage ({warnings})")
     sim.send_signal(signal.SIGUSR1)  # plug back in
     await expect("PSU Connected", eq(True), "found again within seconds despite the 10 min interval", timeout=9)
     c.check(not state()["not_responding"], "responding again")
@@ -649,6 +663,8 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     c.check(f["state"] == "installing" and f["progress"] == 50, f"installing, progress {f['progress']} %")
     status, _, _ = http("POST", "/api/firmware?install=1")
     c.check(status == 409, "a second install is refused while installing")
+    status, _, _ = http("POST", "/api/factory-reset")
+    c.check(status == 409, "factory reset refused while installing")
     f = await wait_firmware(lambda f: f["state"] == "none", 6)
     c.check(f["state"] == "none" and installed_file.exists() and "0.0.1-test" in installed_file.read_text(),
             "the update entity installed the release")
@@ -893,6 +909,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     c.check(status == 200 and gzip.decompress(raw).startswith(b"<!DOCTYPE html>"), "the page itself still loads (WiFi and hotspot settings)")
     for method, path in [("POST", "/api/set?output=1"), ("POST", "/api/preset?n=1&v=1&i=1&ovp=2&ocp=2"),
                          ("POST", "/api/link?interval=500"), ("GET", "/api/history"), ("POST", "/api/firmware?check=1"),
+                         ("POST", "/api/factory-reset"),
                          ("GET", "/llms.txt"), ("GET", "/api/v1/status"), ("POST", "/api/v1/output?enabled=true"), ("GET", "/psu/api/v1/info")]:
         status, _, raw = http(method, path)
         c.check(status == 403 and b"setup mode" in raw, f"{method} {path}: 403 setup mode")
@@ -994,6 +1011,44 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     restart_device()
     await asyncio.sleep(1.5)
     c.check(state()["dongle"]["boot"] != boot_before, "back up with a new boot id")
+    http("POST", "/api/set?remote=1")
+    for _ in range(40):
+        if state()["online"] and not state()["paused"]:
+            break
+        await asyncio.sleep(0.25)
+
+    print("Factory reset (web):")
+    http("POST", "/api/set?ha_report=10&released_check=60")
+    http("POST", "/api/link?interval=500")
+    http("POST", "/api/wifi?ap_password=bench-psu-42")
+    await asyncio.sleep(0.5)
+
+    def stored():
+        st = state()
+        return (st["link"]["ha_report_s"], st["link"]["released_check_s"], st["link"]["interval_ms"],
+                st["hotspot"]["own_password"])
+
+    c.check(stored() == (10, 60, 500, True), f"settings changed {stored()}")
+    status, _, _ = http("GET", "/api/factory-reset")
+    await asyncio.sleep(1.0)
+    c.check(status == 405 and stored() == (10, 60, 500, True), "GET /api/factory-reset: 405, nothing erased")
+    writes0 = sim_log.read_text().count("write")
+    status, _, _ = http("POST", "/api/factory-reset")
+    c.check(status == 200, "POST /api/factory-reset: 200")
+    gone = False
+    for _ in range(20):
+        await asyncio.sleep(0.25)
+        try:
+            state()
+        except Exception:  # noqa: BLE001 - the process exited (host builds exit on restart)
+            gone = True
+            break
+    c.check(gone, "the dongle restarted")
+    c.check(sim_log.read_text().count("write") == writes0, "nothing written to the PSU")
+    restart_device()
+    await asyncio.sleep(1.5)
+    now = stored()
+    c.check(now[0] != 10 and now[1] == 0 and now[2] != 500 and now[3] is False, f"back to the defaults {now}")
     http("POST", "/api/set?remote=1")
     for _ in range(40):
         if state()["online"] and not state()["paused"]:

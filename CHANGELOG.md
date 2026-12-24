@@ -4,6 +4,14 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
 
 ## Unreleased
 
+- Web page: **Factory reset** button in the Debug tab, next to Reboot. It erases the WiFi network, the
+  Home Assistant key, your own hotspot password and all dongle settings. Not available in setup mode;
+  switching the PSU off and on 5 times works there.
+- MCP fixed: `set_output` with `"enabled": 1` (instead of `true`) switched the output on but answered
+  "output off"; `set_remote_control` likewise.
+- The API and MCP descriptions now say that values are `null` while the PSU doesn't answer.
+- Log: with the keypad released, "Power supply not responding" is logged once per outage, and
+  "Detected RD6030" once rather than at every check.
 - `/llms.txt` ([llmstxt.org](https://llmstxt.org)): give an AI agent the dongle's address, and the web page
   points it to instructions for the MCP server and the REST API, with safety rules.
 - `riden-supermini-s3.yaml` and `riden-mini-s3.yaml`: the two ESP32-S3 boards have their own file like the

@@ -36,9 +36,6 @@ A firmware update (OTA) is the exception: the dongle comes back in the mode it w
 before the update (polling, or keypad released). The update saves that mode just
 before its reboot and the next boot clears it, so later restarts are unaffected.
 
-With a Released Check on (below), **Take over and Lock keypad** is greyed out while the PSU
-doesn't respond. The dongle then tries again every 5 s.
-
 While the keypad is released the dongle can't tell whether the PSU is there. The
 optional **Released Check** (`off` by default; `10s`, `1min` or `10min`) sends one
 read per interval: PSU Connected, model and serial stay current, Status stays
@@ -46,9 +43,12 @@ read per interval: PSU Connected, model and serial stay current, Status stays
 for about 3 s**. Set it in the web UI's Dongle tab, with the Home Assistant
 select **Released Check**, or as the default with `released_check:`.
 
+After a failed check the dongle tries again every 5 s until the PSU answers. From the second
+failure on, **Take over and Lock keypad** is greyed out.
+
 In **setup mode** (the dongle has no network and runs its setup hotspot, see
 [Hotspot](setup.md#hotspot)) the keypad is released too, and the PSU is checked once a
-minute whatever Released Check says. Status reads `Setup mode`. Remote control can't be
+minute whatever Released Check says (every 5 s after a failed check). Status reads `Setup mode`. Remote control can't be
 turned on until the network is back; then it returns to the mode from before.
 
 ## Polling speed and Home Assistant reporting
@@ -64,7 +64,7 @@ are separate settings:
 Both are stored on the dongle and survive reboots and updates. The YAML values
 (`update_interval`, `ha_reporting`) are only the defaults.
 
-A real RD6030 takes about 65–75 ms to answer a request (shown as **PSU response**
+A real RD6030 takes about 65–115 ms to answer a request (shown as **PSU response**
 on the Dongle tab). Each poll reads the output values. The Ah/Wh counters and the
 probe temperature are read about once a second, the settings and presets every 10th
 poll, spread over different polls. At 250 ms that comes to about 6 requests per second
@@ -81,7 +81,7 @@ unavailable in Home Assistant, while the web UI keeps updating at full speed.
 
 Open `http://riden-xxxxxx.local/` (the last 6 hex digits of the dongle's MAC address,
 also in the setup hotspot's name), or the dongle's IP address. The page lives in the
-firmware (about 17 KB gzipped) and loads nothing from the internet. It has five tabs:
+firmware (about 18 KB gzipped) and loads nothing from the internet. It has five tabs:
 
 | Tab | What you can do |
 |---|---|
@@ -89,7 +89,7 @@ firmware (about 17 KB gzipped) and loads nothing from the internet. It has five 
 | Presets | Edit the stored presets M1–M9 (V, I, OVP, OCP) and recall them |
 | Settings | All the PSU menu options: key beep, output on at power-up, confirm preset recall, keep output on at recall, boot logo, backlight, language, plus syncing the clock |
 | Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval and pairing status, PSU check while released, **firmware update** (latest release, one-click install with progress), request statistics and PSU response time, model/firmware/serial, MAC address, uptime, WiFi signal, memory (free, lowest since the start, largest free block), own hotspot password |
-| Debug | The dongle's live log (as on its USB serial port), with Pause and Clear, and the **Reboot dongle** button |
+| Debug | The dongle's live log (as on its USB serial port), with Pause and Clear, and the **Reboot dongle** and **Factory reset** buttons |
 
 Home Assistant and the web page work side by side. A setting changed in either
 one shows up in the other on the next poll. Measurements reach Home Assistant at
@@ -97,17 +97,21 @@ the **HA Reporting** interval.
 
 To script the PSU, use the [REST API v1](api.md) rather than the page's own API.
 
-### Debug log and reboot
+### Debug log, reboot and factory reset
 
 The **Debug** tab shows the dongle's log, the same lines
 ESPHome prints on its USB serial port, without a cable. The dongle keeps the last ~12 KB of
 lines in RAM (never in flash; gone after a restart). The tab fetches new lines once a second
-while the tab is open (`GET api/logs?after=<seq>`). **Pause** stops scrolling, and **Clear** empties
+while it is open (`GET api/logs?after=<seq>`). **Pause** stops scrolling, and **Clear** empties
 the view.
 
 **Reboot dongle** reboots the dongle (`POST api/reboot`); the page reloads when it is
 back. The PSU's output doesn't change, and after a reboot the keypad is released as after
 any power-up. In setup mode the log is blocked (it shows PSU readings), but Reboot works.
+
+**Factory reset** erases everything stored on the dongle, after a confirmation, and restarts it
+(`POST api/factory-reset`). The dongle then leaves the network, so the page doesn't come back by
+itself: see [Factory reset](setup.md#factory-reset).
 
 ### Chart history
 

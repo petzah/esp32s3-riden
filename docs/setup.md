@@ -130,6 +130,19 @@ installed one. Going back to an older release takes a USB flash.
 
 ## Factory reset
 
-Switch the PSU off and on **5 times in a row**, each time within 10 s of the
-dongle starting. WiFi, the Home Assistant key and all settings are erased, as on
-a new dongle.
+Two ways to start from scratch:
+
+- **On the web page:** **Debug → Factory reset**. It isn't available in setup mode, because
+  that hotspot's password is public.
+- **Without the page:** switch the PSU off and on **5 times in a row**, each time within 10 s
+  of the dongle starting.
+
+Both erase everything stored on the dongle: the WiFi network, the Home Assistant key, your own
+hotspot password and all dongle settings (address, baud rate, poll interval, HA Reporting,
+Released Check). The PSU's own settings and presets stay, and so does the firmware version. The
+button doesn't change the PSU's output.
+
+The dongle then starts like a new one: it leaves your network and opens the hotspot "Riden PSU
+Setup xxxxxx" with the password `ridenpsu` (see [First start](#first-start)). Home Assistant still
+has the old key: follow its prompt to reconfigure the device, or delete the device there and add it
+again.

@@ -105,9 +105,9 @@ enforces its own limits on top.
 }
 ```
 
-- `connected`: the PSU answers. While it's `false`, the values are the last ones read.
+- `connected`: the PSU answers. While it's `false`, the PSU's values are `null`.
 - `remote_control`: `false` while the keypad is released for front-panel use. The dongle then
-  doesn't talk to the PSU, which is what happens after boot by default (`remote_control_on_boot`).
+  doesn't talk to the PSU, so the values are the last ones read. This is what happens after boot by default (`remote_control_on_boot`).
 - `output.mode`: `OFF`, `CV`, `CC`, or `OVP`/`OCP` when a protection tripped (the output is then off).
 - `protection.ovp`/`ocp`: the limits in force, which are the recalled preset's own if one is active.
 - `temperature.probe`: `null` without the external probe.

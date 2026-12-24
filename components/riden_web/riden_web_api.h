@@ -37,6 +37,7 @@ struct Command {
     FW_CHECK,    // look for a newer firmware release now
     FW_INSTALL,  // download and install the newer release (the dongle restarts)
     REBOOT,      // reboot the dongle (the PSU's output is not affected)
+    FACTORY_RESET,  // erase everything stored on the dongle, then reboot
   };
   Type type;
   uint16_t reg{0};
@@ -792,8 +793,6 @@ inline bool parse_link(const ParamGetter &get, const Snapshot &s, std::vector<Co
   return true;
 }
 
-// Validates a POST to api/wifi: ssid (1-32 bytes) and password (empty for an
-// open network, else 8-64 characters as WPA2 requires).
 // Validates a POST to api/wifi:
 //   ssid (1-32 bytes) and password (empty for an open network, else 8-64 characters as WPA2 requires), or
 //   ap_password: the dongle's own hotspot password (8-63 printable characters, not the public one), or

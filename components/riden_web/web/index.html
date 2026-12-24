@@ -45,6 +45,7 @@ input[type=number],select{font:inherit;padding:7px 9px;border:1px solid var(--li
 input[type=number]{font-variant-numeric:tabular-nums}
 button.b{font:inherit;padding:7px 14px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
 button.b.ghost{background:none;color:var(--accent)}
+button.b.danger{background:var(--bad);border-color:var(--bad)}
 .pbar{height:8px;border-radius:4px;background:var(--line,#ddd);overflow:hidden;margin:10px 0 4px}
 .pbar>div{height:100%;width:0;background:var(--accent);transition:width .4s}
 button:disabled{opacity:.5;cursor:default}
@@ -203,7 +204,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
     <div class="toggle"><div>Boot logo<small>Show the logo at start-up</small></div><label class="sw"><input type="checkbox" data-flag="logo"><span></span></label></div>
     <div class="toggle"><div>Backlight</div><select id="backlight" style="width:auto"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
     <div class="toggle"><div>Language</div><select id="language" style="width:auto"><option value="0">English</option><option value="1">Chinese</option></select></div>
-    <div class="toggle"><div>Clock<small>Set the PSU clock from the dongle's time source</small></div><button class="b" id="sync">Sync now</button></div>
+    <div class="toggle"><div>Clock<small>Set the PSU clock to the time from Home Assistant</small></div><button class="b" id="sync">Sync now</button></div>
   </section>
 </main>
 
@@ -307,10 +308,13 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
     <h2>Log</h2>
     <pre id="logbox"></pre>
     <div class="row"><button class="b ghost" id="logpause">Pause</button><button class="b ghost" id="logclear">Clear</button>
-      <button class="b" id="rebootbtn">Reboot dongle</button></div>
+      <button class="b" id="rebootbtn">Reboot dongle</button><button class="b danger psuonly" id="resetbtn">Factory reset</button></div>
     <p class="note" id="lognote">The dongle's log, as on its USB serial port: the last few hundred lines are kept in
       its RAM, and the view updates once a second while this tab is open. Rebooting the dongle doesn't change the
       PSU's output.</p>
+    <p class="note psuonly"><b>Factory reset</b> erases everything stored on the dongle: WiFi network, Home Assistant
+      key, own hotspot password and all dongle settings. The dongle then starts like a new one, with its setup hotspot.
+      The PSU's output and its settings don't change, and the firmware version stays.</p>
   </section>
 </main>
 
@@ -814,7 +818,7 @@ async function poll() {
     render(s);
   } catch (e) {
     $("dot").classList.remove("ok");
-    $("conn").textContent = "dongle not reachable";
+    $("conn").textContent = resetHint || "dongle not reachable";
     if (S && S.firmware.state === "installing") {
       $("fwinstall").textContent = "Restarting…";
       $("fwnote").textContent = "The dongle is installing the update and restarting. This page reloads when it is back.";
@@ -857,7 +861,7 @@ document.querySelectorAll("[data-flag]").forEach(el => el.onchange = async () =>
   dirty.delete(el);
 });
 for (const k of ["backlight", "language"]) $(k).onchange = async () => { await post("set", {[k]: $(k).value}); dirty.delete($(k)); };
-$("sync").onclick = async () => { if (await post("set", {sync_clock: 1})) toast("Clock synced", true); };
+$("sync").onclick = async () => { if (await post("set", {sync_clock: 1})) toast("Clock sync requested", true); };
 
 $("hareport").onchange = async e => {
   const el = e.target;
@@ -932,6 +936,15 @@ $("logclear").onclick = () => { $("logbox").textContent = ""; };
 $("rebootbtn").onclick = async () => {
   if (!confirm("Reboot the dongle? It's back in a few seconds; the PSU's output doesn't change.")) return;
   if (await post("reboot", {})) toast("Rebooting — the page reloads when the dongle is back", true);
+};
+// After a reset the dongle is off this network, so the page can't come back by itself: say where it went.
+let resetHint = "";
+$("resetbtn").onclick = async () => {
+  if (!S || !confirm("Factory reset: erase the WiFi network, the Home Assistant key, the hotspot password and all dongle settings?\n\n" +
+      "The dongle leaves this network and has to be set up again, also in Home Assistant. The PSU's output doesn't change.")) return;
+  const hint = 'Factory reset done. Set the dongle up again: join its hotspot "Riden PSU Setup ' + S.dongle.name.slice(-6) +
+    '" (password ridenpsu).';
+  if (await post("factory-reset", {})) { resetHint = hint; toast("Factory reset — the dongle restarts", true); }
 };
 
 $("apsave").onclick = async () => {

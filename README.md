@@ -1,8 +1,8 @@
 # Riden RD60xx → ESPHome (ESP32 Super Mini and others)
 
 Replaces the stock WiFi dongle of a Riden RD60xx bench power supply with a small ESP32
-board running ESPHome (an ESP32-S3, -C3 or -C6 Super Mini, a Seeed XIAO, or one of the
-boards in `hardware/`), so you can control it from Home Assistant, the dongle's own web
+board running ESPHome (an ESP32-S3, -C3 or -C6 Super Mini, an ESP32-S3-MINI board or a
+Seeed XIAO), so you can control it from Home Assistant, the dongle's own web
 page, a REST API or an AI assistant (MCP).
 
 Unlike a plain `modbus_controller` YAML config, this project ships a small
@@ -120,9 +120,11 @@ Other software can control the PSU over the network without Home Assistant. See
   ```
   For clients that only run local (stdio) servers, such as Claude Desktop, there's a
   dependency-free bridge: `tools/riden_mcp_bridge.py`.
+- **AI agents** find their way from the dongle's address alone: the page points them to
+  `/llms.txt`, with instructions and safety rules.
 
 Both use the web page's login if one is set. Without one, anyone on the network can use them,
-as with the page. Web pages from other sites are refused, and DNS rebinding is blocked. Don't
+as with the page. Both refuse web pages from other sites, also with DNS rebinding. Don't
 expose the dongle to the internet: use a VPN for remote access.
 
 ## Documentation
@@ -131,7 +133,7 @@ expose the dongle to the internet: use a VPN for remote access.
 |---|---|
 | [Hardware](docs/hardware.md) | Parts, wiring and how to identify the pins, PSU menu settings, status LED |
 | [Setup](docs/setup.md) | Release files for each board, first start, WiFi, updates, factory reset |
-| [Using the dongle](docs/usage.md) | Home Assistant entities, front-panel keypad lock, poll rate and HA reporting, web interface, chart history, debug log and reboot |
+| [Using the dongle](docs/usage.md) | Home Assistant entities, front-panel keypad lock, poll rate and HA reporting, web interface, chart history, debug log, reboot and factory reset |
 | [Configuration](docs/configuration.md) | Building your own image, your own signing keys, YAML reference for `riden` and `riden_web` |
 | [REST API and MCP](docs/api.md) | REST API v1 for integrations, MCP server for AI assistants, security |
 | [Development](docs/development.md) | Register map, tests, how releases are made |

@@ -433,6 +433,7 @@ void Riden::finish_success_(const std::vector<uint16_t> &values) {
   this->busy_ = false;
   this->last_done_ = millis();
   this->consecutive_failures_ = 0;
+  this->outage_reported_ = false;
   Request done = std::move(this->queue_.front());
   this->queue_.pop_front();
 
@@ -512,7 +513,8 @@ void Riden::finish_failure_(const char *reason) {
 
   // Fires once per outage, including when the PSU never answered since boot. While the
   // keypad is released requests are minutes apart: one failed check is enough.
-  if (this->consecutive_failures_ == MAX_FAILURES || (this->paused_ && this->online_)) {
+  if (!this->outage_reported_ && (this->consecutive_failures_ >= MAX_FAILURES || (this->paused_ && this->online_))) {
+    this->outage_reported_ = true;
     ESP_LOGW(TAG, "Power supply not responding (check wiring, baud rate, address and that the PSU interface is TTL)");
     this->set_online_(false);
   }
@@ -595,6 +597,7 @@ void Riden::set_remote_control(bool enabled) {
   } else {
     ESP_LOGI(TAG, "Remote control resumed");
     this->consecutive_failures_ = 0;
+    this->outage_reported_ = false;  // Status then goes from "Front panel" to "Disconnected"
     this->enqueue_poll_(this->model_detected_ ? RequestKind::STATUS : RequestKind::INFO);
     if (this->model_detected_)
       this->enqueue_poll_(RequestKind::BATTERY);
@@ -669,6 +672,7 @@ bool Riden::encode(Scale scale, float value, uint16_t &raw) const {
 
 void Riden::handle_info_() {
   const uint16_t id = this->regs_[reg::MODEL_ID];
+  const bool first = !this->model_detected_;  // not a repeated check with the keypad released
   {
     LockGuard guard(this->state_mutex_);
     this->model_ = model_from_id(id);
@@ -685,9 +689,9 @@ void Riden::handle_info_() {
     global_preferences->sync();
     this->notify_model_(this->model_);
   }
-  if (this->model_.known) {
+  if (first && this->model_.known) {
     ESP_LOGI(TAG, "Detected %s (id %u)", this->model_.name, id);
-  } else {
+  } else if (first) {
     ESP_LOGW(TAG, "Unknown model id %u, assuming 0.01 V / 0.01 A resolution", id);
   }
 
@@ -849,6 +853,7 @@ void Riden::set_link_settings(uint8_t address, uint32_t baud_rate) {
   }
   // Start over: detect the model with the new settings.
   this->consecutive_failures_ = 0;
+  this->outage_reported_ = false;
   this->last_check_ = 0;  // keypad released with a check on: check right away
   this->set_online_(false);
 }

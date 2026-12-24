@@ -20,7 +20,7 @@ TEXT_SENSORS = {
     CONF_SERIAL_NUMBER: text_sensor.text_sensor_schema(
         icon="mdi:identifier", entity_category=ENTITY_CATEGORY_DIAGNOSTIC
     ),
-    # Off / CV / CC / OVP / OCP / Disconnected / Front panel (remote control paused)
+    # Off / CV / CC / OVP / OCP / Disconnected / Front panel (remote control paused) / Setup mode
     CONF_STATUS: text_sensor.text_sensor_schema(icon="mdi:information-outline"),
 }
 

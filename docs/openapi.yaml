@@ -36,8 +36,8 @@ components:
     Status:
       type: object
       properties:
-        connected: {type: boolean, description: "The PSU answers. While false, values are the last read."}
-        remote_control: {type: boolean, description: "false: keypad released, the dongle doesn't talk to the PSU."}
+        connected: {type: boolean, description: "The PSU answers. While false, the PSU's values are null."}
+        remote_control: {type: boolean, description: "false: keypad released, the dongle doesn't talk to the PSU; values are the last read."}
         model: {type: [string, "null"], examples: [RD6030]}
         output:
           type: object
@@ -177,6 +177,20 @@ components:
       required: true
       schema: {type: integer, minimum: 1, maximum: 9}
 paths:
+  /:
+    get:
+      summary: API version and endpoint list
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  api_version: {const: 1}
+                  endpoints: {type: array, items: {type: string}}
+                  mcp: {type: boolean, description: The MCP server is on}
   /status:
     get:
       summary: Measurements and output state
@@ -302,6 +316,7 @@ paths:
       parameters: [{$ref: "#/components/parameters/Slot"}]
       responses:
         "202": {$ref: "#/components/responses/Queued"}
+        "400": {$ref: "#/components/responses/Invalid"}
         "404": {description: No such slot}
         "409": {$ref: "#/components/responses/Unavailable"}
   /remote:
@@ -325,4 +340,5 @@ paths:
       summary: Set the PSU clock from the dongle's time
       responses:
         "202": {$ref: "#/components/responses/Queued"}
+        "400": {$ref: "#/components/responses/Invalid"}
         "409": {$ref: "#/components/responses/Unavailable"}

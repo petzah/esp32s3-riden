@@ -278,7 +278,6 @@ inline int decimals_for(float divisor) {
   return d;
 }
 
-// A consistent copy of the hub state, safe to hand to another thread.
 // Poll interval range accepted at runtime (web UI).
 static const uint32_t POLL_INTERVAL_MIN_MS = 100;
 static const uint32_t POLL_INTERVAL_MAX_MS = 10000;
@@ -322,6 +321,7 @@ inline bool hotspot_password_public(const char *password, size_t len) {
   return len == 0 || (len == 8 && memcmp(password, SETUP_HOTSPOT_PASSWORD, 8) == 0);
 }
 
+// A consistent copy of the hub state, safe to hand to another thread.
 struct Snapshot {
   bool online{false};
   bool model_detected{false};

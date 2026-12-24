@@ -225,6 +225,7 @@ class Riden : public PollingComponent,
   std::vector<uint8_t> rx_;
   std::vector<uint16_t> rx_values_;
   uint8_t consecutive_failures_{0};
+  bool outage_reported_{false};  // "not responding" was logged and published for this outage
   uint32_t update_count_{0};
   uint32_t requests_ok_{0};
   uint32_t requests_failed_{0};

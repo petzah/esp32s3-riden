@@ -64,6 +64,11 @@ namespace v1 {
 
 using detail::has;
 
+// A true/false field as json_field_text() takes it: 1 counts as true.
+inline bool json_true(const JsonValue *v) {
+  return v != nullptr && ((v->is(JsonValue::BOOL) && v->boolean) || (v->is(JsonValue::NUMBER) && v->number == 1));
+}
+
 inline void write_limits(JsonWriter &j, const Snapshot &s, const OutputLimits &l) {
   const int vd = riden::decimals_for(s.model.v_div);
   const int id = riden::decimals_for(s.current_div());
@@ -83,8 +88,8 @@ inline void write_limits(JsonWriter &j, const Snapshot &s, const OutputLimits &l
   j.end_object();
 }
 
-// The status object (GET api/v1/status, MCP get_status). Values not read yet are null; while
-// `connected` is false they are the last ones read.
+// The status object (GET api/v1/status, MCP get_status). Values not read yet are null, also while
+// `connected` is false; while `remote_control` is false they are the last ones read.
 inline void write_status(JsonWriter &j, const Snapshot &s) {
   using namespace detail;
   const ModelInfo &m = s.model;
