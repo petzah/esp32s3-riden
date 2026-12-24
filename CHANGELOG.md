@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.4.6 – 2026-12-24
 
 - Web page: **Factory reset** button in the Debug tab, next to Reboot. It erases the WiFi network, the
   Home Assistant key, your own hotspot password and all dongle settings. Not available in setup mode;
