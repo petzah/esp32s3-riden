@@ -22,7 +22,8 @@ board's images had no board name either.)
 
 | Board | Config | Release files | UART TX / RX | Status LED |
 |---|---|---|---|---|
-| ESP32-S3 Super Mini, ESP32-S3-MINI board | `riden.yaml` | `…-supermini-s3…`, `manifest.json` | GPIO43 / GPIO44 | GPIO48 |
+| ESP32-S3 Super Mini | `riden-supermini-s3.yaml` | `…-supermini-s3…`, `manifest.json` | GPIO43 / GPIO44 | GPIO48 |
+| ESP32-S3-MINI board | `riden-mini-s3.yaml` | `…-mini-s3…`, `manifest-mini-s3.json` | GPIO43 / GPIO44 | GPIO48 |
 | XIAO ESP32S3 | `riden-xiao-s3.yaml` | `…-xiao-s3…`, `manifest-xiao-s3.json` | GPIO43 / GPIO44 (D6 / D7) | GPIO9 (D10) |
 | XIAO ESP32C6 | `riden-xiao-c6.yaml` | `…-xiao-c6…`, `manifest-xiao-c6.json` | GPIO16 / GPIO17 (D6 / D7) | GPIO18 (D10) |
 | XIAO ESP32-C5 | `riden-xiao-c5.yaml` | `…-xiao-c5…`, `manifest-xiao-c5.json` | GPIO11 / GPIO12 (D6 / D7) | GPIO10 (D10) |

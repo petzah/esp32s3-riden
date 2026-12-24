@@ -2,6 +2,13 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- `riden-supermini-s3.yaml` and `riden-mini-s3.yaml`: the two ESP32-S3 boards have their own file like the
+  others. `riden.yaml` is the shared base; built on its own it still gives the Super Mini S3 firmware.
+- The ESP32-S3-MINI board has its own release files (`…-mini-s3…`, `manifest-mini-s3.json`). One that
+  runs an earlier release keeps getting the Super Mini S3 updates; the firmware is the same.
+
 ## 2.4.5 – 2026-12-24
 
 - Web page: **Take over and Lock keypad** is greyed out while the PSU doesn't respond. This needs the

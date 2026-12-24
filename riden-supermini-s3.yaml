@@ -1,0 +1,21 @@
+# Riden RD60xx dongle on an ESP32-S3 Super Mini. Everything comes from riden.yaml, whose
+# defaults (chip, pins, release manifest) are this board's.
+#
+# Wiring (PSU dongle header -> ESP32-S3 Super Mini):
+#   5V  -> 5V      GND -> GND
+#   TX  -> GPIO44 (RX)      RX -> GPIO43 (TX)      EN -> not connected
+#   status LED: the board's WS2812 RGB LED on GPIO48
+
+substitutions:
+  uart_tx_pin: GPIO43           # "TX" on the board
+  uart_rx_pin: GPIO44           # "RX" on the board
+  status_led_pin: GPIO48
+  # Without the board's name: the S3 dongles in use look for this file.
+  update_manifest: https://github.com/petzah/esp32s3-riden/releases/latest/download/manifest.json
+
+packages:
+  riden: !include riden.yaml
+
+esphome:
+  # Own build folder, so the board files don't overwrite each other's builds.
+  build_path: build/riden-supermini-s3

@@ -23,8 +23,8 @@ flashed over USB once. After that it updates as you configure it:
   remove `update:` (it would offer the project's releases).
 
 With ESPHome in Home Assistant (Device Builder add-on), copy `riden.yaml` and the
-`components/` folder into `/config/esphome/` (for a XIAO, also its
-`riden-xiao-*.yaml` or `riden-supermini-*.yaml`, and build that one). With the CLI:
+`components/` folder into `/config/esphome/`, also your board's file
+(`riden-supermini-s3.yaml`, `riden-xiao-c6.yaml`, ...), and build that one. With the CLI:
 
 To only build (no flashing), with nothing installed on the host: `tools/build.sh <board>`
 in this repository (see [Building](development.md#building)); the images end up in
@@ -32,11 +32,10 @@ in this repository (see [Building](development.md#building)); the images end up 
 
 ```bash
 pip install esphome
-esphome run riden.yaml   # first time with the board on USB
-esphome run riden-xiao-c6.yaml   # a XIAO: its own file (it includes riden.yaml)
+esphome run riden-supermini-s3.yaml   # your board's file; first time with the board on USB
 ```
 
-The XIAO files only change the chip, the pins and the release manifest; every
+The board files only change the chip, the pins and the release manifest; every
 other setting comes from `riden.yaml`.
 
 ## The riden component

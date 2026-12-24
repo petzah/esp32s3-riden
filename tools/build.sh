@@ -6,8 +6,8 @@
 #   tools/build.sh --release X.Y.Z [-j N] [board ...] compile, sign and check; files in dist/vX.Y.Z
 #   tools/build.sh --clean-cache                     drop the cache volume (next build is cold)
 #
-# Boards: supermini-s3 (riden.yaml: ESP32-S3 Super Mini and ESP32-S3-MINI board), xiao-s3, xiao-c6,
-# xiao-c5, supermini-c3, supermini-c6.
+# Boards, each with its riden-<board>.yaml: supermini-s3, mini-s3, xiao-s3, xiao-c6, xiao-c5,
+# supermini-c3, supermini-c6.
 # -j N builds N boards at once (default 3). The first board of each chip family builds alone,
 # so a cold cache downloads ESP-IDF and each compiler only once.
 # --release needs a clean checkout whose riden.yaml has that version, and the signing key in
@@ -15,7 +15,7 @@
 # secrets.yaml) names a secrets.yaml whose values must not appear in any image.
 set -eu
 cd "$(dirname "$0")/.."
-ALL_BOARDS="supermini-s3 xiao-s3 xiao-c6 xiao-c5 supermini-c3 supermini-c6"
+ALL_BOARDS="supermini-s3 mini-s3 xiao-s3 xiao-c6 xiao-c5 supermini-c3 supermini-c6"
 JOBS=3
 RELEASE=""
 BOARDS=""
@@ -33,8 +33,8 @@ for b in $BOARDS; do
   case " $ALL_BOARDS " in *" $b "*) ;; *) echo "unknown board: $b (boards: $ALL_BOARDS)" >&2; exit 2 ;; esac
 done
 
-yaml_of() { [ "$1" = supermini-s3 ] && echo riden.yaml || echo "riden-$1.yaml"; }
-build_dir_of() { [ "$1" = supermini-s3 ] && echo .esphome/build/riden/build || echo ".esphome/build/riden-$1/build"; }
+yaml_of() { echo "riden-$1.yaml"; }
+build_dir_of() { echo ".esphome/build/riden-$1/build"; }
 
 if [ -n "$RELEASE" ]; then
   export RIDEN_SIGNING_KEY="${RIDEN_SIGNING_KEY:-$HOME/.config/riden-signing/primary.pem}"
@@ -57,7 +57,7 @@ compile() {  # board: writes $LOGS/<board>.log, and $LOGS/<board>.ok on success
 }
 
 total_start=$(date +%s)
-arch_of() { case "$1" in supermini-s3|xiao-s3) echo xtensa ;; *) echo riscv ;; esac; }
+arch_of() { case "$1" in *-s3) echo xtensa ;; *) echo riscv ;; esac; }
 echo "Building:$BOARDS (up to $JOBS at once)"
 # The first board of each chip family builds alone, so a cold cache downloads ESP-IDF and
 # each compiler only once.

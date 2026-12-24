@@ -2,7 +2,7 @@
 # keep what would otherwise be rebuilt in every new container: ESP-IDF and the compilers
 # ("idf-cache", ESPHome keeps them in /root/.cache/esphome) and every board's build folder
 # ("esphome-cache"). Only the first build installs them; later builds are incremental.
-# Use it through tools/build.sh; by hand:  docker compose run --rm esphome compile riden.yaml
+# Use it through tools/build.sh; by hand:  docker compose run --rm esphome compile riden-supermini-s3.yaml
 name: riden-build
 
 services:
