@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.4.4 – 2026-12-24
 
 - The Dongle tab's Status shows the dongle's memory: free, lowest since the start, and the largest
   free block (also `memory` in `api/v1/info`).
