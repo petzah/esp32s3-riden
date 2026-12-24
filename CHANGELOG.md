@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.4.5 – 2026-12-24
 
 - Web page: **Take over and Lock keypad** is greyed out while the PSU doesn't respond. This needs the
   PSU check (Dongle tab) to be on: with it off, the dongle can't know until you take over.
