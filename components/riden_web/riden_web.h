@@ -19,6 +19,7 @@
 #include "history.h"
 #include "log_buffer.h"
 #include "riden_api_v1.h"
+#include "riden_llms.h"
 #include "riden_mcp.h"
 #include "riden_web_api.h"
 
@@ -48,6 +49,7 @@ struct HttpResponse {
   size_t static_size{0};
   std::string location;  // set for redirects
   const char *allow{nullptr};  // Allow header (405 responses)
+  std::string link;            // Link header
 };
 
 // Web UI for a Riden PSU: serves the page and a small JSON API.
@@ -65,6 +67,7 @@ struct HttpResponse {
 //   POST <path>/api/reboot  reboot the dongle
 // That API belongs to the page and may change with it. Integrations use the stable one:
 //   <path>/api/v1/...       REST API v1, JSON (riden_api_v1.h, docs/api.md)
+//   GET  <path>/llms.txt    how AI agents use the dongle (riden_llms.h, https://llmstxt.org)
 //   POST <path>/mcp         MCP server for AI assistants (riden_mcp.h), if enabled
 // The UI is also always reachable at /psu/ -- including while the WiFi setup
 // (captive) portal owns the rest of the server.

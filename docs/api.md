@@ -16,6 +16,12 @@ Both run on the dongle itself: no extra server, no cloud. Both are also at `/psu
 [Hotspot](setup.md#hotspot)) both answer 403: they work over the hotspot only with an own hotspot
 password.
 
+**AI agents:** give one the dongle's address (`http://riden-xxxxxx.local/`). The page points it to
+`/llms.txt` ([llmstxt.org](https://llmstxt.org)), which explains the MCP server, the REST API and
+the safety rules. It follows the [MCP settings](#settings): with `read_only` or limits set, it tells agents
+to keep to them with the REST API too. That is an instruction, not a lock: only the MCP server
+enforces them.
+
 The web page's own API (`/api/state`, `/api/set`, …) belongs to the page and may change with it.
 Integrations should use v1. Its names and units stay the same within version 1.
 

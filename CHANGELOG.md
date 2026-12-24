@@ -4,6 +4,8 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
 
 ## Unreleased
 
+- `/llms.txt` ([llmstxt.org](https://llmstxt.org)): give an AI agent the dongle's address, and the web page
+  points it to instructions for the MCP server and the REST API, with safety rules.
 - `riden-supermini-s3.yaml` and `riden-mini-s3.yaml`: the two ESP32-S3 boards have their own file like the
   others. `riden.yaml` is the shared base; built on its own it still gives the Super Mini S3 firmware.
 - The ESP32-S3-MINI board has its own release files (`…-mini-s3…`, `manifest-mini-s3.json`). One that

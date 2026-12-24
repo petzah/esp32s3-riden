@@ -55,7 +55,8 @@ static bool match_prefix(const std::string &base, const char *url, size_t len, s
   if (len < base.size() || base.compare(0, base.size(), url, base.size()) != 0)
     return false;
   sub.assign(url + base.size(), len - base.size());
-  return sub.empty() || sub == "/" || sub.compare(0, 5, "/api/") == 0 || sub == "/mcp" || sub == "/mcp/";
+  return sub.empty() || sub == "/" || sub.compare(0, 5, "/api/") == 0 || sub == "/mcp" || sub == "/mcp/" ||
+         sub == "/llms.txt";
 }
 
 bool RidenWeb::match(const char *url, size_t len, std::string &sub, std::string &prefix) const {
@@ -296,6 +297,12 @@ void RidenWeb::handle_page_(const HttpRequest &request, HttpResponse &response) 
     response.content_type = "text/html";
     response.static_data = this->index_data_;
     response.static_size = this->index_size_;
+    response.link = "<" + prefix + "/llms.txt>; rel=\"describedby\"";
+    return;
+  }
+  if (sub == "/llms.txt") {
+    response.content_type = "text/plain; charset=utf-8";  // Markdown, but browsers show plain text
+    response.body = render_llms_txt(this->mcp_);
     return;
   }
 
@@ -803,6 +810,8 @@ class RidenWebHandler : public AsyncWebHandler {
       httpd_resp_set_status(*request, status_line);
     if (resp.allow != nullptr)
       out->addHeader("Allow", resp.allow);
+    if (!resp.link.empty())
+      out->addHeader("Link", resp.link.c_str());  // resp outlives send()
     request->send(out);
   }
 
@@ -996,6 +1005,8 @@ void RidenWeb::host_server_poll_() {
     head += "Location: " + resp.location + "\r\n";
   if (resp.allow != nullptr)
     head += std::string("Allow: ") + resp.allow + "\r\n";
+  if (!resp.link.empty())
+    head += "Link: " + resp.link + "\r\n";
   const char *data = resp.body.data();
   size_t size = resp.body.size();
   if (resp.static_data != nullptr) {

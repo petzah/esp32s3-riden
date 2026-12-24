@@ -424,6 +424,17 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     c.check('id="ver"' in page and "dversion" in page, "page shows the release version")
     c.check(all(f'id="{i}"' in page for i in ("pchart", "echart", "qchart", "tchart")),
             "page has power, energy, charge and temperature charts")
+    c.check(headers.get("Link") == '</llms.txt>; rel="describedby"' and 'rel="describedby"' in page
+            and "<noscript>" in page, "page points AI agents to llms.txt (Link header, <link>, <noscript>)")
+    for path in ("/llms.txt", "/psu/llms.txt"):
+        status, headers, body = http("GET", path)
+        text = body.decode()
+        c.check(status == 200 and headers.get("Content-Type", "").startswith("text/plain") and text.startswith("# Riden PSU dongle\n\n> "),
+                f"{path}: Markdown with title and summary ({len(body)} bytes)")
+        base = path.rsplit("/", 1)[0] + "/"
+        links = [u for u in re.findall(r"\]\(([^)]+)\)", text) if not u.startswith("http")]
+        c.check(len(links) >= 5 and all(http("GET", base + u)[0] == 200 for u in links), f"{path}: its {len(links)} local links all answer")
+    c.check("at most 24.00 V" in text and "at most 5.00 A" in text, "llms.txt states the owner's MCP limits")
     c.check("<dt>Probe Temperature</dt>" in page, "measurement label reads 'Probe Temperature'")
 
     status, _, body = http("POST", "/api/set?voltage=7.5")
@@ -882,7 +893,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     c.check(status == 200 and gzip.decompress(raw).startswith(b"<!DOCTYPE html>"), "the page itself still loads (WiFi and hotspot settings)")
     for method, path in [("POST", "/api/set?output=1"), ("POST", "/api/preset?n=1&v=1&i=1&ovp=2&ocp=2"),
                          ("POST", "/api/link?interval=500"), ("GET", "/api/history"), ("POST", "/api/firmware?check=1"),
-                         ("GET", "/api/v1/status"), ("POST", "/api/v1/output?enabled=true"), ("GET", "/psu/api/v1/info")]:
+                         ("GET", "/llms.txt"), ("GET", "/api/v1/status"), ("POST", "/api/v1/output?enabled=true"), ("GET", "/psu/api/v1/info")]:
         status, _, raw = http(method, path)
         c.check(status == 403 and b"setup mode" in raw, f"{method} {path}: 403 setup mode")
     status, _, r = mcp("tools/list")

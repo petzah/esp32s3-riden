@@ -6,6 +6,7 @@
 #include <map>
 #include <string>
 
+#include "../components/riden_web/riden_llms.h"
 #include "../components/riden_web/riden_mcp.h"
 
 using namespace esphome;
@@ -410,11 +411,42 @@ static void test_mcp_tools() {
   CHECK(has(r.body, "history is off"));
 }
 
+// /llms.txt: the llmstxt.org structure, and nothing that leads around the owner's MCP settings.
+static void test_llms_txt() {
+  const auto has = [](const std::string &t, const char *s) { return t.find(s) != std::string::npos; };
+  McpConfig config;
+  config.enabled = true;
+  std::string t = render_llms_txt(config);
+  CHECK(t.compare(0, 2, "# ") == 0 && has(t, "\n\n> "));  // H1, then the summary
+  CHECK(t.find("\n# ") == std::string::npos);            // one H1
+  // After the first H2 only link lists and short summaries.
+  CHECK(t.find("\n### ") < t.find("\n## ") && t.rfind("\n### ") < t.find("\n## "));
+  CHECK(has(t, "](api/v1/status)") && has(t, "`/mcp`") && has(t, "POST api/v1/output"));
+  CHECK(!has(t, "owner"));
+  for (const auto &tool : mcp::TOOLS)
+    CHECK(has(t, tool.name));
+  for (const char c : t)
+    CHECK(static_cast<unsigned char>(c) < 0x80);
+  CHECK(t.size() < 4096);
+
+  config.max_voltage = 24, config.max_current = 3;
+  t = render_llms_txt(config);
+  CHECK(has(t, "at most 24.00 V") && has(t, "at most 3.00 A"));
+
+  config.read_only = true;
+  t = render_llms_txt(config);
+  CHECK(has(t, "read only") && !has(t, "POST api/") && !has(t, "set_output") && has(t, "](api/v1/status)"));
+
+  t = render_llms_txt(McpConfig{});  // MCP off
+  CHECK(!has(t, "MCP server") && !has(t, "/mcp`") && has(t, "POST api/v1/output"));
+}
+
 int main() {
   test_json_reader();
   test_api_v1();
   test_mcp_protocol();
   test_mcp_tools();
+  test_llms_txt();
   if (failures == 0)
     std::printf("All integration tests passed\n");
   return failures == 0 ? 0 : 1;
