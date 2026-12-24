@@ -36,6 +36,9 @@ A firmware update (OTA) is the exception: the dongle comes back in the mode it w
 before the update (polling, or keypad released). The update saves that mode just
 before its reboot and the next boot clears it, so later restarts are unaffected.
 
+With a Released Check on (below), **Take over and Lock keypad** is greyed out while the PSU
+doesn't respond. The dongle then tries again every 5 s.
+
 While the keypad is released the dongle can't tell whether the PSU is there. The
 optional **Released Check** (`off` by default; `10s`, `1min` or `10min`) sends one
 read per interval: PSU Connected, model and serial stay current, Status stays

@@ -58,7 +58,7 @@ map; the firmware itself also runs on a real RD6030 (firmware 1.47).
 
 ```bash
 tools/build.sh                       # every board
-tools/build.sh s3 supermini-c3       # some: s3 (riden.yaml), xiao-s3, xiao-c6, xiao-c5, supermini-c3, supermini-c6
+tools/build.sh supermini-s3 xiao-c6  # some: supermini-s3 (riden.yaml), xiao-s3, xiao-c6, xiao-c5, supermini-c3, supermini-c6
 tools/build.sh -j 2                  # boards built at once (default 3)
 tools/build.sh --clean-cache         # drop the caches
 ```
@@ -90,13 +90,13 @@ the web page (the badge next to the title, and Dongle → Status). To make a rel
    # key: RIDEN_SIGNING_KEY, default ~/.config/riden-signing/primary.pem
    ```
    This compiles all six boards (see [Building](#building)), signs each update image,
-   checks the signature, writes `manifest.json` and `manifest-<board>.json` (the chip
+   checks the signature, writes `manifest.json` (supermini-s3) and `manifest-<board>.json` (the chip
    family is read from each image) into `dist/vX.Y.Z`, and scans the images for the values
    in the `secrets.yaml` that `RIDEN_SECRETS` names (a fresh checkout has none of its own).
 3. By hand, the same per board: `esphome compile riden-<board>.yaml`, then
    `python tools/make_release.py --build .esphome/build/riden-<board>/build --board <board>
    --version X.Y.Z --key <key> --out dist/vX.Y.Z` (for `riden.yaml`: `.esphome/build/riden/build`
-   and no `--board`).
+   and `--board supermini-s3`).
 4. Publish a GitHub release for the tag with all the files (three per board).
    Dongles find their manifest at `releases/latest/download/manifest….json`.
 

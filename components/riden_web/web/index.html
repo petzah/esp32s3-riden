@@ -413,10 +413,13 @@ function render(s) {
   const paused = !!s.paused;
   $("localbanner").classList.toggle("hidden", !paused);
   const lb = $("lockbtn");
-  // Never gate on detection: after boot the keypad is released before the PSU was ever detected.
-  lb.disabled = false;
+  // Taking over is off only when the PSU was asked and doesn't answer. Not on !s.online: after boot, or
+  // with the PSU check off, nobody has asked, and taking over is the only way to find out.
+  const absent = paused && s.not_responding;
+  lb.disabled = absent;
   lb.textContent = paused ? "Take over and Lock keypad" : "Release and Unlock Keypad";
-  lb.title = paused ? "Resume remote control (the PSU locks its keypad again)"
+  lb.title = absent ? "The PSU doesn't respond: check its power, wiring, address and baud rate"
+           : paused ? "Resume remote control (the PSU locks its keypad again)"
                     : "Pause remote control so the PSU's front panel can be used";
   // While paused the values are stale: show dashes instead.
   setVal("v", paused ? null : o.voltage, vd); setVal("i", paused ? null : o.current, id);

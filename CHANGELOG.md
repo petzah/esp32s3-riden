@@ -2,6 +2,15 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- Web page: **Take over and Lock keypad** is greyed out while the PSU doesn't respond. This needs the
+  PSU check (Dongle tab) to be on: with it off, the dongle can't know until you take over.
+- Keypad released with the PSU check on: after a failed check the dongle tries again every 5 s instead
+  of waiting for the next regular check, and checks right away after an address or baud rate change.
+- Release files: the ESP32-S3 Super Mini / S3-MINI images now carry a board name like the others
+  (`riden-dongle-vX.Y.Z-supermini-s3…`). Its manifest stays `manifest.json`, so updates keep working.
+
 ## 2.4.4 – 2026-12-24
 
 - The Dongle tab's Status shows the dongle's memory: free, lowest since the start, and the largest

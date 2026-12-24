@@ -235,6 +235,7 @@ class Riden : public PollingComponent,
   // device state
   bool online_{false};
   bool model_detected_{false};
+  bool not_responding_{false};  // the last two requests or more got no answer
   bool paused_{false};
   bool setup_mode_{false};
   bool remote_before_setup_{false};

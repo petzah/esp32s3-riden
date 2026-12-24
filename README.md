@@ -87,7 +87,7 @@ the debug log.
    > **Warning:** the PSU's 5 V goes to the Super Mini's **5V** pin, **never** to its **3V3** pin.
    > 5 V on 3V3 destroys the ESP32-S3.
 2. **Set the PSU** (system menu): Interface `TTL`, Baudrate `115200`, Address `1`.
-3. **Flash** `riden-dongle-vX.Y.Z-factory.bin` from the
+3. **Flash** `riden-dongle-vX.Y.Z-<board>-factory.bin` (ESP32-S3 Super Mini: `supermini-s3`) from the
    [latest release](https://github.com/petzah/esp32s3-riden/releases) over USB, with the board out of
    the PSU ([ESPHome Web](https://web.esphome.io/) works). Each board has its own files:
    [Setup](docs/setup.md).

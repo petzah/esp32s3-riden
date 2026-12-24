@@ -12,17 +12,17 @@ Each [release](https://github.com/petzah/esp32s3-riden/releases) has:
 
 | File | Use |
 |---|---|
-| `riden-dongle-vX.Y.Z-factory.bin` | First flash over USB, at offset 0 (`esptool.py write_flash 0 riden-dongle-vX.Y.Z-factory.bin`, or [ESPHome Web](https://web.esphome.io/)) |
-| `riden-dongle-vX.Y.Z.ota.bin` | Update image, signed. The dongle downloads it itself (see [Updates](#updates)) |
-| `manifest.json` | What the dongle's update check reads (ESP Web Tools format) |
+| `riden-dongle-vX.Y.Z-<board>-factory.bin` | First flash over USB, at offset 0 (`esptool.py write_flash 0 riden-dongle-vX.Y.Z-<board>-factory.bin`, or [ESPHome Web](https://web.esphome.io/)) |
+| `riden-dongle-vX.Y.Z-<board>.ota.bin` | Update image, signed. The dongle downloads it itself (see [Updates](#updates)) |
+| `manifest-<board>.json` | What the dongle's update check reads (ESP Web Tools format) |
 
-The files above are for the ESP32-S3 Super Mini and the ESP32-S3-MINI board. The
-other boards each have their own build, and their files carry the board's name
-(`riden-dongle-vX.Y.Z-xiao-c6-factory.bin`, `manifest-supermini-c3.json`, ...):
+Each board has its own build, and its files carry the board's name. Only the manifest of
+`supermini-s3` is plain `manifest.json`, the name dongles in use look for. (Up to v2.4.4 that
+board's images had no board name either.)
 
 | Board | Config | Release files | UART TX / RX | Status LED |
 |---|---|---|---|---|
-| ESP32-S3 Super Mini, ESP32-S3-MINI board | `riden.yaml` | `riden-dongle-vX.Y.Z…`, `manifest.json` | GPIO43 / GPIO44 | GPIO48 |
+| ESP32-S3 Super Mini, ESP32-S3-MINI board | `riden.yaml` | `…-supermini-s3…`, `manifest.json` | GPIO43 / GPIO44 | GPIO48 |
 | XIAO ESP32S3 | `riden-xiao-s3.yaml` | `…-xiao-s3…`, `manifest-xiao-s3.json` | GPIO43 / GPIO44 (D6 / D7) | GPIO9 (D10) |
 | XIAO ESP32C6 | `riden-xiao-c6.yaml` | `…-xiao-c6…`, `manifest-xiao-c6.json` | GPIO16 / GPIO17 (D6 / D7) | GPIO18 (D10) |
 | XIAO ESP32-C5 | `riden-xiao-c5.yaml` | `…-xiao-c5…`, `manifest-xiao-c5.json` | GPIO11 / GPIO12 (D6 / D7) | GPIO10 (D10) |

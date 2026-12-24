@@ -220,6 +220,7 @@ int main(int argc, char **argv) {
   CHECK(!parse_set(params({{"released_check", "1min"}}), s, cmds, err));
   CHECK(riden::released_check_index(600) == 3 && riden::released_check_index(1) == -1);
   CHECK(render_state(s, info).find("\"released_check_s\":0,") != std::string::npos);
+  CHECK(render_state(s, info).find("\"not_responding\":false,") != std::string::npos);
   // Poll interval: alone it doesn't touch the link; unchanged address/baud don't reconnect.
   cmds.clear();
   CHECK(parse_link(params({{"interval", "250"}}), s, cmds, err));

@@ -20,6 +20,9 @@ static const char *const TAG = "riden";
 
 // Consecutive failed transactions before the PSU is considered offline.
 static const uint8_t MAX_FAILURES = 3;
+// Keypad released: after a failed check, check again this soon (a lost reply must not count as an
+// absent PSU until the next regular check, up to 10 min later). No answer, so no keypad lock either.
+static const uint32_t RECHECK_S = 5;
 // Attempts for a write before it is dropped.
 static const uint8_t MAX_WRITE_ATTEMPTS = 3;
 // Upper bound for queued requests; protects memory if the PSU stalls.
@@ -148,7 +151,9 @@ void Riden::update() {
   if (this->paused_) {
     // Keypad released: stay silent, apart from the optional check that the PSU answers.
     // In setup mode always every setup_check_s, whatever Released Check says.
-    const uint32_t check_s = this->setup_mode_ ? this->setup_check_s_ : this->released_check_s_;
+    uint32_t check_s = this->setup_mode_ ? this->setup_check_s_ : this->released_check_s_;
+    if (this->consecutive_failures_ != 0)
+      check_s = std::min(check_s, RECHECK_S);  // off (0) stays off
     if (check_s != 0 && this->queue_.empty() &&
         (this->last_check_ == 0 || millis() - this->last_check_ >= check_s * 1000)) {
       this->last_check_ = std::max<uint32_t>(millis(), 1);
@@ -484,6 +489,9 @@ void Riden::finish_failure_(const char *reason) {
   {
     LockGuard guard(this->state_mutex_);
     this->requests_failed_++;
+    if (this->consecutive_failures_ < 255)
+      this->consecutive_failures_++;
+    this->not_responding_ = this->consecutive_failures_ >= 2;
   }
   Request &request = this->queue_.front();
   if (this->rx_.empty()) {
@@ -502,8 +510,6 @@ void Riden::finish_failure_(const char *reason) {
     this->queue_.pop_front();
   }
 
-  if (this->consecutive_failures_ < 255)
-    this->consecutive_failures_++;
   // Fires once per outage, including when the PSU never answered since boot. While the
   // keypad is released requests are minutes apart: one failed check is enough.
   if (this->consecutive_failures_ == MAX_FAILURES || (this->paused_ && this->online_)) {
@@ -514,9 +520,10 @@ void Riden::finish_failure_(const char *reason) {
 
 void Riden::set_online_(bool online) {
   if (online) {
+    LockGuard guard(this->state_mutex_);
+    this->not_responding_ = false;
     if (this->online_)
       return;
-    LockGuard guard(this->state_mutex_);
     this->online_ = true;
     ESP_LOGI(TAG, "Power supply connected");
   } else {
@@ -796,6 +803,8 @@ void Riden::snapshot(Snapshot &out) {
   out.online = this->online_;
   out.model_detected = this->model_detected_;
   out.paused = this->paused_;
+  out.not_responding = this->not_responding_ && !this->online_ &&
+                       (!this->paused_ || this->setup_mode_ || this->released_check_s_ != 0);
   out.setup_mode = this->setup_mode_;
   out.model = this->model_;
   memcpy(out.regs, this->regs_, sizeof(out.regs));
@@ -817,6 +826,7 @@ void Riden::apply_link_(uint8_t address, uint32_t baud_rate) {
   {
     LockGuard guard(this->state_mutex_);
     this->address_ = address;
+    this->not_responding_ = false;  // not asked with these settings yet
     this->parent_->set_baud_rate(baud_rate);
   }
 #if defined(USE_ESP32) || defined(USE_ESP8266)
@@ -839,6 +849,7 @@ void Riden::set_link_settings(uint8_t address, uint32_t baud_rate) {
   }
   // Start over: detect the model with the new settings.
   this->consecutive_failures_ = 0;
+  this->last_check_ = 0;  // keypad released with a check on: check right away
   this->set_online_(false);
 }
 

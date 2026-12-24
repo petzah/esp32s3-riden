@@ -326,6 +326,9 @@ struct Snapshot {
   bool online{false};
   bool model_detected{false};
   bool paused{false};  // remote control paused so the PSU keypad can be used
+  // Asked at least twice in a row without an answer. False while nothing asks (keypad released, check
+  // off): then it is unknown whether the PSU is there.
+  bool not_responding{false};
   bool setup_mode{false};  // the hotspot runs with the public password: no PSU access
   ModelInfo model{model_from_id(0)};
   uint16_t regs[REGISTER_CACHE_SIZE]{};

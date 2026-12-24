@@ -301,6 +301,8 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
   j.boolean(s.online);
   j.key("detected");
   j.boolean(s.model_detected);
+  j.key("not_responding");
+  j.boolean(s.not_responding);
   j.key("paused");
   j.boolean(s.paused);
 
