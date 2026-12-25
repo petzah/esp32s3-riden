@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.5.1 – 2026-12-25
 
 - Status LED: some boards have an LED with red and green the other way round, so it showed steady red when
   all was well. New switch for them: Dongle → Status LED → **Swap red and green**; the card also says what the
