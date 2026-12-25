@@ -361,6 +361,7 @@ const BAND = {1: 10, 2: 12, 3: 14, 8: 16};  // column in hist -> column of its l
 let aggStep = 300;          // seconds between aggregates (from /api/history?aggregate=1)
 let pollMs = 1000;          // the dongle's poll interval, from the state
 let range = 300;
+const fineGap = () => Math.max(5, 3 * pollMs / 1000);  // seconds without a sample that break the charts' line
 
 function toast(msg, info) {
   const t = $("toast");
@@ -774,7 +775,7 @@ function plot(c, pts, t0, series) {
   }
   // A gap in the line where samples are missing (several polls in a row).
   const long = range > HIST_SECS;
-  const gap = long ? 1.6 * aggStep : Math.max(5, 3 * pollMs / 1000);
+  const gap = long ? 1.6 * aggStep : fineGap();
   const coarseGap = long ? gap : Math.max(gap, 3 * dongleStep);  // samples from the dongle's history are further apart
   if (long) for (const s of series) band(g, pts, s, gap, X, Y);
   for (const s of series) {
@@ -1232,6 +1233,28 @@ function restoreHist() {
   } catch (e) {}
 }
 
+// The samples of `add` (the dongle's) that fall into the gaps of `own`: wherever the line would break,
+// and before the first and after the last sample. Both are sorted by time.
+function gapSamples(own, add, now) {
+  const fill = [], half = dongleStep / 2;
+  let k = 0;
+  for (let i = 0; i <= own.length; i++) {
+    const a = own[i - 1], b = own[i], from = a ? a[0] : -Infinity, to = b ? b[0] : now;
+    while (k < add.length && add[k][0] <= from) k++;
+    if (to - from <= fineGap()) continue;
+    const found = [];
+    for (; k < add.length && add[k][0] < to; k++) {
+      const t = add[k][0];
+      if (!(a && a[9] && t - from < half) && !(b && b[9] && to - t < half)) found.push(add[k]);  // else stored before
+    }
+    // Each sample averages the step before it. One right after `from` is mostly about the time
+    // before the gap: only used if the gap has no other, new or stored.
+    const later = found.filter(p => p[0] - from >= half);
+    fill.push(...(later.length || (b && b[9]) ? later : found));
+  }
+  return fill;
+}
+
 // Fetch the dongle's history (paged) and add its samples where this browser has none.
 async function loadDongleHistory() {
   let cleared = 0;
@@ -1255,8 +1278,7 @@ async function loadDongleHistory() {
     if (!h.more) break;
   }
   if (!add.length) return;
-  const own = hist.slice();
-  const fill = add.filter(p => { const q = nearest(own, p[0]); return !q || Math.abs(q[0] - p[0]) > dongleStep; });
+  const fill = gapSamples(hist, add.sort((a, b) => a[0] - b[0]), Date.now() / 1000);
   if (!fill.length) return;
   hist.push(...fill);
   hist.sort((a, b) => a[0] - b[0]);
