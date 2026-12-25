@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -31,13 +32,16 @@ WEB = "http://127.0.0.1:18080"
 def http(method, path, timeout=5, body=None, headers=None):
     """Returns (status, headers, body bytes) without raising on HTTP errors.
 
-    `body` (a dict or list) is sent as JSON.
+    `body` (a dict or list) is sent as JSON, bytes as they are.
     """
     import urllib.request
 
     data = None
     headers = dict(headers or {})
-    if body is not None:
+    if isinstance(body, bytes):
+        data = body
+        headers.setdefault("Content-Type", "application/octet-stream")
+    elif body is not None:
         data = json.dumps(body).encode()
         headers.setdefault("Content-Type", "application/json")
     req = urllib.request.Request(WEB + path, method=method, data=data, headers=headers)
@@ -686,14 +690,19 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
         link = state()["link"]
         return link["ok"] + link["failed"]
 
-    async def ota_update():
-        """Upload the same firmware over ESPHome OTA; True once the new process serves."""
+    async def ota_update(web=False):
+        """Install the same firmware over ESPHome OTA or the web page; True once the new process serves."""
         from esphome import espota2
 
         before = link_total()
-        rc, _ = await asyncio.to_thread(espota2.run_ota, "127.0.0.1", OTA_PORT, None, program)
-        if rc != 0:
-            return False
+        if web:
+            status, _, _ = http("POST", "/api/firmware/upload", timeout=60, body=Path(program).read_bytes())
+            if status != 200:
+                return False
+        else:
+            rc, _ = await asyncio.to_thread(espota2.run_ota, "127.0.0.1", OTA_PORT, None, program)
+            if rc != 0:
+                return False
         for _ in range(60):  # the restarted process starts counting requests from 0
             await asyncio.sleep(0.25)
             try:
@@ -715,6 +724,34 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     await asyncio.sleep(1)
     st = state()
     c.check(st["paused"] and link_total() == 0, "keypad still released after the update (nothing polled)")
+
+    print("Firmware upload from the web page:")
+    c.check(state()["firmware"]["upload"] is True, "state offers the upload")
+    boot = state()["dongle"]["boot"]
+    status, _, _ = http("GET", "/api/firmware/upload")
+    c.check(status == 405, "GET: 405")
+    status, _, raw = http("POST", "/api/firmware/upload")
+    c.check(status == 400 and b"octet-stream" in raw, "no file: 400")
+    status, _, raw = http("POST", "/api/firmware/upload", body=b"hello")
+    c.check(status == 422 and b"not a firmware image" in raw, "a tiny file: 422")
+    status, _, raw = http("POST", "/api/firmware/upload", body=b"no firmware " * 20000)
+    c.check(status == 422 and b"damaged or not" in raw, "a file that is no firmware: 422")
+    f = await wait_firmware(lambda f: f["state"] != "installing", 5)
+    c.check(f["state"] != "installing", "...and the dongle is no longer installing")
+    image = Path(program).read_bytes()
+    with socket.create_connection(("127.0.0.1", int(WEB.rsplit(":", 1)[1]))) as sock:
+        sock.sendall(b"POST /api/firmware/upload HTTP/1.1\r\nContent-Type: application/octet-stream\r\n"
+                     b"Content-Length: %d\r\n\r\n" % len(image) + image[:300000])
+        await asyncio.sleep(0.5)
+    f = await wait_firmware(lambda f: f["state"] != "installing", 5)
+    c.check(f["state"] != "installing" and state()["dongle"]["boot"] == boot,
+            "broken off halfway: given up at the next request, no restart")
+    c.check(await ota_update(web=True), "the whole file (through /api/firmware/upload): installed")
+    await asyncio.sleep(1)
+    st = state()
+    c.check(st["dongle"]["boot"] != boot, "...and restarted")
+    c.check(st["paused"] and link_total() == 0, "keypad still released after the upload")
+
     http("POST", "/api/set?remote=1")
     c.check(not state()["paused"], "remote control on again before a plain restart")
 
@@ -925,6 +962,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     c.check(status == 200 and gzip.decompress(raw).startswith(b"<!DOCTYPE html>"), "the page itself still loads (WiFi and hotspot settings)")
     for method, path in [("POST", "/api/set?output=1"), ("POST", "/api/preset?n=1&v=1&i=1&ovp=2&ocp=2"),
                          ("POST", "/api/link?interval=500"), ("GET", "/api/history"), ("POST", "/api/firmware?check=1"),
+                         ("POST", "/api/firmware/upload"),
                          ("POST", "/api/factory-reset"),
                          ("GET", "/llms.txt"), ("GET", "/api/v1/status"), ("POST", "/api/v1/output?enabled=true"), ("GET", "/psu/api/v1/info")]:
         status, _, raw = http(method, path)

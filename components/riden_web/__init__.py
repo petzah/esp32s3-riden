@@ -9,6 +9,7 @@ import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_PASSWORD, CONF_PATH, CONF_PORT, CONF_USERNAME
 from esphome.core import CORE
 import esphome.final_validate as fv
+from esphome.helpers import cpp_string_escape
 
 from ..riden import CONF_RIDEN_ID, Riden
 
@@ -53,6 +54,7 @@ def _register_sockets(config):
 
 CONF_UPDATE_ID = "update_id"
 CONF_BOARD = "board"
+CONF_FIRMWARE_UPLOAD = "firmware_upload"
 CONF_MCP = "mcp"
 CONF_READ_ONLY = "read_only"
 CONF_MAX_VOLTAGE = "max_voltage"
@@ -140,6 +142,9 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_UPDATE_ID): cv.use_id(update.UpdateEntity),
             # Name of the board this build is for, shown in the Dongle tab and the API.
             cv.Optional(CONF_BOARD): cv.string_strict,
+            # Installing a firmware file from the browser. Default: on if updates must be signed or
+            # the page has a login (else anyone on the network could install any firmware).
+            cv.Optional(CONF_FIRMWARE_UPLOAD): cv.boolean,
             cv.Optional(CONF_MCP): MCP_SCHEMA,
         }
     ).extend(cv.COMPONENT_SCHEMA),
@@ -148,8 +153,23 @@ CONFIG_SCHEMA = cv.All(
 )
 
 
+def _firmware_upload(config, full):
+    """Whether the page may upload firmware (the default depends on the rest of the config)."""
+    wanted = config.get(CONF_FIRMWARE_UPLOAD)
+    if "ota" not in full:  # nothing that could write it to flash
+        if wanted:
+            raise cv.Invalid("firmware_upload needs an 'ota:' section", path=[CONF_FIRMWARE_UPLOAD])
+        return False
+    if wanted is not None:
+        return wanted
+    advanced = full.get("esp32", {}).get("framework", {}).get("advanced", {})
+    login = CONF_USERNAME in config or "auth" in full.get("web_server", {})
+    return CORE.is_host or login or bool(advanced.get("signed_ota_verification"))
+
+
 def _final_validate(config):
     full = fv.full_config.get()
+    _firmware_upload(config, full)
     web_server = full.get("web_server")
     if web_server is not None and config[CONF_PATH] == "":
         raise cv.Invalid(
@@ -178,7 +198,16 @@ async def to_code(config):
     cg.add(hub.set_poll_presets(True))
     cg.add(var.set_base_path(config[CONF_PATH]))
     if CONF_BOARD in config:
-        cg.add(var.set_board(config[CONF_BOARD]))
+        # The marker lets the page read the board's name out of a firmware file before uploading it.
+        marker = "riden-board:"
+        cg.add_global(
+            cg.RawStatement(
+                f"static const char RIDEN_WEB_BOARD[] = {cpp_string_escape(marker + config[CONF_BOARD])};"
+            )
+        )
+        cg.add(var.set_board(cg.RawExpression(f"RIDEN_WEB_BOARD + {len(marker)}")))
+    if _firmware_upload(config, CORE.config):
+        cg.add_define("USE_RIDEN_WEB_UPLOAD")
     if CONF_USERNAME in config:
         # Enforced by web_server_base's guard for every page it serves (Basic auth).
         cg.add_define("USE_WEBSERVER_AUTH")

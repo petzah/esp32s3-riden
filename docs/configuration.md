@@ -83,6 +83,7 @@ riden_web:
       length: 24h        # at most 720 aggregates (length / interval)
   board: ESP32-S3 Super Mini  # optional: board name in the Dongle tab and the API; set from board_name
   update_id: firmware_update  # optional: the update entity behind the Dongle tab's update button
+  firmware_upload: true  # "Install from file" in the Dongle tab; default: see the note below
   # port: 8080           # host (Linux) test builds only; on ESP32 the page uses the web server (port 80)
   mcp:                   # MCP server at <path>/mcp; leave out to switch it off
     read_only: false     # true: only the reading tools
@@ -98,8 +99,11 @@ Notes:
 - Control requests have to be `POST` requests, and ESPHome rejects requests coming
   from other websites. So a random web page you open can't switch your PSU on.
 - Firmware updates must be **signed** with the project's key (see
-  [Updates](setup.md#updates)), however they arrive. The HTTP firmware upload that the
-  captive portal brings along is switched off (`riden_web` sets ESPHome's
+  [Updates](setup.md#updates)), however they arrive.
+- `firmware_upload` lets the page install a [firmware file](setup.md#install-from-a-file). By default it
+  is on if updates must be signed (`signed_ota_verification`, as in `riden.yaml`) or the page has a login,
+  and off otherwise, because then anyone on your network could install any firmware. It needs `ota:`.
+- ESPHome's own HTTP firmware upload (`/update`), which the captive portal brings along, is switched off (`riden_web` sets ESPHome's
   `USE_WEBSERVER_OTA_DISABLED` flag when `web_server` isn't used).
 - The page is also always available at `/psu/`. While the dongle's hotspot with the
   public password `ridenpsu` is up (setup mode), ESPHome's WiFi setup page takes over `/`

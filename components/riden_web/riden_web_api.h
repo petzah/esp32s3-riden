@@ -249,6 +249,7 @@ struct FirmwareInfo {
   // Values of update::UpdateState.
   enum State : uint8_t { UNKNOWN = 0, NONE = 1, AVAILABLE = 2, INSTALLING = 3 };
   bool updates{false};  // an update source is configured
+  bool upload{false};   // the page may send a firmware file
   uint8_t state{UNKNOWN};
   bool has_progress{false};
   float progress{0};  // percent while installing
@@ -495,6 +496,8 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
   j.string(fw.summary.c_str());
   j.key("check_failed");
   j.boolean(fw.check_failed);
+  j.key("upload");
+  j.boolean(fw.upload);
   j.end_object();
 
   j.key("ha");

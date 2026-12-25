@@ -117,17 +117,43 @@ The dongle checks the latest GitHub release every 6 hours.
 
 - **Web UI:** Dongle → Firmware → **Update to X.Y.Z** (one click, no Home Assistant needed).
 - **Home Assistant:** the **Firmware** update entity offers the same.
+- **From your computer:** Dongle → Firmware → **Install from file…** ([below](#install-from-a-file));
+  the dongle needs no internet access for it.
 
 The dongle downloads the signed image over HTTPS, checks its MD5 and signature,
 installs it and restarts. WiFi, settings, the Home Assistant key and the keypad
 mode are kept. Only images signed with one of the keys whose digests are listed
 under `signed_ota_verification` in `riden.yaml` are accepted. That applies to
-ESPHome OTA uploads too; a USB flash always works.
+ESPHome OTA uploads and uploaded files too; a USB flash always works.
 
 **Downgrade protection:** an update older than the running firmware is refused;
 the same version may be installed again. The version inside the signed image is
 compared, so it can't be faked. The web UI only offers releases newer than the
 installed one. Going back to an older release takes a USB flash.
+
+### Install from a file
+
+1. Download the `.ota.bin` file for your board from the
+   [releases](https://github.com/petzah/esp32s3-riden/releases), for example
+   `riden-dongle-vX.Y.Z-supermini-s3.ota.bin`. The `-factory.bin` files are for USB flashing and are refused.
+2. On the web page: **Dongle → Firmware → Install from file…**, choose the file and confirm.
+3. Keep the page open. It shows the progress, and reloads when the dongle has restarted.
+
+The page reads the version, chip and board from the file first. It refuses a file for another chip and
+warns about one for another board: with the wrong pins the dongle may not reach the PSU. (Changing to
+your board's own firmware is a good use of it, for example on an ESP32-S3-MINI board that still runs the
+Super Mini S3 firmware.) Nothing changes if the file is refused or the connection breaks off: the dongle
+keeps running its firmware.
+
+Until the dongle has restarted, its web page, API and MCP server don't answer other requests; the PSU's
+output stays as it is. The upload isn't available in setup mode.
+
+Without the page:
+
+```bash
+curl -H "Content-Type: application/octet-stream" --data-binary @riden-dongle-vX.Y.Z-supermini-s3.ota.bin \
+  http://<dongle>/api/firmware/upload
+```
 
 ## Factory reset
 

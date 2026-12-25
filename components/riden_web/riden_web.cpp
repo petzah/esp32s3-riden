@@ -373,6 +373,17 @@ void RidenWeb::handle_page_(const HttpRequest &request, HttpResponse &response) 
     response.body = "{\"ok\":true}";
     return;
   }
+#ifdef USE_RIDEN_WEB_UPLOAD
+  if (RidenWeb::is_upload(sub)) {
+    if (!is_post) {
+      response.status = 405;
+      response.body = "{\"ok\":false,\"error\":\"use POST\"}";
+      return;
+    }
+    this->handle_upload_(response);
+    return;
+  }
+#endif
 
   bool (*parser)(const ParamGetter &, const riden::Snapshot &, std::vector<Command> &, std::string &) = nullptr;
   if (sub == "/api/set") {
@@ -512,6 +523,9 @@ void RidenWeb::refresh_firmware_() {
 #else
   fw.current = ESPHOME_VERSION;
 #endif
+#ifdef USE_RIDEN_WEB_UPLOAD
+  fw.upload = true;
+#endif
 #ifdef USE_UPDATE
   if (this->update_ != nullptr) {
     const auto &u = this->update_->update_info;
@@ -574,6 +588,48 @@ void RidenWeb::on_ota_global_state(ota::OTAState state, float progress, uint8_t 
       this->last_firmware_refresh_ = 0;
       break;
   }
+}
+#endif
+
+#ifdef USE_RIDEN_WEB_UPLOAD
+void RidenWeb::upload_data(uint8_t *data, size_t len, size_t index, size_t total) {
+  if (index == 0) {
+    if (this->parent_->is_setup_mode())
+      return;  // handle() refuses the request
+    this->upload_.start(total);
+  }
+  this->upload_.write(data, len);
+}
+
+void RidenWeb::init_upload_() {
+  this->upload_.set_state_callback([this](ota::OTAState state, float progress, uint8_t error) {
+#ifdef USE_OTA_STATE_LISTENER
+    // Tell everyone, as for any other update: this page shows it, and the PSU component keeps the
+    // remote control mode over the restart. Listeners expect the main loop.
+    this->defer([state, progress, error]() {
+      ota::get_global_ota_callback()->notify_ota_state(state, progress, error, nullptr);
+    });
+#endif
+  });
+}
+
+void RidenWeb::handle_upload_(HttpResponse &response) {
+  std::string error;
+  response.status = this->upload_.finish(error);
+  if (response.status == 200) {
+    response.body = "{\"ok\":true}";
+    // After the reply has gone out. The PSU keeps its output as it is.
+    this->set_timeout(500, []() { App.safe_reboot(); });
+    return;
+  }
+  JsonWriter j;
+  j.begin_object();
+  j.key("ok");
+  j.boolean(false);
+  j.key("error");
+  j.string(error.c_str());
+  j.end_object();
+  response.body = j.str();
 }
 #endif
 
@@ -688,6 +744,9 @@ void RidenWeb::loop() {
     this->last_firmware_refresh_ = now != 0 ? now : 1;
     this->refresh_firmware_();
   }
+#ifdef USE_RIDEN_WEB_UPLOAD
+  this->upload_.abandon_if_stale(now);
+#endif
   std::vector<Command> commands;
   {
     LockGuard guard(this->pending_mutex_);
@@ -836,6 +895,18 @@ class RidenWebHandler : public AsyncWebHandler {
   // Non-form bodies (JSON for the API and MCP) arrive in chunks before handleRequest().
   // The server runs one request at a time, so one buffer is enough.
   void handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) override {
+#ifdef USE_RIDEN_WEB_UPLOAD
+    if (index == 0) {
+      char url_buf[AsyncWebServerRequest::URL_BUF_SIZE];
+      StringRef url = request->url_to(url_buf);
+      std::string sub, prefix;
+      this->upload_ = this->web_->match(url.c_str(), url.size(), sub, prefix) && RidenWeb::is_upload(sub);
+    }
+    if (this->upload_) {
+      this->web_->upload_data(data, len, index, total);
+      return;
+    }
+#endif
     if (index == 0) {
       this->body_.clear();
       this->body_too_large_ = total > MAX_BODY_SIZE;
@@ -852,6 +923,10 @@ class RidenWebHandler : public AsyncWebHandler {
     StringRef url = request->url_to(url_buf);
     HttpRequest req;
     this->web_->match(url.c_str(), url.size(), req.sub, req.prefix);
+#ifdef USE_RIDEN_WEB_UPLOAD
+    if (!RidenWeb::is_upload(req.sub))
+      this->web_->upload_abandon();
+#endif
     req.method = request->method() == HTTP_POST ? HttpRequest::POST
                  : request->method() == HTTP_GET ? HttpRequest::GET
                                                  : HttpRequest::OTHER;
@@ -905,12 +980,18 @@ class RidenWebHandler : public AsyncWebHandler {
   RidenWeb *web_;
   std::string body_;
   bool body_too_large_{false};
+#ifdef USE_RIDEN_WEB_UPLOAD
+  bool upload_{false};  // this request's body is a firmware file
+#endif
 };
 
 void RidenWeb::setup() {
   this->boot_id_ = random_uint32() & 0x7FFFFFFF;  // fits a JSON number on every client
   this->init_hardware_();
   this->init_history_();
+#ifdef USE_RIDEN_WEB_UPLOAD
+  this->init_upload_();
+#endif
 #ifdef USE_OTA_STATE_LISTENER
   ota::get_global_ota_callback()->add_global_state_listener(this);
 #endif
@@ -954,6 +1035,9 @@ void RidenWeb::setup() {
   this->boot_id_ = random_uint32() & 0x7FFFFFFF;  // fits a JSON number on every client
   this->init_hardware_();
   this->init_history_();
+#ifdef USE_RIDEN_WEB_UPLOAD
+  this->init_upload_();
+#endif
 #ifdef USE_OTA_STATE_LISTENER
   ota::get_global_ota_callback()->add_global_state_listener(this);
 #endif
@@ -1042,6 +1126,31 @@ void RidenWeb::host_server_poll_() {
     return it == headers.end() ? std::string() : it->second;
   };
   const size_t length = strtoul(request.header("Content-Length").c_str(), nullptr, 10);
+#ifdef USE_RIDEN_WEB_UPLOAD
+  std::string upload_sub, upload_prefix;
+  const std::string upload_path = req.substr(sp1 + 1, std::min(req.find('?', sp1), sp2) - sp1 - 1);
+  if (request.method == HttpRequest::POST && length > 0 &&
+      this->match(upload_path.c_str(), upload_path.size(), upload_sub, upload_prefix) && is_upload(upload_sub)) {
+    // Written as it arrives, like on the ESP32.
+    std::string data = req.substr(head_end + 4);
+    size_t received = 0;
+    while (received < length) {
+      if (data.empty()) {
+        ssize_t n = ::recv(fd, buf, sizeof(buf), 0);
+        if (n <= 0)
+          break;
+        data.assign(buf, n);
+      }
+      this->upload_data(reinterpret_cast<uint8_t *>(&data[0]), data.size(), received, length);
+      received += data.size();
+      data.clear();
+    }
+    if (received < length) {  // no answer, and no handle() call, as on the ESP32
+      ::close(fd);
+      return;
+    }
+  } else
+#endif
   if (length > MAX_BODY_SIZE) {
     request.body_too_large = true;
   } else {
@@ -1083,6 +1192,10 @@ void RidenWeb::host_server_poll_() {
 
   HttpResponse resp;
   if (this->match(path.c_str(), path.size(), request.sub, request.prefix)) {
+#ifdef USE_RIDEN_WEB_UPLOAD
+    if (!is_upload(request.sub))
+      this->upload_abandon();
+#endif
     this->handle(request, resp);
   } else {
     resp.status = 404;

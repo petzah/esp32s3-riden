@@ -71,8 +71,8 @@ esp32:
       # version is compared; the same version may be installed again).
       enable_ota_downgrade_protection: true
       # Firmware updates must be signed with one of these keys (RSA-3072, Secure Boot v2
-      # signature block); anything else is refused, whether it arrives over ESPHome OTA
-      # or the update button. Only the public-key digests are here; the private keys are
+      # signature block); anything else is refused, whether it arrives over ESPHome OTA,
+      # the update button or an upload on the web page. Only the public-key digests are here; the private keys are
       # kept outside the repository. Flashing over USB is not affected.
       signed_ota_verification:
         signing_scheme: rsa3072

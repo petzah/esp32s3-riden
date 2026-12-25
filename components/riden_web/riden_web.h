@@ -19,6 +19,7 @@
 #ifdef USE_TEXT_SENSOR
 #include "esphome/components/text_sensor/text_sensor.h"
 #endif
+#include "firmware_upload.h"
 #include "history.h"
 #include "log_buffer.h"
 #include "riden_api_v1.h"
@@ -155,6 +156,13 @@ class RidenWeb : public Component,
   bool match(const char *url, size_t len, std::string &sub, std::string &prefix) const;
   // Handles a request. Safe to call from the HTTP server task.
   void handle(const HttpRequest &request, HttpResponse &response);
+#ifdef USE_RIDEN_WEB_UPLOAD
+  // True for a request that sends a firmware file; its body goes to upload_data() part by part, then
+  // handle() installs it. upload_abandon(): another request came in, so the upload's connection is gone.
+  static bool is_upload(const std::string &sub) { return sub == "/api/firmware/upload"; }
+  void upload_data(uint8_t *data, size_t len, size_t index, size_t total);
+  void upload_abandon() { this->upload_.abandon(); }
+#endif
 #ifdef USE_ESP32
   // handle() on the worker task (bigger stack); returns when it is done.
   void handle_on_worker(const HttpRequest &request, HttpResponse &response);
@@ -177,6 +185,10 @@ class RidenWeb : public Component,
   void save_hotspot_(const std::string &password);
   void dongle_info_(DongleInfo &info);
   void execute_(const Command &command);
+#ifdef USE_RIDEN_WEB_UPLOAD
+  __attribute__((noinline)) void handle_upload_(HttpResponse &response);
+  void init_upload_();
+#endif
   void refresh_firmware_();
   void init_hardware_();
   void init_history_();
@@ -215,6 +227,9 @@ class RidenWeb : public Component,
   Mutex firmware_mutex_;
   FirmwareInfo firmware_;
   uint32_t last_firmware_refresh_{0};
+#ifdef USE_RIDEN_WEB_UPLOAD
+  FirmwareUpload upload_;
+#endif
   bool ota_active_{false};      // a firmware upload is running (guarded by firmware_mutex_)
   bool install_failed_{false};  // the last upload failed: the update's error flag is about that
 #ifdef USE_UPDATE

@@ -45,7 +45,8 @@ some firmware versions; 20 is the safe choice.)
   presets, history, refused requests, MCP caps, remote control), setup mode (no PSU access,
   keypad released, checks only; switched by a test button, as the host build has no WiFi),
   the own hotspot password, the MAC address, the debug log, the reboot button, the factory
-  reset, `/llms.txt`, the Released Check and the firmware update from a local manifest
+  reset, `/llms.txt`, the Released Check, the firmware update from a local manifest and
+  the firmware upload
   (`python tests/run_host_test.py --workdir <scratch dir>`; nothing is written
   outside the work dir)
 

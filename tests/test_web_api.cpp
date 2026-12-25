@@ -6,6 +6,7 @@
 #include <string>
 
 #include "../components/riden_web/riden_web_api.h"
+#include "../components/riden_web/firmware_image.h"
 #include "../components/riden_web/history.h"
 #include "../components/riden_web/status_led.h"
 #include "../components/riden_web/log_buffer.h"
@@ -383,11 +384,35 @@ int main(int argc, char **argv) {
     CHECK(parse_firmware(params({{"install", "1"}}), fw, fc, ferr) == 409);
     CHECK(parse_firmware(params({{"check", "1"}}), fw, fc, ferr) == 409 && fc.empty());
 
+    // An uploaded file is judged by its first bytes.
+    {
+      uint8_t head[IMAGE_HEAD_SIZE] = {0xE9};
+      head[12] = 9;  // ESP32-S3
+      memcpy(head + 32, "\x32\x54\xCD\xAB", 4);
+      strcpy(reinterpret_cast<char *>(head) + 48, "2.4.6");
+      auto check = [&](const char *current, bool refuse_older = true, uint16_t chip = 9) {
+        return check_image_head(head, chip, current, refuse_older);
+      };
+      auto has = [](const std::string &text, const char *part) { return text.find(part) != std::string::npos; };
+      CHECK(check("2.4.6").empty() && check("2.4.5").empty());
+      CHECK(has(check("2.4.10"), "version 2.4.6 is older than the installed 2.4.10"));
+      CHECK(check("2.4.10", false).empty());
+      CHECK(has(check("2.4.6", true, 13), "for ESP32-S3, but this dongle has an ESP32-C6"));
+      memset(head + 48, 0x01, 32);  // no end, not printable: must stay within the field
+      CHECK(has(check("2.4.6"), "version ???"));
+      head[32] = 0x50;
+      CHECK(has(check("2.4.6"), "factory image"));
+      head[0] = 'P';
+      CHECK(has(check("2.4.6"), "not a firmware image"));
+      memset(head, 0xFF, sizeof(head));  // ESP32-C5 factory image
+      CHECK(has(check("2.4.6"), "factory image"));
+    }
+
     // JSON: defaults (no update source, no encryption)
     std::string js = render_state(s, info);
     CHECK(js.find("\"firmware\":{\"updates\":false,\"state\":\"unknown\",\"progress\":null,") != std::string::npos);
     CHECK(js.find("\"latest\":null") != std::string::npos);
-    CHECK(js.find("\"check_failed\":false}") != std::string::npos);
+    CHECK(js.find("\"check_failed\":false,\"upload\":false}") != std::string::npos);
     CHECK(js.find("\"uptime\":3600,\"boot\":0,") != std::string::npos);
     CHECK(js.find("\"memory\":null}") != std::string::npos);  // not known, as on the host build
     CHECK(json.find("\"board\":null") != std::string::npos);
@@ -459,7 +484,7 @@ int main(int argc, char **argv) {
           std::string::npos);
     CHECK(js.find("\"ha\":{\"encryption\":true,\"paired\":true}") != std::string::npos);
     fw.check_failed = true;
-    CHECK(render_state(s, info, fw).find("\"check_failed\":true}") != std::string::npos);
+    CHECK(render_state(s, info, fw).find("\"check_failed\":true,") != std::string::npos);
     fw.check_failed = false;
     fw.state = FirmwareInfo::INSTALLING;
     fw.has_progress = true;

@@ -19,6 +19,10 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
   web page has a **Dongle hardware** card in the Dongle tab with the details esptool shows: revision, cores,
   clock, crystal, features, flash maker, ids and mode, PSRAM. REST API: `board`, `chip`, `flash` and `psram`
   in `info`.
+- **Install firmware from your computer:** Dongle → Firmware → **Install from file…** sends an `.ota.bin`
+  file from the browser, so the dongle needs no internet access. The page checks the file's version, chip and
+  board first; the dongle accepts only signed firmware that isn't older, as before. Setting:
+  `riden_web: firmware_upload:` ([Install from a file](docs/setup.md#install-from-a-file)).
 
 ## 2.4.6 – 2026-12-24
 

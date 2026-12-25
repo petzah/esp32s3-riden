@@ -270,15 +270,19 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
       <h2>Firmware</h2>
       <dl style="margin-bottom:12px">
         <dt>Installed</dt><dd id="fwcur">–</dd>
-        <dt>Latest release</dt><dd id="fwlatest">–</dd>
+        <dt class="fwrel">Latest release</dt><dd class="fwrel" id="fwlatest">–</dd>
       </dl>
-      <div class="row"><button class="b" id="fwinstall" disabled>Update</button><button class="b ghost" id="fwcheck">Check now</button></div>
+      <div class="row"><button class="b fwrel" id="fwinstall" disabled>Update</button><button class="b ghost fwrel" id="fwcheck">Check now</button><button class="b ghost" id="fwpick">Install from file…</button></div>
+      <input type="file" id="fwfile" class="hidden" accept=".bin" aria-label="Firmware file">
       <div class="pbar hidden" id="fwbar"><div></div></div>
       <p class="note" id="fwnote"></p>
-      <p class="note">Updates come from the project's GitHub releases and are installed by the dongle itself
+      <p class="note warn hidden" id="fwerr" role="alert"></p>
+      <p class="note fwrel">Updates come from the project's GitHub releases and are installed by the dongle itself
         (no Home Assistant needed). Only firmware signed by the project is accepted. Settings, WiFi and the
         Home Assistant pairing are kept; the dongle restarts (about 30 s). Also available in Home Assistant as
         the <b>Firmware</b> update.</p>
+      <p class="note" id="fwfilehelp">Without internet access: <b>Install from file</b> sends an <code>.ota.bin</code> file
+        for this board from your computer or phone.</p>
     </section>
     <section class="card psuonly">
       <h2>Home Assistant</h2>
@@ -363,6 +367,8 @@ function fetchT(url, opts, ms) {
 }
 
 async function post(endpoint, params) {
+  // The dongle answers one request at a time: this one would only be carried out after the upload.
+  if (upload) { toast("Not possible during the firmware upload"); return false; }
   const q = new URLSearchParams(params).toString();
   try {
     const r = await fetchT("api/" + endpoint + "?" + q, {method: "POST"}, 10000);
@@ -377,27 +383,36 @@ async function post(endpoint, params) {
 // Firmware card. Whenever the dongle restarts (after an update or otherwise) the page
 // reloads itself, see poll(), so it never keeps showing a stale "Installing…".
 let fwCheckAt = 0;
+let upload = null;   // {pct} while this page sends a firmware file; it asks for nothing else meanwhile
+function fwError(text) {
+  $("fwerr").textContent = text;
+  $("fwerr").classList.toggle("hidden", !text);
+}
 function renderFirmware(s) {
   const f = s.firmware, ha = s.ha;
   $("hapair").textContent = !ha.encryption ? ""
     : ha.paired ? "Paired: Home Assistant has set an encryption key for this dongle."
     : "Not paired yet: add the dongle in Home Assistant (Settings → Devices → ESPHome); it sets an encryption key.";
-  $("fwcard").classList.toggle("hidden", !f.updates);
-  if (!f.updates) return;
+  $("fwcard").classList.toggle("hidden", !f.updates && !f.upload);
+  document.querySelectorAll(".fwrel").forEach(el => el.classList.toggle("hidden", !f.updates));
+  $("fwpick").classList.toggle("hidden", !f.upload);
+  $("fwfilehelp").classList.toggle("hidden", !f.upload);
   $("fwcur").textContent = f.current || "–";
   const checking = Date.now() - fwCheckAt < 15000 && f.state !== "installing";
   $("fwlatest").textContent = f.latest || (checking ? "checking…" : f.check_failed ? "couldn't check" : f.state === "unknown" ? "not checked yet" : "–");
-  const installing = f.state === "installing";
+  const installing = upload !== null || f.state === "installing", progress = upload ? upload.pct : f.progress;
   const avail = f.state === "available";
   const b = $("fwinstall");
   b.disabled = !avail || installing;
   b.textContent = installing ? "Installing…" : avail ? "Update to " + f.latest : f.state === "none" ? "Up to date" : "Update";
-  $("fwcheck").disabled = installing;
+  $("fwcheck").disabled = $("fwpick").disabled = installing;
   $("fwbar").classList.toggle("hidden", !installing);
-  $("fwbar").firstElementChild.style.width = (installing && f.progress !== null ? f.progress : 0) + "%";
+  $("fwbar").firstElementChild.style.width = (installing && progress !== null ? progress : 0) + "%";
   const notes = f.release_url ? ' <a href="' + encodeURI(f.release_url) + '" target="_blank" rel="noopener">Release notes</a>' : "";
-  $("fwnote").innerHTML = installing
-    ? "Installing" + (f.progress !== null ? " " + f.progress + " %" : "") + "… don't switch the PSU off. The dongle restarts when done."
+  $("fwnote").innerHTML = upload
+    ? (upload.pct < 100 ? "Uploading " + upload.pct + " %" : "Checking the firmware") + "… keep this page open and don't switch the PSU off."
+    : installing ? "Installing" + (progress !== null ? " " + progress + " %" : "") + "… don't switch the PSU off. The dongle restarts when done."
+    : !f.updates ? ""
     : checking ? "Looking for a new release…"
     : f.check_failed ? '<span class="warn">Couldn\'t reach GitHub.</span> Looking for updates needs internet access from the ' +
         "dongle's network (HTTPS to github.com). Everything else works without it."
@@ -874,7 +889,7 @@ function niceMax(v) {
 
 let polling = false;
 // The Dongle hardware card: these facts don't change, so they are fetched once.
-let hwLoaded = false;
+let hwLoaded = false, chipName = "";
 async function loadHardware() {
   if (hwLoaded || !S || S.setup_mode) return;
   hwLoaded = true;
@@ -882,6 +897,7 @@ async function loadHardware() {
     const r = await fetchT("api/v1/info", {cache: "no-store"}, 10000);
     if (!r.ok) throw r.status;
     const {chip: c, flash: f, psram: p} = (await r.json()).dongle, mb = b => b / 1048576 + " MB";
+    chipName = c ? c.name : "";
     const rows = c ? [["Chip", c.name], ["Revision", c.revision], ["CPU", c.cores + (c.cores > 1 ? " cores, " : " core, ") + c.cpu_mhz + " MHz"],
       ["Crystal", c.crystal_mhz + " MHz"], ["Features", c.features.join(", ")]] : [];
     if (f) rows.push(["Flash", mb(f.size) + (f.embedded ? ", in the chip" : ", separate chip")],
@@ -897,7 +913,7 @@ async function loadHardware() {
 
 let booted = null;  // the dongle's boot id at the last poll
 async function poll() {
-  if (polling) return;
+  if (polling || upload) return;
   polling = true;
   try {
     const r = await fetchT("api/state", {cache: "no-store"}, 5000);
@@ -978,6 +994,64 @@ $("fwinstall").onclick = async () => {
   if (!confirm("Install firmware " + f.latest + "? The dongle restarts; the PSU output is not changed.")) return;
   if (await post("firmware", {install: 1})) toast("Downloading " + f.latest + "…", true);
 };
+
+// Install from file. What the file says about itself is checked here, before sending 1.2 MB of it; the
+// dongle checks it again, and the signature.
+const CHIPS = {5: "ESP32-C3", 9: "ESP32-S3", 13: "ESP32-C6", 23: "ESP32-C5"};
+async function readFirmware(file) {
+  if (file.size > 16 * 1048576) throw "This is not a firmware file (too big).";
+  let bytes;
+  try { bytes = new Uint8Array(await file.arrayBuffer()); } catch (e) { throw "The browser couldn't read the file."; }
+  const v = new DataView(bytes.buffer);
+  if (bytes.length < 80 || bytes[0] !== 0xE9 || v.getUint32(32, true) !== 0xABCD5432) {
+    throw /factory/i.test(file.name) ? "This is a factory image, for flashing over USB. Choose the file ending in .ota.bin."
+      : "This is not a firmware update. Choose a file ending in .ota.bin.";
+  }
+  const text = (from, max) => {
+    const end = bytes.indexOf(0, from);
+    return new TextDecoder().decode(bytes.subarray(from, Math.min(end < 0 ? bytes.length : end, from + max)));
+  };
+  const mark = new TextDecoder("latin1").decode(bytes).indexOf("riden-board:");
+  return {version: text(48, 32), chip: CHIPS[v.getUint16(12, true)] || "another chip", board: mark < 0 ? "" : text(mark + 12, 64)};
+}
+function sendFirmware(file) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", "api/firmware/upload");
+    x.setRequestHeader("Content-Type", "application/octet-stream");
+    x.timeout = 300000;
+    x.upload.onprogress = e => { if (upload && e.lengthComputable) { upload.pct = Math.floor(e.loaded * 100 / e.total); renderFirmware(S); } };
+    x.onload = () => {
+      let body = {};
+      try { body = JSON.parse(x.responseText); } catch (e) {}
+      if (x.status === 200 && body.ok) resolve(); else reject("Not installed: " + (body.error || "error " + x.status) + ".");
+    };
+    x.onerror = x.ontimeout = () => reject("The connection to the dongle broke off. If it restarts with the old version, try again.");
+    x.send(file);
+  });
+}
+$("fwpick").onclick = () => { $("fwfile").value = ""; $("fwfile").click(); };
+$("fwfile").onchange = async () => {
+  const file = $("fwfile").files[0];
+  if (!file || !S || upload) return;
+  fwError("");
+  try {
+    const fw = await readFirmware(file), board = S.dongle.board;
+    if (chipName && !chipName.startsWith(fw.chip)) throw "This file is for the " + fw.chip + ", but this dongle has an " + chipName + ".";
+    if (!confirm("Install firmware " + fw.version + (fw.board ? " for " + fw.board : "") + " from " + file.name + "?\n\n" +
+      (fw.board && board && fw.board !== board
+        ? "WARNING: the dongle now runs the firmware for " + board + ". With firmware for another board it may not reach the PSU.\n\n"
+        : fw.board ? "" : "The file doesn't say which board it is for: check its name" + (board ? " (this dongle: " + board + ")" : "") + ".\n\n") +
+      "This page can't control the PSU until the dongle has restarted. The PSU output is not changed.")) return;
+    upload = {pct: 0};
+    renderFirmware(S);
+    await sendFirmware(file);
+    S.firmware.state = "installing";
+    S.firmware.progress = 100;
+  } catch (e) { fwError(String(e)); }
+  upload = null;
+  renderFirmware(S);
+};
 $("relcheck").onchange = async e => {
   const el = e.target;
   if (await post("set", {released_check: el.value})) toast("PSU check while released: " + el.selectedOptions[0].textContent, true);
@@ -999,7 +1073,7 @@ $("linkreset").onclick = async () => {
 let logAfter = 0, logPaused = false, logBusy = false;
 const LOG_KEEP = 1000;  // lines kept in the view
 async function pollLogs() {
-  if (logBusy || logPaused || $("tab-debug").classList.contains("hidden")) return;
+  if (upload || logBusy || logPaused || $("tab-debug").classList.contains("hidden")) return;
   if (S && S.setup_mode) { $("lognote").textContent = "The log isn't available in setup mode (it shows PSU readings)."; return; }
   logBusy = true;
   try {
@@ -1161,7 +1235,7 @@ function restoreAggregates() {
 }
 
 async function loadAggregates() {
-  if (aggBusy || document.hidden || Date.now() - aggLoaded < aggStep * 1000) return;
+  if (upload || aggBusy || document.hidden || Date.now() - aggLoaded < aggStep * 1000) return;
   aggBusy = true;
   try {
     let added = false;
