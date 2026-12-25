@@ -83,7 +83,7 @@ the debug log.
 
 | Dongle | Phone, dark mode |
 |---|---|
-| ![Dongle tab: PSU link, status with MAC address and memory, WiFi, hotspot, firmware update and install from file, Home Assistant reporting, released check, status LED and dongle hardware](docs/screenshots/dongle.png) | <img src="docs/screenshots/phone-dark.png" alt="Control tab on a phone in dark mode" width="300"> |
+| ![Dongle tab: PSU link, status with MAC address and memory, WiFi, password, firmware update and install from file, Home Assistant reporting, released check, status LED and dongle hardware](docs/screenshots/dongle.png) | <img src="docs/screenshots/phone-dark.png" alt="Control tab on a phone in dark mode" width="300"> |
 
 ![Debug tab: the dongle's live log, with Pause, Clear, Reboot dongle and Factory reset](docs/screenshots/debug.png)
 
