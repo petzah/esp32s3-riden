@@ -46,7 +46,7 @@ inline std::string render_llms_txt(const McpConfig &mcp) {
       t += line;
     }
   }
-  t += "- Status 401 means the dongle has a login (HTTP Basic): ask the user for it.\n\n";
+  t += "- Status 401 means the dongle has a login (HTTP Basic, user name usually `admin`): ask the user for it.\n\n";
 
   if (mcp.enabled) {
     t += "### MCP server (preferred)\n\n"

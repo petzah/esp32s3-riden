@@ -54,7 +54,7 @@ def main():
                            stdout=open(WORK / "sim.log", "w"), stderr=subprocess.STDOUT)
     (WORK / "sim.pid").write_text(str(sim.pid))
     time.sleep(1)
-    env = dict(os.environ, ESPHOME_PREFDIR=str(WORK / "prefs"))
+    env = dict(os.environ, ESPHOME_PREFDIR=str(WORK / "prefs"), RIDEN_TEST_IN_USE="1")
     log = open(WORK / "device.log", "w")
     threading.Thread(target=lambda: asyncio.run(forward()), daemon=True).start()
     device = None

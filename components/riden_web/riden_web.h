@@ -68,7 +68,8 @@ struct HttpResponse {
 //                           remote (0 = pause polling so the PSU keypad unlocks, 1 = resume)
 //   POST <path>/api/preset  n, v, i, ovp, ocp
 //   POST <path>/api/link    address, baud | reset=1
-//   POST <path>/api/wifi    ssid, password | ap_password (own hotspot password) | ap_password_reset=1
+//   POST <path>/api/wifi    ssid, password | ap_password (own password) | ap_password_reset=1
+//   POST <path>/api/ha-pairing  lets Home Assistant pair for the next 10 minutes
 //   POST <path>/api/firmware check=1 (look for a release now) | install=1 (one-click update)
 //   GET  <path>/api/logs    recent log lines (RAM): after=<seq> (paged)
 //   POST <path>/api/reboot  reboot the dongle
@@ -79,7 +80,8 @@ struct HttpResponse {
 //   POST <path>/mcp         MCP server for AI assistants (riden_mcp.h), if enabled
 // The UI is also always reachable at /psu/ -- including while the WiFi setup
 // (captive) portal owns the rest of the server.
-// Setup mode (hotspot with the public password, see riden::SETUP_HOTSPOT_PASSWORD): only the
+// Setup mode (hotspot with the public password, see riden::SETUP_HOTSPOT_PASSWORD, or no password
+// chosen yet on a new dongle): only the
 // page, api/state (without PSU data), api/wifi and api/reboot answer; everything else gets 403.
 static const char *const ALIAS_PATH = "/psu";
 
@@ -103,6 +105,8 @@ class RidenWeb : public Component,
     this->username_ = username;
     this->password_ = password;
   }
+  // The own password (stored on the dongle) is the login too; a new dongle stays locked until it has one.
+  void set_require_password(bool require) { this->require_password_ = require; }
   void set_index(const uint8_t *data, size_t size) {
     this->index_data_ = data;
     this->index_size_ = size;
@@ -185,6 +189,14 @@ class RidenWeb : public Component,
   bool origin_allowed_(const HttpRequest &request) const;
   // A log line from ESPHome's logger (any task): kept for the Debug section.
   void on_log_(uint8_t level, const char *message, size_t len);
+  // Whether the own password is the login as well, and whether a new dongle still waits for one.
+  void load_access_();
+  void save_access_(bool login, bool open_pairing);
+  bool dongle_in_use_() const;
+  // Closes the Home Assistant API to clients without a key, unless pairing is allowed or done.
+  void update_pairing_();
+  bool pairing_blocked_() const;  // our own key is in the API, so nobody can connect
+  uint32_t pairing_left_s_() const;
   // The own hotspot password, stored on the dongle; applied to the AP before WiFi starts.
   void load_hotspot_();
   void save_hotspot_(const std::string &password);
@@ -202,6 +214,7 @@ class RidenWeb : public Component,
   HistoryView history_view_() const;  // hold history_mutex_ while using it
 #ifdef USE_HOST
   void host_server_poll_();
+  bool host_login_ok_(const HttpRequest &request) const;
   int listen_fd_{-1};
 #endif
 
@@ -227,6 +240,13 @@ class RidenWeb : public Component,
   Mutex log_mutex_;
   LogBuffer logs_;
   ESPPreferenceObject hotspot_pref_;
+  bool require_password_{false};
+  bool login_on_{false};  // the own password is the login (set before the first request, see setup())
+  ESPPreferenceObject access_pref_;
+  bool pairing_open_{false};
+  uint32_t pairing_opened_ms_{0};
+  uint32_t pairing_window_s_{600};
+  uint8_t block_key_[32]{};  // random, never leaves the RAM
 #ifdef USE_ESP32
   void *worker_{nullptr};               // TaskHandle_t of the request worker
   void *volatile worker_job_{nullptr};  // the WorkerJob being handled

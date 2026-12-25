@@ -8,6 +8,7 @@ Run with the Python that has ESPHome installed:
 
 import argparse
 import asyncio
+import base64
 import gzip
 import json
 import math
@@ -17,6 +18,7 @@ from pathlib import Path
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -29,6 +31,9 @@ OTA_PORT = 18266
 WEB = "http://127.0.0.1:18080"
 
 
+LOGIN = {"value": None}  # Authorization header sent with every request, once the login is on
+
+
 def http(method, path, timeout=5, body=None, headers=None):
     """Returns (status, headers, body bytes) without raising on HTTP errors.
 
@@ -38,6 +43,8 @@ def http(method, path, timeout=5, body=None, headers=None):
 
     data = None
     headers = dict(headers or {})
+    if LOGIN["value"]:
+        headers.setdefault("Authorization", LOGIN["value"])
     if isinstance(body, bytes):
         data = body
         headers.setdefault("Content-Type", "application/octet-stream")
@@ -1024,21 +1031,23 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     http("POST", "/api/set?remote=1")
     await s_wait(lambda: state()["online"] and not state()["paused"])
 
-    print("Own hotspot password:")
+    print("Own password, on a dongle already in use:")
     st = state()
     c.check(st["hotspot"] == {"own_password": False, "active": False}, f"default: public setup password ({st['hotspot']})")
+    c.check(st["access"] == {"managed": True, "password_missing": False, "login": False},
+            f"not locked, no login, the page can ask for a password ({st['access']})")
+    c.check(st["ha"]["pairing"] is None, "Home Assistant can pair at any time")
+    status, _, _ = http("POST", "/api/ha-pairing")
+    c.check(status == 409, "opening the pairing: 409, it isn't closed")
     for bad, why in [("short", "too short"), ("ridenpsu", "the public password"), ("x" * 64, "too long")]:
         status, _, raw = http("POST", "/api/wifi?ap_password=" + bad)
         c.check(status == 400, f"refused: {why}")
-    status, _, raw = http("POST", "/api/wifi?ap_password=bench-psu-42")
-    c.check(status == 200 and state()["hotspot"]["own_password"] is True, "own password set")
-    c.check("bench-psu-42" not in raw.decode() and "bench-psu-42" not in json.dumps(state()), "never shown back")
+    status, _, raw = http("POST", "/api/wifi?ap_password_reset=1")
+    c.check(status == 400 and b"only be changed" in raw, "removing the password: refused")
     await sc.disconnect()
     restart_device()
     await asyncio.sleep(1.5)
-    c.check(state()["hotspot"]["own_password"] is True, "stored: still set after a restart")
-    status, _, _ = http("POST", "/api/wifi?ap_password_reset=1")
-    c.check(status == 200 and state()["hotspot"]["own_password"] is False, "reset to the public setup password")
+    c.check(state()["access"]["password_missing"] is False, "still not locked after a restart")
     for _ in range(40):
         st = state()
         if st["online"]:
@@ -1183,8 +1192,185 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     return c.failures
 
 
+def fnv1(text):
+    h = 2166136261
+    for b in text.encode():
+        h = ((h * 16777619) & 0xFFFFFFFF) ^ b
+    return h
+
+
+async def run_login_tests(sim_log: Path, device) -> int:
+    """The password as login, and Home Assistant's pairing. `device`: stop(), start(in_use, prefs)."""
+    from aioesphomeapi import APIClient
+
+    c = Checker()
+    prefs = device.prefs_file
+    zero_key = base64.b64encode(bytes(32)).decode()
+
+    async def up():
+        for _ in range(60):
+            try:
+                status, _, _ = http("GET", "/api/state")
+                return status
+            except OSError:
+                await asyncio.sleep(0.1)
+        return None
+
+    async def ha(key=None, set_key=None):
+        """Connects like Home Assistant; "ok", or the kind of error."""
+        client = APIClient("127.0.0.1", API_PORT, None, noise_psk=key)
+        try:
+            await asyncio.wait_for(client.connect(login=True), 6)
+            await client.device_info()
+            if set_key is not None and not await client.noise_encryption_set_key(set_key):
+                return "key refused"
+            return "ok"
+        except Exception as e:  # noqa: BLE001
+            return type(e).__name__
+        finally:
+            try:
+                await client.disconnect(force=True)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def login(password, user="admin"):
+        return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+
+    print("New dongle: locked until it has a password:")
+    LOGIN["value"] = None
+    device.start(in_use=False, clear=True)
+    c.check(await up() == 200, "the page's state answers without a login")
+    st = state()
+    c.check(st["setup_mode"] is True and st["access"] == {"managed": True, "password_missing": True, "login": False},
+            f"setup mode, password missing ({st['access']})")
+    status, _, raw = http("GET", "/")
+    c.check(status == 200 and gzip.decompress(raw).startswith(b"<!DOCTYPE html>"), "the page loads")
+    writes0 = sim_log.read_text().count("write")
+    for method, path in [("POST", "/api/set?output=1"), ("POST", "/api/v1/output?enabled=true"), ("GET", "/api/v1/status"),
+                         ("GET", "/api/logs"), ("POST", "/api/factory-reset"), ("POST", "/api/firmware/upload"),
+                         ("POST", "/api/ha-pairing")]:
+        status, _, raw = http(method, path)
+        c.check(status == 403 and b"choose a password" in raw, f"{method} {path}: 403, choose a password first")
+    status, _, _ = mcp("tools/list")
+    c.check(status == 403, "MCP: 403")
+    c.check(await ha() != "ok", "Home Assistant can't connect without a key")
+    c.check(await ha(zero_key) != "ok", "...nor with the empty key")
+    device.start(in_use=True)  # e.g. it was given a WiFi network before its next start
+    c.check(await up() == 200 and state()["access"]["password_missing"] is True, "still locked after a restart, with WiFi set up")
+    c.check(sim_log.read_text().count("write") == writes0, "nothing was written to the PSU")
+
+    print("Setting the password:")
+    status, _, raw = http("POST", "/api/wifi?ap_password=bench-psu-42")
+    c.check(status == 200 and b"bench-psu-42" not in raw, "password accepted, not shown back")
+    await asyncio.sleep(0.3)
+    paths = [("GET", "/"), ("GET", "/psu/"), ("GET", "/api/state"), ("GET", "/api/v1/status"), ("GET", "/llms.txt"),
+             ("POST", "/api/set?output=1"), ("POST", "/api/v1/output?enabled=true"), ("POST", "/api/ha-pairing"),
+             ("POST", "/api/wifi?ap_password=other-psu-42")]
+    for what, value in [("without a login", None), ("with a wrong password", login("bench-psu-43")),
+                        ("with the setup password", login("ridenpsu")), ("with another user", login("bench-psu-42", "root")),
+                        ("with an empty password", login(""))]:
+        LOGIN["value"] = value
+        codes = {path: http(method, path)[0] for method, path in paths}
+        c.check(set(codes.values()) == {401}, f"every page {what}: 401 {'' if set(codes.values()) == {401} else codes}")
+    LOGIN["value"] = None
+    status, h, _ = http("GET", "/")
+    c.check(h.get("WWW-Authenticate", "").startswith("Basic"), "the browser is told to ask for the login")
+    status, _, _ = http("POST", "/mcp", body={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    c.check(status == 401, "MCP: 401")
+    status, _, _ = http("POST", "/api/firmware/upload", body=b"x" * 200000)
+    c.check(status == 401, "firmware upload: 401")
+    LOGIN["value"] = login("bench-psu-42")
+    st = state()
+    c.check(st["access"] == {"managed": True, "password_missing": False, "login": True} and not st["setup_mode"],
+            f"with the login: open, setup mode over ({st['access']})")
+    status, _ = api("GET", "status")
+    c.check(status == 200, "REST API with the login: 200")
+    status, _, r = mcp("tools/list")
+    c.check(status == 200 and "result" in r, "MCP with the login: 200")
+    c.check("bench-psu-42" not in json.dumps(st) and "bench-psu-42" not in http("GET", "/api/logs")[2].decode(),
+            "the password is neither in the state nor in the log")
+    device.start(in_use=False)
+    await up()
+    c.check(state()["access"]["login"] is True, "stored: the login is still on after a restart")
+    status, _, _ = http("POST", "/api/wifi?ap_password_reset=1")
+    c.check(status == 400, "it can't be removed")
+    status, _, _ = http("POST", "/api/wifi?ap_password=other-psu-42")
+    await asyncio.sleep(0.3)
+    old = http("GET", "/api/state")[0]
+    LOGIN["value"] = login("other-psu-42")
+    c.check(status == 200 and old == 401 and http("GET", "/api/state")[0] == 200, "changed: only the new one works")
+
+    print("Home Assistant pairing:")
+    device.start(in_use=False)  # the change opened it; use up that window
+    await up()
+    p = state()["ha"]["pairing"]
+    c.check(p and p["open"] and 0 < p["seconds_left"] <= 6, f"open for a while after the password was set, also over the restart ({p})")
+    keep = APIClient("127.0.0.1", API_PORT, None)
+    stopped = asyncio.Event()
+
+    async def on_stop(expected):
+        stopped.set()
+
+    await keep.connect(on_stop=on_stop, login=True)
+    c.check(await ha() == "ok", "a client without a key gets in meanwhile")
+    try:
+        await asyncio.wait_for(stopped.wait(), 10)
+    except asyncio.TimeoutError:
+        pass
+    c.check(stopped.is_set(), "closing ends connections without a key")
+    await asyncio.sleep(1.2)  # the state's pairing info is refreshed once a second
+    st = state()
+    c.check(st["ha"]["pairing"] == {"open": False, "seconds_left": 0} and st["ha"]["paired"] is False,
+            f"closed, and not shown as paired ({st['ha']})")
+    c.check(await ha() != "ok" and await ha(zero_key) != "ok", "no connection without a key any more")
+    device.start(in_use=False)
+    await up()
+    c.check(state()["ha"]["pairing"]["open"] is False and await ha() != "ok", "still closed after a restart")
+    status, _, _ = http("POST", "/api/ha-pairing")
+    await asyncio.sleep(1.3)
+    c.check(status == 200 and state()["ha"]["pairing"]["open"] is True, "opened from the page")
+    key = base64.b64encode(bytes(range(1, 33)))
+    c.check(await ha(zero_key, set_key=key) == "ok", "Home Assistant connects and sets its key")
+    await asyncio.sleep(1.5)
+    st = state()
+    c.check(st["ha"]["paired"] is True and st["ha"]["pairing"]["open"] is False, f"paired ({st['ha']})")
+    c.check(await ha(key.decode()) == "ok", "connects with its key")
+    c.check(await ha() != "ok" and await ha(zero_key) != "ok", "nobody else does")
+    status, _, _ = http("POST", "/api/ha-pairing")
+    c.check(status == 409, "opening the pairing again: 409, already paired")
+    status, _, _ = http("POST", "/api/wifi?ap_password=third-psu-42")
+    LOGIN["value"] = login("third-psu-42")
+    device.start(in_use=False)
+    await up()
+    c.check(state()["ha"]["paired"] is True and await ha(key.decode()) == "ok", "a new password and a restart keep the pairing")
+    c.check(await ha() != "ok", "...and don't let others in")
+
+    print("Factory reset starts over:")
+    status, _, _ = http("POST", "/api/factory-reset")
+    c.check(status == 200, "factory reset accepted")
+    await asyncio.sleep(1.5)
+    device.start(in_use=False)
+    LOGIN["value"] = None
+    await up()
+    st = state()
+    c.check(st["access"] == {"managed": True, "password_missing": True, "login": False}, f"a new dongle again ({st['access']})")
+
+    print("Update of a dongle that only has an own hotspot password:")
+    device.stop()
+    prefs.write_bytes(struct.pack("<IB", fnv1("riden_hotspot_v1"), 64) + b"old-hotspot-1".ljust(64, b"\0"))
+    device.start(in_use=False)
+    await up()
+    st = state()
+    c.check(st["access"] == {"managed": True, "password_missing": False, "login": False} and not st["setup_mode"],
+            f"not locked, and no login by surprise ({st['access']})")
+    c.check(st["hotspot"]["own_password"] is True, "its hotspot password is kept")
+    c.check(await ha() == "ok", "Home Assistant connects as before")
+    return c.failures
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--only-login", action="store_true", help="skip everything but the password and pairing tests")
     ap.add_argument("--workdir", required=True, type=Path)
     args = ap.parse_args()
     workdir = args.workdir.resolve()
@@ -1205,7 +1391,8 @@ def main():
             break
         time.sleep(0.1)
     # Keep the host build's preferences (stored link settings) inside the work dir.
-    env = dict(os.environ, ESPHOME_PREFDIR=str(workdir / "prefs"))
+    # RIDEN_TEST_IN_USE: the first start is an update of a dongle that had WiFi, not a new one.
+    env = dict(os.environ, ESPHOME_PREFDIR=str(workdir / "prefs"), RIDEN_TEST_IN_USE="1", RIDEN_TEST_PAIRING_S="6")
     if (workdir / "prefs").exists():
         shutil.rmtree(workdir / "prefs")
     log = open(dev_log, "w")
@@ -1222,9 +1409,31 @@ def main():
     for f in ("latest-release", "latest-release.installed"):
         (workdir / f).unlink(missing_ok=True)
 
+    class Device:
+        prefs_file = workdir / "prefs" / "riden-host-test.prefs"
+
+        def stop(self):
+            procs["device"].terminate()
+            procs["device"].wait()
+
+        def start(self, in_use, clear=False):
+            self.stop()
+            if clear:
+                shutil.rmtree(workdir / "prefs")
+            env.pop("RIDEN_TEST_IN_USE", None)
+            if in_use:
+                env["RIDEN_TEST_IN_USE"] = "1"
+            start_device()
+
     start_device()
     try:
-        failures = asyncio.run(run_tests(sim, sim_log, restart_device, program))
+        failures = 0
+        if args.only_login:
+            sim.send_signal(signal.SIGUSR1)  # plug the PSU in
+            time.sleep(1)
+        else:
+            failures = asyncio.run(run_tests(sim, sim_log, restart_device, program))
+        failures += asyncio.run(run_login_tests(sim_log, Device()))
     finally:
         procs["device"].terminate()
         sim.terminate()

@@ -51,15 +51,40 @@ another board's image. Flash the one that matches your board.
    hotspot is up, blinks red while the dongle connects, and turns green or blue once it is on
    the network. To use the dongle without any network, see
    [Hotspot](#hotspot).
-2. **Home Assistant** (optional). It discovers `riden-xxxxxx` (Settings →
+2. **Password.** Open `http://riden-xxxxxx.local/` and choose your own [password](#password). Until then
+   the dongle doesn't let anyone use the PSU. It restarts, and your browser asks for the login:
+   user name `admin`, and your password.
+3. **Home Assistant** (optional), within 10 minutes of setting the password; later, first click
+   **Dongle → Home Assistant → Allow pairing for 10 minutes**. It discovers `riden-xxxxxx` (Settings →
    Devices & services → ESPHome). Add it: Home Assistant creates an encryption
    key and stores it on the dongle. No key needs to be typed. The web UI's Dongle
    tab then shows *Paired*.
-3. **The PSU page** is at `http://riden-xxxxxx.local/`, with or without Home Assistant.
 
-Until Home Assistant has set a key, the API and ESPHome OTA accept unencrypted
-connections from the local network (signing still blocks foreign firmware). Add
-the dongle to Home Assistant soon after setup, or leave the API unused.
+**Pairing.** Without a key, Home Assistant's connection to the dongle has no password. So once the
+dongle has a password and isn't paired, it refuses that connection, except in the 10 minutes after you
+set the password or allow pairing. ESPHome OTA then needs the key too. A paired dongle always accepts
+Home Assistant with its key, and nobody else.
+
+## Password
+
+One password, 8 to 63 characters, is both:
+
+- the **login** for the web page, the REST API and MCP, with the user name `admin`
+- the password of the dongle's own [hotspot](#hotspot)
+
+Set or change it on the web page: **Dongle → Password**. The dongle restarts to apply it; the PSU's output
+doesn't change. Scripts and AI assistants then need the login as well: see
+[REST API and MCP](api.md#security).
+
+- **New dongles** (also after a [factory reset](#factory-reset)) stay in setup mode until you choose one.
+- **Dongles in use before version 2.6.0** keep working without one after the update, and the page
+  reminds you: without a password anyone on your network can control the PSU. An own hotspot password from
+  before stays valid for the hotspot, but isn't a login until you set the password again.
+- **Forgotten?** Switch the PSU off and on 5 times ([Factory reset](#factory-reset)). It can't be read
+  out or removed any other way.
+- The dongle speaks plain HTTP. The password keeps other people on your network out, but someone who can
+  record your network traffic could read it. Don't use one you use elsewhere, and don't
+  forward the dongle to the internet.
 
 ## WiFi setup
 
@@ -83,11 +108,12 @@ What the hotspot allows depends on its password:
 | Hotspot password | Name | What works over it |
 |---|---|---|
 | `ridenpsu` (default, published here) | Riden PSU Setup xxxxxx | **Setup mode:** only WiFi and hotspot settings |
-| Your own (8–63 characters) | Riden PSU xxxxxx | Everything: PSU page, REST API and MCP, at `http://192.168.4.1/` |
+| Your own [password](#password) | Riden PSU xxxxxx | Everything, with the login: PSU page, REST API and MCP, at `http://192.168.4.1/` |
 
-**Setup mode** keeps a public hotspot from becoming a way into your PSU:
+**Setup mode** keeps a public hotspot from becoming a way into your PSU. A new dongle stays in it, also
+on your network, until it has a password:
 
-- The PSU page at `http://192.168.4.1/psu/` shows only the WiFi and Hotspot settings.
+- The PSU page at `http://192.168.4.1/psu/` shows only the WiFi and password settings.
   Everything else is refused, the REST API and MCP included (403), and so is control from
   the Home Assistant API: writes, turning remote control on, clock sync.
 - The dongle releases the PSU's keypad and reads the PSU only once a minute, to keep its
@@ -96,15 +122,13 @@ What the hotspot allows depends on its password:
 - When the network is back, setup mode ends by itself. Remote control returns to what it
   was before: if the dongle was controlling the PSU, it takes over again.
 
-**Your own hotspot password** is set in the PSU page: **Dongle → Hotspot → Set own
-password**, also in setup mode. It is stored on the dongle, and the dongle restarts to apply
-it. **Back to ridenpsu** undoes it, and so does a factory reset. Anyone who knows your
-password can use the PSU over the hotspot, so choose it like a WiFi password.
+**Your own password** can be set in setup mode too. Anyone who knows it can use the PSU over the
+hotspot, so choose it like a WiFi password.
 
 **Use without any network (standalone):** on a dongle that has never been given a network
 (a new one, or after a [factory reset](#factory-reset)), join "Riden PSU Setup xxxxxx" with
-`ridenpsu` and open `http://192.168.4.1/psu/`. Skip the WiFi settings, and set your own
-hotspot password. After the restart, join "Riden PSU xxxxxx" with your password: the PSU
+`ridenpsu` and open `http://192.168.4.1/psu/`. Skip the WiFi settings, and set your
+password. After the restart, join "Riden PSU xxxxxx" with your password: the PSU
 page is at `http://192.168.4.1/`. With no network configured, the hotspot stays on. Home
 Assistant isn't needed, and the dongle doesn't restart when none connects.
 
@@ -151,7 +175,7 @@ output stays as it is. The upload isn't available in setup mode.
 Without the page:
 
 ```bash
-curl -H "Content-Type: application/octet-stream" --data-binary @riden-dongle-vX.Y.Z-supermini-s3.ota.bin \
+curl -u admin:yourpassword -H "Content-Type: application/octet-stream" --data-binary @riden-dongle-vX.Y.Z-supermini-s3.ota.bin \
   http://<dongle>/api/firmware/upload
 ```
 
@@ -164,8 +188,8 @@ Two ways to start from scratch:
 - **Without the page:** switch the PSU off and on **5 times in a row**, each time within 10 s
   of the dongle starting.
 
-Both erase everything stored on the dongle: the WiFi network, the Home Assistant key, your own
-hotspot password and all dongle settings (address, baud rate, poll interval, HA Reporting,
+Both erase everything stored on the dongle: the WiFi network, the Home Assistant key, your
+password and all dongle settings (address, baud rate, poll interval, HA Reporting,
 Released Check, Status LED). The PSU's own settings and presets stay, and so does the firmware version. The
 button doesn't change the PSU's output.
 

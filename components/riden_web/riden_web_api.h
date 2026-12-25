@@ -34,7 +34,8 @@ struct Command {
     SET_RELEASED_CHECK,  // check interval while the keypad is released (`report_s`, 0 = off)
     SET_LED_SWAP,  // `flag`: the status LED has red and green the other way round
     SET_WIFI,    // store new WiFi credentials and reconnect
-    SET_AP_PASSWORD,  // store the own hotspot password (`password`, "" = back to the public one) and restart
+    SET_AP_PASSWORD,  // store the own password (`password`, "" = back to the public one) and restart
+    OPEN_PAIRING,     // let Home Assistant pair for a while
     SET_REMOTE,  // `flag`: true = remote control (keypad locked), false = paused (keypad usable)
     FW_CHECK,    // look for a newer firmware release now
     FW_INSTALL,  // download and install the newer release (the dongle restarts)
@@ -205,7 +206,10 @@ struct DongleInfo {
   std::string ssid{};
   std::string ip{};
   uint32_t boot_id{0};  // random, new at every start: the page reloads when it changes
-  bool hotspot_own_password{false};  // an own hotspot password is set (else the public setup one)
+  bool hotspot_own_password{false};  // an own password is set (else the public setup one)
+  bool password_managed{false};  // the password also is the login, and one is wanted (require_password)
+  bool password_missing{false};  // new dongle: locked until a password is set
+  bool login{false};             // requests need a login
   std::string mac{};  // the dongle's WiFi MAC address, "aa:bb:cc:dd:ee:ff"
   // Internal RAM (heap) in bytes; heap_total 0: not known (host build)
   uint32_t heap_total{0};
@@ -263,6 +267,8 @@ struct FirmwareInfo {
   bool check_failed{false};  // the last look for a release failed (e.g. no internet access)
   bool encryption{false};  // the API uses encryption (a key set by Home Assistant)
   bool ha_paired{false};   // a key has been set
+  bool pairing_managed{false};   // Home Assistant can only pair while the page allows it
+  uint32_t pairing_left_s{0};    // it may pair for this long (0: not now)
 };
 
 namespace detail {
@@ -529,6 +535,27 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
   j.boolean(fw.encryption);
   j.key("paired");
   j.boolean(fw.ha_paired);
+  j.key("pairing");  // null: Home Assistant can pair at any time
+  if (fw.pairing_managed) {
+    j.begin_object();
+    j.key("open");
+    j.boolean(fw.pairing_left_s != 0);
+    j.key("seconds_left");
+    j.integer(fw.pairing_left_s);
+    j.end_object();
+  } else {
+    j.null();
+  }
+  j.end_object();
+
+  j.key("access");
+  j.begin_object();
+  j.key("managed");
+  j.boolean(dongle.password_managed);
+  j.key("password_missing");
+  j.boolean(dongle.password_missing);
+  j.key("login");
+  j.boolean(dongle.login);
   j.end_object();
 
   j.key("setup_mode");
@@ -855,15 +882,20 @@ inline bool parse_link(const ParamGetter &get, const Snapshot &s, std::vector<Co
 
 // Validates a POST to api/wifi:
 //   ssid (1-32 bytes) and password (empty for an open network, else 8-64 characters as WPA2 requires), or
-//   ap_password: the dongle's own hotspot password (8-63 printable characters, not the public one), or
-//   ap_password_reset=1: back to the public setup password.
-// The hotspot password can be stored on builds without WiFi too (the host test build).
-inline bool parse_wifi(const ParamGetter &get, bool wifi_available, std::vector<Command> &out, std::string &error) {
+//   ap_password: the dongle's own password (8-63 printable characters, not the public one), or
+//   ap_password_reset=1: back to the public setup password; not if that password is the login too (`managed`).
+// The password can be stored on builds without WiFi too (the host test build).
+inline bool parse_wifi(const ParamGetter &get, bool wifi_available, bool managed, std::vector<Command> &out,
+                       std::string &error) {
   std::string text;
   if (get("ap_password_reset", text)) {
     bool b;
     if (!detail::parse_bool(text, b) || !b) {
       error = "ap_password_reset must be 1";
+      return false;
+    }
+    if (managed) {
+      error = "the password can only be changed, not removed (a factory reset starts over)";
       return false;
     }
     Command cmd{Command::SET_AP_PASSWORD};
@@ -872,12 +904,12 @@ inline bool parse_wifi(const ParamGetter &get, bool wifi_available, std::vector<
   }
   if (get("ap_password", text)) {
     if (text.size() < 8 || text.size() > 63) {
-      error = "the hotspot password must be 8 to 63 characters";
+      error = "the password must be 8 to 63 characters";
       return false;
     }
     for (char c : text) {
       if (static_cast<unsigned char>(c) < 0x20 || static_cast<unsigned char>(c) > 0x7e) {
-        error = "the hotspot password may only use printable ASCII characters";
+        error = "the password may only use printable ASCII characters";
         return false;
       }
     }

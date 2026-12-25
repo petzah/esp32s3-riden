@@ -44,7 +44,8 @@ some firmware versions; 20 is the safe choice.)
   survive a restart. It also drives the REST API v1 and the MCP server end to end (output,
   presets, history, refused requests, MCP caps, remote control), setup mode (no PSU access,
   keypad released, checks only; switched by a test button, as the host build has no WiFi),
-  the own hotspot password, the MAC address, the debug log, the reboot button, the factory
+  the password as login (new and updated dongles, 401 without it) and Home Assistant's pairing window
+  (`--only-login` runs just these), the MAC address, the debug log, the reboot button, the factory
   reset, `/llms.txt`, the Released Check, the firmware update from a local manifest and
   the firmware upload
   (`python tests/run_host_test.py --workdir <scratch dir>`; nothing is written
@@ -57,7 +58,7 @@ some firmware versions; 20 is the safe choice.)
   `http://127.0.0.1:18123` (user `test`, password `riden-test`), the dongle's page at
   `http://127.0.0.1:18080`. `stop` keeps its data, `down` removes everything. It needs about
   3.5 GB of disk space for the two images; your own Home Assistant and dongles aren't touched.
-  It doesn't cover the API encryption or WiFi, which the simulated dongle doesn't have
+  It doesn't cover the login or WiFi, which the simulated dongle doesn't have
 
 Tested with ESPHome 2026.11.2. The simulator follows the published register
 map; the firmware itself also runs on a real RD6030 (firmware 1.47).

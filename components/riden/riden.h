@@ -144,6 +144,10 @@ class Riden : public PollingComponent,
   // control mode from before. Detected from WiFi once a second; public for tests.
   void set_setup_mode(bool active);
   bool is_setup_mode() const { return this->setup_mode_; }
+  // A new dongle whose owner hasn't chosen a password yet (riden_web: require_password): setup mode
+  // too, also on a network.
+  void set_password_missing(bool missing);
+  bool is_password_missing() const { return this->password_missing_; }
   void set_setup_check_interval(uint32_t seconds) { this->setup_check_s_ = seconds != 0 ? seconds : 1; }
 
   // Thread-safe copy of the current state (for the web UI, which runs in the HTTP task).
@@ -246,6 +250,7 @@ class Riden : public PollingComponent,
   bool not_responding_{false};  // the last two requests or more got no answer
   bool paused_{false};
   bool setup_mode_{false};
+  bool password_missing_{false};
   bool remote_before_setup_{false};
   uint32_t setup_check_s_{60};
   uint32_t last_setup_poll_{0};

@@ -13,7 +13,11 @@
 #include "esphome/components/wifi/wifi_component.h"
 #endif
 #ifdef USE_API
+#include "esphome/components/api/api_connection.h"
 #include "esphome/components/api/api_server.h"
+#endif
+#if defined(USE_API) && defined(USE_API_NOISE) && !defined(USE_API_NOISE_PSK_FROM_YAML)
+#define RIDEN_WEB_PAIRING  // Home Assistant sets the API's key: the page can close that door
 #endif
 #ifdef USE_LOGGER
 #include "esphome/components/logger/logger.h"
@@ -40,12 +44,15 @@
 #include <unistd.h>
 
 #include <map>
+
+#include "esphome/core/alloc_helpers.h"
 #endif
 
 namespace esphome {
 namespace riden_web {
 
 static const char *const TAG = "riden_web";
+static const char *const LOGIN_USER = "admin";  // with the own password (require_password)
 
 // ---------------------------------------------------------------------------
 // Transport-independent request handling
@@ -87,6 +94,9 @@ void RidenWeb::dongle_info_(DongleInfo &info) {
   info.uptime_s = static_cast<uint32_t>(millis_64() / 1000);
   info.boot_id = this->boot_id_;
   info.hotspot_own_password = this->hotspot_own_password();
+  info.password_managed = this->require_password_;
+  info.password_missing = this->parent_->is_password_missing();
+  info.login = this->login_on_ || this->username_ != nullptr;
   char mac[MAC_ADDRESS_PRETTY_BUFFER_SIZE];
   info.mac = get_mac_address_pretty_into_buffer(mac);
 #ifdef USE_ESP32
@@ -247,14 +257,16 @@ void RidenWeb::handle_mcp_(const HttpRequest &request, HttpResponse &response) {
 // in its own function, so their locals never share one frame, and PSU snapshots live on the heap.
 void RidenWeb::handle(const HttpRequest &request, HttpResponse &response) {
   const std::string &sub = request.sub;
-  // Setup mode (the hotspot runs with the public password): only the page, its state (without any
+  // Setup mode (the hotspot runs with the public password, or a new dongle has none yet): only the page, its state (without any
   // PSU data), the WiFi/hotspot settings and a reboot. No factory reset: with the published password
   // anyone in range could erase a dongle whose network is down for a moment.
   if (this->parent_->is_setup_mode() &&
       !(sub.empty() || sub == "/" || sub == "/api/state" || sub == "/api/wifi" || sub == "/api/reboot")) {
     response.status = 403;
-    response.body = "{\"ok\":false,\"error\":\"setup mode: the dongle has no WiFi network and runs its setup hotspot, "
-                    "so the PSU can't be used. Join a network, or set an own hotspot password.\"}";
+    response.body = this->parent_->is_password_missing()
+                        ? "{\"ok\":false,\"error\":\"setup mode: choose a password on the dongle's web page first\"}"
+                        : "{\"ok\":false,\"error\":\"setup mode: the dongle has no WiFi network and runs its setup "
+                          "hotspot, so the PSU can't be used. Join a network, or set an own password.\"}";
     return;
   }
   const bool api_v1 = sub == "/api/v1" || sub.compare(0, 8, "/api/v1/") == 0;
@@ -376,6 +388,23 @@ void RidenWeb::handle_page_(const HttpRequest &request, HttpResponse &response) 
     response.body = "{\"ok\":true}";
     return;
   }
+  if (sub == "/api/ha-pairing") {
+    if (!is_post) {
+      response.status = 405;
+      response.body = "{\"ok\":false,\"error\":\"use POST\"}";
+      return;
+    }
+    if (!firmware.pairing_managed || firmware.ha_paired) {
+      response.status = 409;
+      response.body = firmware.ha_paired ? "{\"ok\":false,\"error\":\"Home Assistant is already paired\"}"
+                                         : "{\"ok\":false,\"error\":\"Home Assistant can pair at any time\"}";
+      return;
+    }
+    std::vector<Command> open{Command{Command::OPEN_PAIRING}};
+    this->queue_(open);
+    response.body = "{\"ok\":true}";
+    return;
+  }
 #ifdef USE_RIDEN_WEB_UPLOAD
   if (RidenWeb::is_upload(sub)) {
     if (!is_post) {
@@ -414,7 +443,7 @@ void RidenWeb::handle_page_(const HttpRequest &request, HttpResponse &response) 
   if (firmware_request) {
     status = parse_firmware(params, firmware, commands, error);
   } else {
-    const bool valid = wifi_request ? parse_wifi(params, info.wifi_available, commands, error)
+    const bool valid = wifi_request ? parse_wifi(params, info.wifi_available, this->require_password_, commands, error)
                                     : parser(params, snap, commands, error);
     status = valid ? 200 : 400;
   }
@@ -517,9 +546,15 @@ void RidenWeb::execute_(const Command &command) {
       this->save_hotspot_(command.password);
 #if defined(USE_WIFI) && defined(USE_WIFI_AP)
       // The hotspot is configured before WiFi starts: restart once the reply has gone out.
-      ESP_LOGI(TAG, "Hotspot password changed: restarting");
+      ESP_LOGI(TAG, "Password changed: restarting");
       this->set_timeout(1000, []() { App.safe_reboot(); });
 #endif
+      break;
+    case Command::OPEN_PAIRING:
+      this->pairing_open_ = true;
+      this->pairing_opened_ms_ = millis();
+      this->update_pairing_();
+      ESP_LOGI(TAG, "Home Assistant may pair for the next %" PRIu32 " s", this->pairing_window_s_);
       break;
   }
 }
@@ -554,7 +589,11 @@ void RidenWeb::refresh_firmware_() {
 #if defined(USE_API) && defined(USE_API_NOISE)
   if (api::global_api_server != nullptr) {
     fw.encryption = true;
-    fw.ha_paired = api::global_api_server->get_noise_ctx().has_psk();
+    fw.ha_paired = api::global_api_server->get_noise_ctx().has_psk() && !this->pairing_blocked_();
+#ifdef RIDEN_WEB_PAIRING
+    fw.pairing_managed = this->login_on_;
+    fw.pairing_left_s = this->pairing_left_s_();
+#endif
   }
 #endif
   LockGuard guard(this->firmware_mutex_);
@@ -754,6 +793,7 @@ void RidenWeb::loop() {
 #ifdef USE_HOST
   this->host_server_poll_();
 #endif
+  this->update_pairing_();
   this->record_history_();
   const uint32_t now = millis();
   if (this->last_firmware_refresh_ == 0 || now - this->last_firmware_refresh_ >= 1000) {
@@ -782,6 +822,119 @@ struct HotspotSettings {
 void RidenWeb::on_log_(uint8_t level, const char *message, size_t len) {
   LockGuard guard(this->log_mutex_);
   this->logs_.push(level, message, len);
+}
+
+// Stored on the dongle (erased by a factory reset). The password itself is in HotspotSettings.
+struct AccessSettings {
+  uint8_t login;         // the own password is the login
+  uint8_t in_use;        // had WiFi or an own password before this firmware: not locked without a login
+  uint8_t open_pairing;  // let Home Assistant pair after the next start
+};
+
+// Whether someone uses this dongle already, asked once, at the first start with this firmware.
+bool RidenWeb::dongle_in_use_() const {
+  if (this->hotspot_own_password())
+    return true;
+#ifdef USE_WIFI
+  // WiFi hasn't loaded its network yet: look at what it stored (same key as WiFiComponent::start()).
+  auto *wifi = wifi::global_wifi_component;
+  if (wifi != nullptr && wifi->has_sta())
+    return true;
+  wifi::SavedWifiSettings saved{};
+  if (global_preferences->make_preference<wifi::SavedWifiSettings>(88491487UL, true).load(&saved) && saved.ssid[0] != 0)
+    return true;
+#endif
+#ifdef USE_HOST
+  if (getenv("RIDEN_TEST_IN_USE") != nullptr)
+    return true;
+#endif
+  return false;
+}
+
+void RidenWeb::load_access_() {
+  if (!this->require_password_)
+    return;
+#ifdef USE_HOST
+  if (const char *window = getenv("RIDEN_TEST_PAIRING_S"))
+    this->pairing_window_s_ = strtoul(window, nullptr, 10);
+#endif
+  random_bytes(this->block_key_, sizeof(this->block_key_));
+  this->access_pref_ = global_preferences->make_preference<AccessSettings>(fnv1_hash("riden_access_v1"), true);
+  AccessSettings access{};
+  if (!this->access_pref_.load(&access)) {
+    // Kept from now on: a new dongle that gets its WiFi next must not pass for an old one.
+    access.in_use = this->dongle_in_use_();
+    this->access_pref_.save(&access);
+    global_preferences->sync();
+  }
+  this->login_on_ = access.login != 0 && this->hotspot_own_password();
+  if (this->login_on_ && access.open_pairing != 0) {
+    this->pairing_open_ = true;
+    this->pairing_opened_ms_ = millis();
+    this->save_access_(true, false);
+  }
+  const bool missing = !this->login_on_ && access.in_use == 0;
+  if (missing)
+    this->parent_->set_password_missing(true);
+  ESP_LOGI(TAG, "Login: %s", this->login_on_ ? "on" : missing ? "no password yet, the PSU is locked" : "off, no password set");
+}
+
+void RidenWeb::save_access_(bool login, bool open_pairing) {
+  AccessSettings access{};
+  this->access_pref_.load(&access);
+  access.login = login;
+  access.open_pairing = open_pairing;
+  this->access_pref_.save(&access);
+  global_preferences->sync();
+}
+
+bool RidenWeb::pairing_blocked_() const {
+#ifdef RIDEN_WEB_PAIRING
+  if (!this->require_password_)
+    return false;
+  noise::psk_t key;
+  api::global_api_server->get_noise_ctx().load_psk(key);
+  return memcmp(key.data(), this->block_key_, key.size()) == 0;
+#else
+  return false;
+#endif
+}
+
+uint32_t RidenWeb::pairing_left_s_() const {
+  if (!this->pairing_open_)
+    return 0;
+  const uint32_t passed = (millis() - this->pairing_opened_ms_) / 1000;
+  return passed < this->pairing_window_s_ ? this->pairing_window_s_ - passed : 0;
+}
+
+// Without a key the API lets in anyone on the network, who could then use the PSU past the login, or
+// set a key. While Home Assistant may not pair, it gets a random key nobody knows, so every
+// connection fails. Runs before the API's own loop, so nobody slips in after a start.
+void RidenWeb::update_pairing_() {
+#ifdef RIDEN_WEB_PAIRING
+  if (!this->require_password_ || api::global_api_server == nullptr)
+    return;
+  auto &ctx = api::global_api_server->get_noise_ctx();
+  const bool blocked = this->pairing_blocked_();
+  if (ctx.has_psk() && !blocked) {  // paired
+    this->pairing_open_ = false;
+    return;
+  }
+  if (this->pairing_open_ && this->pairing_left_s_() == 0) {
+    ESP_LOGI(TAG, "Home Assistant pairing closed");
+    this->pairing_open_ = false;
+  }
+  const bool block = (this->login_on_ || this->parent_->is_password_missing()) && !this->pairing_open_;
+  if (block == blocked)
+    return;
+  if (block)
+    random_bytes(this->block_key_, sizeof(this->block_key_));
+  ctx.set_psk(block ? this->block_key_ : nullptr);
+  if (block) {
+    for (auto &client : api::global_api_server->active_clients())
+      client->on_fatal_error();  // connected without a key
+  }
+#endif
 }
 
 void RidenWeb::load_hotspot_() {
@@ -820,8 +973,22 @@ void RidenWeb::save_hotspot_(const std::string &password) {
   strncpy(stored.password, password.c_str(), sizeof(stored.password) - 1);
   this->hotspot_pref_.save(&stored);
   global_preferences->sync();
+  if (this->require_password_ && !password.empty()) {
+    this->save_access_(true, true);
+#ifdef USE_HOST  // no restart: the login starts at once
+    this->login_on_ = true;
+    this->pairing_open_ = true;
+    this->pairing_opened_ms_ = millis();
+    this->parent_->set_password_missing(false);
+#endif
+  }
+#ifdef USE_ESP32
+  // The web server reads the login from hotspot_password_: it changes with the restart.
+  if (this->login_on_)
+    return;
+#endif
   memcpy(this->hotspot_password_, stored.password, sizeof(stored.password));
-  ESP_LOGI(TAG, "Hotspot password %s", password.empty() ? "back to the public setup password" : "set");
+  ESP_LOGI(TAG, "Own password %s", password.empty() ? "removed: back to the public setup password" : "set");
 }
 
 void RidenWeb::dump_config() {
@@ -834,7 +1001,7 @@ void RidenWeb::dump_config() {
                 "  History (RAM): %u samples, every %" PRIu32 " ms\n"
                 "  Aggregates (RAM): %u samples, every %" PRIu32 " ms",
                 this->board_[0] != 0 ? this->board_ : "not set",
-                chip_summary(this->hardware_).c_str(), flash_summary(this->hardware_).c_str(), this->base_path_.c_str(), ALIAS_PATH, this->username_ != nullptr ? "yes" : "no",
+                chip_summary(this->hardware_).c_str(), flash_summary(this->hardware_).c_str(), this->base_path_.c_str(), ALIAS_PATH, this->username_ != nullptr || this->login_on_ ? "yes" : "no",
                 unsigned(this->history_.capacity()), this->history_interval_ms_,
                 unsigned(this->aggregates_.capacity()), this->aggregate_interval_ms_);
 #ifdef USE_HOST
@@ -1013,6 +1180,7 @@ void RidenWeb::setup() {
   ota::get_global_ota_callback()->add_global_state_listener(this);
 #endif
   this->load_hotspot_();
+  this->load_access_();
 #ifdef USE_LOG_LISTENERS
   if (logger::global_logger != nullptr)
     logger::global_logger->add_log_callback(
@@ -1032,6 +1200,9 @@ void RidenWeb::setup() {
   if (this->username_ != nullptr) {
     base->set_auth_username(this->username_);
     base->set_auth_password(this->password_);
+  } else if (this->login_on_) {
+    base->set_auth_username(LOGIN_USER);
+    base->set_auth_password(this->hotspot_password_);
   }
 #endif
   // add_handler() applies ESPHome's origin check (blocks cross-site POSTs) and web_server auth.
@@ -1060,6 +1231,7 @@ void RidenWeb::setup() {
   ota::get_global_ota_callback()->add_global_state_listener(this);
 #endif
   this->load_hotspot_();
+  this->load_access_();
 #ifdef USE_LOG_LISTENERS
   if (logger::global_logger != nullptr)
     logger::global_logger->add_log_callback(
@@ -1095,6 +1267,15 @@ static std::string url_decode(const std::string &in) {
     }
   }
   return out;
+}
+
+// What web_server_base's guard does on the ESP32.
+bool RidenWeb::host_login_ok_(const HttpRequest &request) const {
+  if (!this->login_on_)
+    return true;
+  const std::string pair = std::string(LOGIN_USER) + ":" + this->hotspot_password_;
+  return request.header("Authorization") ==
+         "Basic " + base64_encode(reinterpret_cast<const uint8_t *>(pair.data()), pair.size());
 }
 
 void RidenWeb::host_server_poll_() {
@@ -1143,6 +1324,15 @@ void RidenWeb::host_server_poll_() {
     auto it = headers.find(key);
     return it == headers.end() ? std::string() : it->second;
   };
+  if (!this->host_login_ok_(request)) {
+    const char *reply = "HTTP/1.0 401 X\r\nWWW-Authenticate: Basic realm=\"Login Required\"\r\nContent-Length: 0\r\n\r\n";
+    ::send(fd, reply, strlen(reply), MSG_NOSIGNAL);
+    ::shutdown(fd, SHUT_WR);
+    while (::recv(fd, buf, sizeof(buf), 0) > 0) {
+    }
+    ::close(fd);
+    return;
+  }
   const size_t length = strtoul(request.header("Content-Length").c_str(), nullptr, 10);
 #ifdef USE_RIDEN_WEB_UPLOAD
   std::string upload_sub, upload_prefix;

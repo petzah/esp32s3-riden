@@ -93,7 +93,8 @@ logger:
 
 # No key in the firmware: Home Assistant sets one when the dongle is added (ESPHome
 # integration) and it is stored on the dongle. From then on the API and ESPHome OTA are
-# encrypted with it. A factory reset (below) removes it.
+# encrypted with it. A factory reset (below) removes it. Once the dongle has a password
+# (riden_web: require_password), it can only be added while the Dongle tab allows pairing.
 api:
   encryption: {}
   # Don't restart when no Home Assistant is connected (ESPHome's default is after 15 min):
@@ -139,15 +140,15 @@ factory_reset:
 # Credentials stored this way survive firmware updates. The hotspot comes back if the
 # network can't be reached for a minute.
 # Setup mode: while the hotspot runs with the public password ridenpsu, the PSU can't be used
-# at all (only WiFi and hotspot settings at http://192.168.4.1/psu/), and the dongle leaves the
-# keypad free, reading the PSU once a minute. An own hotspot password, set in the Dongle tab and
-# stored on the dongle, makes the hotspot "Riden PSU xxxxxx" with full PSU access: for use
-# without any network.
+# at all (only WiFi and password settings at http://192.168.4.1/psu/), and the dongle leaves the
+# keypad free, reading the PSU once a minute. A new dongle stays in setup mode, also on a network,
+# until its owner chooses a password (riden_web: require_password). That password is stored on the
+# dongle and makes the hotspot "Riden PSU xxxxxx" with full PSU access: also for use without any network.
 wifi:
   # The dongle sits inside a metal case: favour link stability over power saving.
   power_save_mode: none
   # Setup hotspot (named at boot, see on_boot above). ridenpsu is public (it's in the docs):
-  # with it the hotspot only sets up WiFi. The Dongle tab can set an own password at runtime.
+  # with it the hotspot only sets up WiFi. The password chosen in the Dongle tab replaces it.
   ap:
     password: ridenpsu
   # To compile in a network instead, uncomment (it then replaces any network set on
@@ -178,11 +179,15 @@ riden_web:
     aggregate:
       interval: 5min
       length: 24h
-  # Uncomment to require a login:
+  # The owner chooses a password on the page: it is the login (user name admin) for the page, the
+  # REST API and MCP, and the hotspot's password. A new dongle can't use the PSU before that; one in use
+  # since before version 2.6.0 keeps working and shows a reminder. false: no login.
+  require_password: true
+  # Or a login fixed in the firmware (then remove require_password):
   # username: admin
   # password: !secret web_password
   # MCP server for AI assistants at http://riden-xxxxxx.local/mcp (docs/api.md). The REST
-  # API for other integrations (/api/v1/) is always on. With a login set above, both need it.
+  # API for other integrations (/api/v1/) is always on. Both need the login too.
   mcp:
     read_only: false       # true: only the reading tools (status, presets, history)
     # max_voltage: 24V     # refuse setpoints above these, below the PSU's own rating

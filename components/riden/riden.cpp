@@ -231,7 +231,7 @@ void Riden::enqueue_poll_(RequestKind kind) {
 
 void Riden::enqueue_write_(uint16_t start, std::vector<uint16_t> values) {
   if (this->setup_mode_) {
-    ESP_LOGW(TAG, "Setup mode: write to register %u refused (no PSU access while the setup hotspot is up)", start);
+    ESP_LOGW(TAG, "Setup mode: write to register %u refused (no PSU access yet)", start);
     this->notify_listeners_();  // controls show the PSU's value again
     return;
   }
@@ -384,12 +384,15 @@ void Riden::send_(Request &request) {
 void Riden::loop() {
   const uint32_t now = millis();
 #if defined(USE_WIFI) && defined(USE_WIFI_AP)
+  // The setup hotspot is up, or the dongle still waits for its password.
   if (now - this->last_setup_poll_ >= 1000) {
     this->last_setup_poll_ = now;
     auto *wifi = wifi::global_wifi_component;
     if (wifi != nullptr) {
       const auto ap = wifi->get_ap();
-      const bool setup = wifi->is_ap_active() && hotspot_password_public(ap.get_password().c_str(), ap.get_password().size());
+      const bool setup =
+          this->password_missing_ ||
+          (wifi->is_ap_active() && hotspot_password_public(ap.get_password().c_str(), ap.get_password().size()));
       if (setup != this->setup_mode_)
         this->set_setup_mode(setup);
     }
@@ -591,8 +594,7 @@ void Riden::set_remote_control(bool enabled) {
   if (enabled != this->paused_)
     return;  // already in that mode
   if (enabled && this->setup_mode_) {
-    ESP_LOGW(TAG, "Setup mode: remote control stays off until the dongle is on a network (or has its own "
-                  "hotspot password)");
+    ESP_LOGW(TAG, "Setup mode: remote control stays off until the dongle is set up (own password, network)");
     this->notify_listeners_();  // the Remote Control switch shows off again
     return;
   }
@@ -618,6 +620,11 @@ void Riden::set_remote_control(bool enabled) {
   this->notify_listeners_();
 }
 
+void Riden::set_password_missing(bool missing) {
+  this->password_missing_ = missing;
+  this->set_setup_mode(missing);  // loop() keeps it on or off, with the hotspot's state
+}
+
 void Riden::set_setup_mode(bool active) {
   if (active == this->setup_mode_)
     return;
@@ -630,8 +637,8 @@ void Riden::set_setup_mode(bool active) {
       this->setup_mode_ = true;
     }
     this->last_check_ = std::max<uint32_t>(millis(), 1);
-    ESP_LOGW(TAG, "Setup mode (hotspot with the public password): no PSU access; keypad released, "
-                  "PSU checked every %" PRIu32 " s",
+    ESP_LOGW(TAG, "Setup mode (%s): no PSU access; keypad released, PSU checked every %" PRIu32 " s",
+             this->password_missing_ ? "no password set yet" : "hotspot with the public password",
              this->setup_check_s_);
     if (this->status_ != nullptr)
       this->status_->publish_state(this->paused_status_());

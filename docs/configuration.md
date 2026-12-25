@@ -75,6 +75,7 @@ riden_web:
   path: /                # default; use e.g. /psu if you also keep ESPHome's web_server
   username: admin        # optional login (Basic auth)
   password: !secret web_password
+  require_password: false  # true: the login is chosen on the page instead (as in riden.yaml)
   history:               # RAM only; interval: 0s turns it off
     interval: 5s         # one averaged sample per interval (at least 1s)
     length: 2h           # at most 2880 samples (length / interval)
@@ -93,6 +94,10 @@ riden_web:
 ```
 
 Notes:
+- `require_password: true` (set in `riden.yaml`): the owner chooses the [password](setup.md#password) on the page.
+  Remove the line for a build without a login, or use `username`/`password` for one fixed in the firmware; the build
+  refuses both together, and `require_password` with `web_server: auth:`. Without it, the password on the page is only the
+  hotspot's, and Home Assistant can pair at any time.
 - The page replaces ESPHome's generic `web_server` page. If you want both, add
   `web_server:` and set `riden_web: path: /psu`; the build refuses a config where
   both claim `/`. With `web_server` present, set the login under
@@ -102,14 +107,14 @@ Notes:
 - Firmware updates must be **signed** with the project's key (see
   [Updates](setup.md#updates)), however they arrive.
 - `firmware_upload` lets the page install a [firmware file](setup.md#install-from-a-file). By default it
-  is on if updates must be signed (`signed_ota_verification`, as in `riden.yaml`) or the page has a login,
+  is on if updates must be signed (`signed_ota_verification`, as in `riden.yaml`) or `username`/`password` is set,
   and off otherwise, because then anyone on your network could install any firmware. It needs `ota:`.
 - ESPHome's own HTTP firmware upload (`/update`), which the captive portal brings along, is switched off (`riden_web` sets ESPHome's
   `USE_WEBSERVER_OTA_DISABLED` flag when `web_server` isn't used).
 - The page is also always available at `/psu/`. While the dongle's hotspot with the
   public password `ridenpsu` is up (setup mode), ESPHome's WiFi setup page takes over `/`
   (phones need that for the sign-in popup). The page at `/psu/` then shows only the WiFi and
-  Hotspot settings, and every PSU request is refused. With an own hotspot password the
+  password settings, and every PSU request is refused. With an own hotspot password the
   hotspot is for using the PSU, so the page also takes `/` there.
 
 ## Hotspot next to the network

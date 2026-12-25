@@ -54,7 +54,7 @@ select **Released Check**, or as the default with `released_check:`.
 After a failed check the dongle tries again every 5 s until the PSU answers. From the second
 failure on, **Take over and Lock keypad** is greyed out.
 
-In **setup mode** (the dongle has no network and runs its setup hotspot, see
+In **setup mode** (the dongle has no password yet, or no network and runs its setup hotspot, see
 [Hotspot](setup.md#hotspot)) the keypad is released too, and the PSU is checked once a
 minute whatever Released Check says (every 5 s after a failed check). Status reads `Setup mode`. Remote control can't be
 turned on until the network is back; then it returns to the mode from before.
@@ -97,7 +97,7 @@ or preset row blinks red twice when the dongle has accepted the change. It has f
 | Control | Live V / A / W readouts, CV/CC/OVP/OCP badge, output on/off, voltage/current setpoints, OVP/OCP limits, input voltage, internal and probe temperature, Ah/Wh, keypad release, and live charts of V/A, power, input voltage, energy, charge and temperature (1 min – 24 h, kept in the browser, refreshed at the poll rate; hover or tap for the values at any moment) |
 | Presets | Edit the stored presets M1–M9 (V, I, OVP, OCP) and recall them; also shows and recalls M0, the manual setting made on the PSU's keypad, which it goes back to when it is turned on. A voltage or current set over WiFi applies at once but isn't stored in M0 |
 | Settings | All the PSU menu options: key beep, output on at power-up, confirm preset recall, keep output on at recall, boot logo, backlight, language, plus syncing the clock |
-| Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval and pairing status, PSU check while released, **firmware update** (latest release, one-click install with progress, or install from a file on your computer), request statistics and PSU response time, model/firmware/serial, dongle hardware (board, chip, flash), MAC address, uptime, WiFi signal, memory (free, lowest since the start, largest free block), own hotspot password, status LED (swap red and green) |
+| Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval and pairing status, PSU check while released, **firmware update** (latest release, one-click install with progress, or install from a file on your computer), request statistics and PSU response time, model/firmware/serial, dongle hardware (board, chip, flash), MAC address, uptime, WiFi signal, memory (free, lowest since the start, largest free block), the password (login and hotspot), Home Assistant pairing, status LED (swap red and green) |
 | Debug | The dongle's live log (as on its USB serial port), with Pause and Clear, and the **Reboot dongle** and **Factory reset** buttons |
 
 Home Assistant and the web page work side by side. A setting changed in either
@@ -148,5 +148,5 @@ after a restart there is nothing older than the browser's copy.
 merged back on the next load. Nothing is recorded while the PSU is disconnected or
 the keypad is released, so those times show as gaps.
 
-The page's path, a login and the history's length are set under `riden_web:`: see
+The page's path, its [login](setup.md#password) and the history's length are set under `riden_web:`: see
 [Configuration](configuration.md#web-interface-riden_web).

@@ -270,28 +270,33 @@ int main(int argc, char **argv) {
 
   // WiFi
   cmds.clear();
-  CHECK(parse_wifi(params({{"ssid", "Lab"}, {"password", "secretpass"}}), true, cmds, err));
+  CHECK(parse_wifi(params({{"ssid", "Lab"}, {"password", "secretpass"}}), true, false, cmds, err));
   CHECK(cmds.size() == 1 && cmds[0].type == Command::SET_WIFI && cmds[0].ssid == "Lab" &&
         cmds[0].password == "secretpass");
-  CHECK(parse_wifi(params({{"ssid", "Open"}}), true, cmds, err) && cmds.back().password.empty());
-  CHECK(!parse_wifi(params({{"ssid", "Lab"}, {"password", "short"}}), true, cmds, err));
-  CHECK(!parse_wifi(params({{"ssid", ""}}), true, cmds, err));
-  CHECK(!parse_wifi(params({{"ssid", std::string(33, 'x')}}), true, cmds, err));
-  CHECK(!parse_wifi(params({{"ssid", "Lab"}}), false, cmds, err));
+  CHECK(parse_wifi(params({{"ssid", "Open"}}), true, false, cmds, err) && cmds.back().password.empty());
+  CHECK(!parse_wifi(params({{"ssid", "Lab"}, {"password", "short"}}), true, false, cmds, err));
+  CHECK(!parse_wifi(params({{"ssid", ""}}), true, false, cmds, err));
+  CHECK(!parse_wifi(params({{"ssid", std::string(33, 'x')}}), true, false, cmds, err));
+  CHECK(!parse_wifi(params({{"ssid", "Lab"}}), false, false, cmds, err));
   // Own hotspot password: 8-63 printable characters, not the public setup one; storable without WiFi.
   cmds.clear();
-  CHECK(parse_wifi(params({{"ap_password", "my-bench-psu"}}), false, cmds, err));
+  CHECK(parse_wifi(params({{"ap_password", "my-bench-psu"}}), false, false, cmds, err));
   CHECK(cmds.size() == 1 && cmds[0].type == Command::SET_AP_PASSWORD && cmds[0].password == "my-bench-psu");
-  CHECK(parse_wifi(params({{"ap_password", std::string(63, 'x')}}), true, cmds, err));
-  CHECK(!parse_wifi(params({{"ap_password", "short"}}), true, cmds, err) && err.find("8 to 63") != std::string::npos);
-  CHECK(!parse_wifi(params({{"ap_password", std::string(64, 'x')}}), true, cmds, err));
-  CHECK(!parse_wifi(params({{"ap_password", "ridenpsu"}}), true, cmds, err) && err.find("public") != std::string::npos);
-  CHECK(!parse_wifi(params({{"ap_password", "tab\there"}}), true, cmds, err));
-  CHECK(!parse_wifi(params({{"ap_password", "caf\xc3\xa9-psu-1"}}), true, cmds, err));
+  CHECK(parse_wifi(params({{"ap_password", std::string(63, 'x')}}), true, false, cmds, err));
+  CHECK(!parse_wifi(params({{"ap_password", "short"}}), true, false, cmds, err) && err.find("8 to 63") != std::string::npos);
+  CHECK(!parse_wifi(params({{"ap_password", std::string(64, 'x')}}), true, false, cmds, err));
+  CHECK(!parse_wifi(params({{"ap_password", "ridenpsu"}}), true, false, cmds, err) && err.find("public") != std::string::npos);
+  CHECK(!parse_wifi(params({{"ap_password", "tab\there"}}), true, false, cmds, err));
+  CHECK(!parse_wifi(params({{"ap_password", "caf\xc3\xa9-psu-1"}}), true, false, cmds, err));
   const size_t before = cmds.size();
-  CHECK(parse_wifi(params({{"ap_password_reset", "1"}}), false, cmds, err));
+  CHECK(parse_wifi(params({{"ap_password_reset", "1"}}), false, false, cmds, err));
   CHECK(cmds.size() == before + 1 && cmds.back().type == Command::SET_AP_PASSWORD && cmds.back().password.empty());
-  CHECK(!parse_wifi(params({{"ap_password_reset", "0"}}), true, cmds, err));
+  CHECK(!parse_wifi(params({{"ap_password_reset", "0"}}), true, false, cmds, err));
+  // The password is the login too (require_password): it can be changed, not removed.
+  cmds.clear();
+  CHECK(!parse_wifi(params({{"ap_password_reset", "1"}}), true, true, cmds, err) && cmds.empty() &&
+        err.find("only be changed") != std::string::npos);
+  CHECK(parse_wifi(params({{"ap_password", "my-bench-psu"}}), true, true, cmds, err) && cmds.size() == 1);
   CHECK(riden::hotspot_password_public("", 0) && riden::hotspot_password_public("ridenpsu", 8) &&
         !riden::hotspot_password_public("ridenpsu2", 9));
   DongleInfo winfo{"rd6030", "2026.11.2", "petzah.esp32s3-riden", "1.0.0", 1, true, -50, true, true, false,
@@ -506,7 +511,7 @@ int main(int argc, char **argv) {
     mem.heap_total = 300000, mem.heap_free = 150000, mem.heap_min_free = 120000, mem.heap_largest_block = 90000;
     CHECK(render_state(s, mem).find("\"memory\":{\"total\":300000,\"free\":150000,\"min_free\":120000,"
                                     "\"largest_block\":90000},") != std::string::npos);
-    CHECK(js.find("\"ha\":{\"encryption\":false,\"paired\":false}") != std::string::npos);
+    CHECK(js.find("\"ha\":{\"encryption\":false,\"paired\":false,\"pairing\":null}") != std::string::npos);
     // available, then installing with progress; paired
     fw.state = FirmwareInfo::AVAILABLE;
     fw.release_url = "https://example.invalid/r";
@@ -515,7 +520,7 @@ int main(int argc, char **argv) {
     js = render_state(s, info, fw);
     CHECK(js.find("\"state\":\"available\",\"progress\":null,\"current\":\"1.10.0\",\"latest\":\"1.11.0\"") !=
           std::string::npos);
-    CHECK(js.find("\"ha\":{\"encryption\":true,\"paired\":true}") != std::string::npos);
+    CHECK(js.find("\"ha\":{\"encryption\":true,\"paired\":true,\"pairing\":null}") != std::string::npos);
     fw.check_failed = true;
     CHECK(render_state(s, info, fw).find("\"check_failed\":true,") != std::string::npos);
     fw.check_failed = false;

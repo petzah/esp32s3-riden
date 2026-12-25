@@ -109,11 +109,12 @@ the debug log.
    the PSU ([ESPHome Web](https://web.esphome.io/) works). Each board has its own files:
    [Setup](docs/setup.md).
 4. **WiFi:** ESPHome Web offers it right after flashing; otherwise join the **"Riden PSU Setup xxxxxx"**
-   hotspot with the password **`ridenpsu`**. While the dongle runs that setup hotspot, the PSU can't
-   be used over it. With your own hotspot password it can, also without any network:
-   [Hotspot](docs/setup.md#hotspot).
-5. **Home Assistant** (optional) discovers `riden-xxxxxx`: add it.
-6. **Open** `http://riden-xxxxxx.local/`.
+   hotspot with the password **`ridenpsu`**, which is only for this first setup.
+5. **Open** `http://riden-xxxxxx.local/` and **choose a password**. The PSU can't be used before that.
+   It is the login (user name `admin`) and the password of the dongle's own hotspot, which also
+   works without any network: [Password](docs/setup.md#password).
+6. **Home Assistant** (optional) discovers `riden-xxxxxx`: add it within 10 minutes of setting the
+   password, or allow pairing again on the Dongle tab.
 
 Later updates come from GitHub releases with one click, or from a file ([Updates](docs/setup.md#updates)).
 
@@ -125,23 +126,24 @@ Other software can control the PSU over the network without Home Assistant. See
 - **REST API v1** at `http://riden-xxxxxx.local/api/v1/`: JSON with SI units and stable names,
   for scripts, test benches, Node-RED and the like. [OpenAPI schema](docs/openapi.yaml).
   ```sh
-  curl http://riden-xxxxxx.local/api/v1/status
-  curl -X POST http://riden-xxxxxx.local/api/v1/output -H 'Content-Type: application/json' \
+  curl -u admin:yourpassword http://riden-xxxxxx.local/api/v1/status
+  curl -u admin:yourpassword -X POST http://riden-xxxxxx.local/api/v1/output -H 'Content-Type: application/json' \
        -d '{"voltage":5,"current":0.5,"enabled":true}'
   ```
 - **MCP server** at `http://riden-xxxxxx.local/mcp`, so an AI assistant can read and control
   the PSU. It has 8 tools: status, output, protection, presets, history and remote control.
   It can be read-only, or capped below the PSU's rating (`riden_web: mcp:`).
   ```sh
-  claude mcp add --transport http riden http://riden-xxxxxx.local/mcp
+  claude mcp add --transport http riden http://riden-xxxxxx.local/mcp \
+    --header "Authorization: Basic $(printf 'admin:yourpassword' | base64 -w0)"
   ```
   For clients that only run local (stdio) servers, such as Claude Desktop, there's a
   dependency-free bridge: `tools/riden_mcp_bridge.py`.
 - **AI agents** find their way from the dongle's address alone: the page points them to
   `/llms.txt`, with instructions and safety rules.
 
-Both use the web page's login if one is set. Without one, anyone on the network can use them,
-as with the page. Both refuse web pages from other sites, also with DNS rebinding. Don't
+Both need the web page's login. A dongle updated from version 2.5.3 or older has none until you set a
+password: until then anyone on the network can use them, as with the page. Both refuse web pages from other sites, also with DNS rebinding. Don't
 expose the dongle to the internet: use a VPN for remote access.
 
 ## Documentation

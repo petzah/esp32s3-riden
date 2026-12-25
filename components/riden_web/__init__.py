@@ -56,6 +56,7 @@ CONF_UPDATE_ID = "update_id"
 CONF_BOARD = "board"
 CONF_FIRMWARE_UPLOAD = "firmware_upload"
 CONF_RGB_LED = "rgb_led"
+CONF_REQUIRE_PASSWORD = "require_password"
 CONF_MCP = "mcp"
 CONF_READ_ONLY = "read_only"
 CONF_MAX_VOLTAGE = "max_voltage"
@@ -135,6 +136,9 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_PATH, default="/"): _validate_path,
             cv.Inclusive(CONF_USERNAME, "auth"): cv.string_strict,
             cv.Inclusive(CONF_PASSWORD, "auth"): cv.string_strict,
+            # Log in with the password chosen on the page (user "admin"); it is the hotspot's too. A
+            # new dongle stays locked until one is set, one already in use gets a reminder.
+            cv.Optional(CONF_REQUIRE_PASSWORD, default=False): cv.boolean,
             # Host (test) builds only; on ESP32 the web_server_base port applies.
             cv.Optional(CONF_PORT, default=8080): cv.port,
             cv.Optional(CONF_HISTORY, default={}): HISTORY_SCHEMA,
@@ -166,6 +170,7 @@ def _firmware_upload(config, full):
     if wanted is not None:
         return wanted
     advanced = full.get("esp32", {}).get("framework", {}).get("advanced", {})
+    # require_password doesn't count: a dongle already in use may have no password yet.
     login = CONF_USERNAME in config or "auth" in full.get("web_server", {})
     return CORE.is_host or login or bool(advanced.get("signed_ota_verification"))
 
@@ -185,6 +190,17 @@ def _final_validate(config):
             "'web_server' and 'riden_web' share one login; configure it in 'web_server: auth:' only.",
             path=[CONF_USERNAME],
         )
+    if config[CONF_REQUIRE_PASSWORD]:
+        if CONF_USERNAME in config:
+            raise cv.Invalid(
+                "Use either username/password (fixed in the firmware) or require_password (chosen on the page).",
+                path=[CONF_REQUIRE_PASSWORD],
+            )
+        if web_server is not None and "auth" in web_server:
+            raise cv.Invalid(
+                "'web_server: auth:' already sets the login; remove it or require_password.",
+                path=[CONF_REQUIRE_PASSWORD],
+            )
     if CONF_USERNAME in config and not CORE.is_esp32:
         raise cv.Invalid("username/password are only supported on ESP32", path=[CONF_USERNAME])
     return config
@@ -216,6 +232,10 @@ async def to_code(config):
         # Enforced by web_server_base's guard for every page it serves (Basic auth).
         cg.add_define("USE_WEBSERVER_AUTH")
         cg.add(var.set_credentials(config[CONF_USERNAME], config[CONF_PASSWORD]))
+    if config[CONF_REQUIRE_PASSWORD]:
+        cg.add(var.set_require_password(True))
+        if CORE.is_esp32:
+            cg.add_define("USE_WEBSERVER_AUTH")
     if CORE.is_host:
         cg.add(var.set_port(config[CONF_PORT]))
     history = config[CONF_HISTORY]

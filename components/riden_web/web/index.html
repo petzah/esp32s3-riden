@@ -96,7 +96,9 @@ td input{max-width:110px}
 #logbox .l1{color:#ff7b72}#logbox .l2{color:#ffa657}#logbox .l3{color:#7ee787}#logbox .l4{color:#79c0ff}
 #logbox .l5,#logbox .l6{color:#8b949e}
 .setup .psuonly{display:none!important}
+.nopw #hotspotcard{order:-1;outline:2px solid var(--cc)}
 .banner{background:var(--cc);color:#fff;padding:8px 16px;font-size:14px}
+.banner:not(.hidden)~.banner{border-top:1px solid #ffffff80}
 input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);width:100%;min-width:0}
 @media (max-width:560px){.chartbar .legend{width:100%}.readouts{grid-template-columns:1fr 1fr}.field{grid-template-columns:90px 1fr auto}nav{margin-left:0;width:100%;overflow-x:auto}nav button{flex:1 1 auto;padding:7px 6px}}
 @media (max-width:560px){#tab-presets th,#tab-presets td{padding:6px 2px}#tab-presets th{font-size:12px}#tab-presets td input{padding:7px 4px;min-width:52px}#tab-presets .m0 td{padding-left:7px}#tab-presets .m0 td:first-child,#tab-presets .m0 td:last-child{padding-left:2px}.acts{white-space:normal}.acts .b{width:100%;padding:7px 6px;margin:2px 0}}
@@ -123,6 +125,11 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
 <div id="setupbanner" class="banner hidden">Setup mode: the dongle has no WiFi network and runs its setup
   hotspot, so the PSU can't be used. Enter a WiFi network below, or set your own hotspot password to use
   the PSU over the hotspot.</div>
+
+<div id="pwbanner" class="banner hidden">New dongle: choose a password first. Until then the PSU can't be used.</div>
+
+<div id="nologinbanner" class="banner hidden">This dongle has no password: anyone on your network can control the PSU.
+  <button class="b" id="pwgo">Set a password</button></div>
 
 <div id="localbanner" class="banner hidden psuonly">Keypad unlocked: the dongle has stopped talking to the PSU, so the
   PSU releases its keypad lock within about 3 s. Readings here and in Home Assistant are paused.
@@ -259,17 +266,23 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
       <div class="field"><label for="psk">Password</label><input type="password" id="psk" maxlength="64" autocomplete="new-password"><span></span></div>
       <div class="row"><button class="b" id="wifisave">Save &amp; connect</button></div>
       <p class="note">The dongle stores the network and reconnects. If it can't connect, it opens its own
-        hotspot again after about a minute (see <b>Hotspot</b>).</p>
+        hotspot again after about a minute.</p>
     </section>
     <section class="card" id="hotspotcard">
-      <h2>Hotspot</h2>
+      <h2 id="pwtitle">Password</h2>
       <dl style="margin-bottom:12px">
         <dt>Password</dt><dd id="hspw">–</dd>
         <dt>Hotspot</dt><dd id="hsactive">–</dd>
       </dl>
-      <div class="field"><label for="appsk">Own password</label><input type="password" id="appsk" maxlength="63" autocomplete="new-password"><span></span></div>
-      <div class="row"><button class="b" id="apsave">Set own password</button><button class="b ghost" id="apreset">Back to ridenpsu</button></div>
-      <p class="note">The dongle opens its own hotspot when it has no WiFi network. With the default password
+      <div class="field"><label for="appsk">New password</label><input type="password" id="appsk" maxlength="63" autocomplete="new-password"><span></span></div>
+      <div class="field"><label for="appsk2">Repeat it</label><input type="password" id="appsk2" maxlength="63" autocomplete="new-password"><span></span></div>
+      <div class="row"><button class="b" id="apsave">Set password</button><button class="b ghost" id="apreset">Back to ridenpsu</button></div>
+      <p class="note pwlogin">8–63 characters. It is the login for this page, the REST API and AI assistants (user name
+        <b>admin</b>), and the password of the dongle's own hotspot, which it opens when it has no WiFi network. The
+        dongle restarts to apply it; the PSU's output doesn't change.</p>
+      <p class="note pwlogin">Forgotten? Switch the PSU off and on 5 times, each time within 10 s of the dongle starting: that
+        resets the dongle to a new one.</p>
+      <p class="note pwhotspot">The dongle opens its own hotspot when it has no WiFi network. With the default password
         <code>ridenpsu</code> it is only for setting up WiFi: the PSU can't be used over it, and the dongle leaves the
         keypad free, reading the PSU once a minute. With your own password (8–63 characters) the hotspot gives full
         access to the PSU, also with no network at all. The dongle restarts to apply a change.</p>
@@ -301,6 +314,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         fast the dongle polls. Off: they show as unavailable there. Status changes (output, CC, OVP, OCP) are always
         sent at once. Also available in Home Assistant as <b>HA Reporting</b>. Stored on the dongle.</p>
       <p class="note" id="hapair"></p>
+      <div class="row hidden" id="hapairrow"><button class="b" id="hapairopen">Allow pairing for 10 minutes</button></div>
     </section>
     <section class="card psuonly">
       <h2>Keypad released</h2>
@@ -338,7 +352,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
       its RAM, and the view updates once a second while this tab is open. Rebooting the dongle doesn't change the
       PSU's output.</p>
     <p class="note psuonly"><b>Factory reset</b> erases everything stored on the dongle: WiFi network, Home Assistant
-      key, own hotspot password and all dongle settings. The dongle then starts like a new one, with its setup hotspot.
+      key, password and all dongle settings. The dongle then starts like a new one, with its setup hotspot.
       The PSU's output and its settings don't change, and the firmware version stays.</p>
   </section>
 </main>
@@ -408,7 +422,11 @@ function renderFirmware(s) {
   const f = s.firmware, ha = s.ha;
   $("hapair").textContent = !ha.encryption ? ""
     : ha.paired ? "Paired: Home Assistant has set an encryption key for this dongle."
-    : "Not paired yet: add the dongle in Home Assistant (Settings → Devices → ESPHome); it sets an encryption key.";
+    : ha.pairing && !ha.pairing.open ? "Not paired, and closed: Home Assistant can't connect until you allow it here."
+    : "Not paired yet: add the dongle in Home Assistant (Settings → Devices → ESPHome); it sets an encryption key." +
+      (ha.pairing ? " Open for another " + (ha.pairing.seconds_left < 60 ? ha.pairing.seconds_left + " s."
+        : Math.ceil(ha.pairing.seconds_left / 60) + " min.") : "");
+  $("hapairrow").classList.toggle("hidden", !ha.pairing || ha.paired || ha.pairing.open);
   $("fwcard").classList.toggle("hidden", !f.updates && !f.upload);
   document.querySelectorAll(".fwrel").forEach(el => el.classList.toggle("hidden", !f.updates));
   $("fwpick").classList.toggle("hidden", !f.upload);
@@ -564,10 +582,20 @@ function render(s) {
   if (setup && !document.body.classList.contains("setup"))
     document.querySelector('#tabs button[data-tab="dongle"]').click();  // the only tab in setup mode
   document.body.classList.toggle("setup", setup);
-  $("setupbanner").classList.toggle("hidden", !setup);
+  const acc = s.access || {}, nopw = !!acc.password_missing;
+  document.body.classList.toggle("nopw", nopw);
+  $("setupbanner").classList.toggle("hidden", !setup || nopw);
+  $("pwbanner").classList.toggle("hidden", !nopw);
+  $("nologinbanner").classList.toggle("hidden", !acc.managed || acc.login || nopw);
+  document.querySelectorAll(".pwlogin").forEach(el => el.classList.toggle("hidden", !acc.managed));
+  document.querySelectorAll(".pwhotspot").forEach(el => el.classList.toggle("hidden", !!acc.managed));
+  $("apreset").classList.toggle("hidden", !!acc.managed);
+  $("pwtitle").textContent = nopw ? "Choose a password" : acc.managed ? "Password" : "Hotspot";
+  $("apsave").textContent = acc.managed && acc.login ? "Change password" : "Set password";
   $("wificard").classList.toggle("hidden", !w);
   const hs = s.hotspot || {};
-  $("hspw").textContent = hs.own_password ? "own password: full PSU access over the hotspot"
+  $("hspw").textContent = acc.managed ? (acc.login ? "set: login on" : hs.own_password ? "set for the hotspot only, no login" : "not set")
+    : hs.own_password ? "own password: full PSU access over the hotspot"
     : "default (ridenpsu): WiFi setup only";
   $("hsactive").textContent = hs.active ? "on" : "off (the dongle is on a network)";
   if (w) {
@@ -953,7 +981,8 @@ async function poll() {
   polling = true;
   try {
     const r = await fetchT("api/state", {cache: "no-store"}, 5000);
-    if (r.status === 401) { $("conn").textContent = "login required"; return; }
+    // The password was set or changed: the browser asks for it when it loads the page (once, not at every poll).
+    if (r.status === 401) { $("conn").textContent = "login required"; location.reload(); return; }
     const s = await r.json();
     // The dongle restarted (new boot id, e.g. after an update): reload, so the page comes
     // from the running firmware and shows fresh state. History is saved on pagehide.
@@ -1151,7 +1180,7 @@ $("rebootbtn").onclick = async () => {
 // After a reset the dongle is off this network, so the page can't come back by itself: say where it went.
 let resetHint = "";
 $("resetbtn").onclick = async () => {
-  if (!S || !confirm("Factory reset: erase the WiFi network, the Home Assistant key, the hotspot password and all dongle settings?\n\n" +
+  if (!S || !confirm("Factory reset: erase the WiFi network, the Home Assistant key, the password and all dongle settings?\n\n" +
       "The dongle leaves this network and has to be set up again, also in Home Assistant. The PSU's output doesn't change.")) return;
   const hint = 'Factory reset done. Set the dongle up again: join its hotspot "Riden PSU Setup ' + S.dongle.name.slice(-6) +
     '" (password ridenpsu).';
@@ -1160,11 +1189,23 @@ $("resetbtn").onclick = async () => {
 
 $("apsave").onclick = async () => {
   const pw = $("appsk").value;
-  if (pw.length < 8 || pw.length > 63) { toast("The hotspot password must be 8 to 63 characters"); return; }
+  if (pw.length < 8 || pw.length > 63) { toast("The password must be 8 to 63 characters"); return; }
+  if (pw !== $("appsk2").value) { toast("The two passwords differ"); return; }
   if (pw === "ridenpsu") { toast("Choose a password other than ridenpsu"); return; }
-  if (!confirm("Set this hotspot password? With it, anyone who knows it can use the PSU over the hotspot. The dongle restarts.")) return;
-  if (await post("wifi", {ap_password: pw})) { $("appsk").value = ""; toast("Saved — the dongle restarts", true); }
+  const login = S && S.access && S.access.managed;
+  if (!confirm(login ? "Set this password? The dongle restarts, then asks for it: user name admin."
+      : "Set this hotspot password? With it, anyone who knows it can use the PSU over the hotspot. The dongle restarts.")) return;
+  if (await post("wifi", {ap_password: pw})) {
+    $("appsk").value = $("appsk2").value = "";
+    toast(login ? "Saved — the dongle restarts. Log in as admin with the new password" : "Saved — the dongle restarts", true);
+  }
 };
+$("pwgo").onclick = () => {
+  document.querySelector('#tabs button[data-tab="dongle"]').click();
+  $("hotspotcard").scrollIntoView({block: "center"});
+  $("appsk").focus({preventScroll: true});
+};
+$("hapairopen").onclick = async () => { if (await post("ha-pairing", {})) toast("Home Assistant can pair for the next 10 minutes", true); };
 $("apreset").onclick = async () => {
   if (!confirm("Back to the default hotspot password ridenpsu (WiFi setup only, no PSU access)? The dongle restarts.")) return;
   if (await post("wifi", {ap_password_reset: 1})) toast("Saved — the dongle restarts", true);

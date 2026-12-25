@@ -4,6 +4,17 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
 
 ## Unreleased
 
+- **A password of your own.** One password, chosen on the web page (Dongle tab), is now the login for the page, the
+  REST API and MCP (user name `admin`) and the password of the dongle's hotspot.
+  - New dongles, and those after a factory reset, can't use the PSU until it is set. The published password
+    `ridenpsu` is only for the first setup.
+  - Dongles already in use keep working after the update and show a reminder. Once you set the password, scripts and
+    AI assistants need the login too ([Password](docs/setup.md#password)).
+  - It can be changed, but only a factory reset removes it. Your own builds can leave it out
+    (`riden_web: require_password`).
+- **Home Assistant pairing can be closed.** With a password set, a dongle that isn't paired yet refuses the Home
+  Assistant connection, which let anyone on the network past the login. Allow pairing for 10 minutes on the Dongle tab;
+  setting the password opens it as well. Paired dongles are not affected.
 - Hardware: the [Super Mini carrier v1.1](hardware/README.md), a PCB that turns an ESP32-S3 Super Mini into a
   plug-in dongle, with KiCad and JLCPCB files. No change to the firmware.
 - Super Mini carrier v1.2 (not made yet): 1206 PTC fuse instead of 0805, notice and default WiFi password on

@@ -13,8 +13,7 @@ software:
 
 Both run on the dongle itself: no extra server, no cloud. Both are also at `/psu/api/v1/` and
 `/psu/mcp`. In setup mode (the dongle's hotspot with the public password `ridenpsu`, see
-[Hotspot](setup.md#hotspot)) both answer 403: they work over the hotspot only with an own hotspot
-password.
+[Hotspot](setup.md#hotspot), or a new dongle without a password) both answer 403.
 
 **AI agents:** give one the dongle's address (`http://riden-xxxxxx.local/`). The page points it to
 `/llms.txt` ([llmstxt.org](https://llmstxt.org)), which explains the MCP server, the REST API and
@@ -27,9 +26,10 @@ Integrations should use v1. Its names and units stay the same within version 1.
 
 ## Security
 
-- **Login:** with `username`/`password` under `riden_web:`, every page and both interfaces
-  require HTTP Basic auth (`curl -u admin:secret …`, `Authorization: Basic …`). The release
-  firmware has no login, so **anyone on your network can control the PSU**, as with the web page.
+- **Login:** every page and both interfaces need HTTP Basic auth with the user name `admin` and the
+  dongle's [password](setup.md#password) (`curl -u admin:secret …`, `Authorization: Basic …`); without
+  it they answer 401. A dongle updated from version 2.5.3 or older has no login until you set a password:
+  until then **anyone on your network can control the PSU**. The examples below leave the login out.
 - **Browsers:** a web page from another site can't use the API or MCP. ESPHome refuses
   cross-site requests. The dongle also refuses browser requests that don't address it by its own
   name (`riden-xxxxxx`, `riden-xxxxxx.local`) or IP address. That blocks DNS rebinding. Clients
@@ -174,10 +174,8 @@ clients both work.
 **Claude Code** (and other clients that take an HTTP MCP URL):
 
 ```sh
-claude mcp add --transport http riden http://riden-xxxxxx.local/mcp
-# with a login on the dongle:
 claude mcp add --transport http riden http://riden-xxxxxx.local/mcp \
-  --header "Authorization: Basic $(printf admin:secret | base64)"
+  --header "Authorization: Basic $(printf 'admin:secret' | base64 -w0)"
 ```
 
 **Clients that only start local (stdio) servers**, such as Claude Desktop's config file: use the

@@ -27,6 +27,7 @@ logger:
 
 api:
   port: 16053
+  encryption: {}
 
 # The end-to-end test updates the firmware over OTA (host builds re-exec themselves).
 ota:
@@ -111,6 +112,8 @@ switch:
 
 riden_web:
   port: 18080
+  # The test starts it as a dongle already in use (RIDEN_TEST_IN_USE) and, for the login, as a new one.
+  require_password: true
   board: Test Board
   rgb_led: true
   update_id: firmware_update
