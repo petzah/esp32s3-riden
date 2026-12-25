@@ -272,6 +272,7 @@ inline std::string render_info(const Snapshot &s, const DongleInfo &d, const Mcp
     j.string(d.ip.c_str());
   }
   write_memory(j, d);
+  write_hardware(j, d.hardware != nullptr ? *d.hardware : HardwareInfo{});
   j.end_object();
   j.key("mcp");
   j.begin_object();

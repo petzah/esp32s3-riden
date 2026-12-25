@@ -16,6 +16,9 @@
 #include "esphome/components/ota/ota_backend.h"
 #endif
 
+#ifdef USE_TEXT_SENSOR
+#include "esphome/components/text_sensor/text_sensor.h"
+#endif
 #include "history.h"
 #include "log_buffer.h"
 #include "riden_api_v1.h"
@@ -111,6 +114,11 @@ class RidenWeb : public Component,
   }
   // The board this firmware is built for, e.g. "ESP32-S3 Super Mini".
   void set_board(const char *board) { this->board_ = board; }
+#ifdef USE_TEXT_SENSOR
+  void set_board_text_sensor(text_sensor::TextSensor *sensor) { this->board_text_sensor_ = sensor; }
+  void set_chip_text_sensor(text_sensor::TextSensor *sensor) { this->chip_text_sensor_ = sensor; }
+  void set_flash_text_sensor(text_sensor::TextSensor *sensor) { this->flash_text_sensor_ = sensor; }
+#endif
   // RAM history: one averaged sample every `interval_ms`, `samples` kept (0 = off).
   void set_history(uint32_t interval_ms, size_t samples) {
     this->history_interval_ms_ = interval_ms;
@@ -167,6 +175,7 @@ class RidenWeb : public Component,
   void dongle_info_(DongleInfo &info);
   void execute_(const Command &command);
   void refresh_firmware_();
+  void init_hardware_();
   void init_history_();
   void record_history_();
   HistoryView history_view_() const;  // hold history_mutex_ while using it
@@ -182,6 +191,12 @@ class RidenWeb : public Component,
   size_t index_size_{0};
   uint16_t port_{80};
   const char *board_{""};
+  HardwareInfo hardware_;  // written once in setup(), before any request
+#ifdef USE_TEXT_SENSOR
+  text_sensor::TextSensor *board_text_sensor_{nullptr};
+  text_sensor::TextSensor *chip_text_sensor_{nullptr};
+  text_sensor::TextSensor *flash_text_sensor_{nullptr};
+#endif
   uint32_t boot_id_{0};  // random, picked in setup()
   McpConfig mcp_;
   char hotspot_password_[64]{};  // "" = the public setup password

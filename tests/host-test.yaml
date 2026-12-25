@@ -4,9 +4,6 @@ esphome:
   name: riden-host-test
   on_boot:
     then:
-      - text_sensor.template.publish:
-          id: dongle_board
-          state: Test Board
       # Setup mode checks the PSU every 60 s; the test can't wait that long.
       - lambda: id(psu).set_setup_check_interval(3);
   project:
@@ -84,10 +81,10 @@ binary_sensor:
     battery_mode: {name: Battery Mode}
 
 text_sensor:
-  - platform: template
-    id: dongle_board
-    name: Dongle Board
-    update_interval: never
+  - platform: riden_web
+    board: {name: Dongle Board}
+    chip: {name: Dongle Chip}
+    flash: {name: Dongle Flash}
   - platform: riden
     status: {name: Status}
     model: {name: Model}

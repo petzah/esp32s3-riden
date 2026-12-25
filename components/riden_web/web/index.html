@@ -226,7 +226,6 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
       <h2>Status</h2>
       <dl>
         <dt>Dongle firmware</dt><dd id="dversion">–</dd>
-        <dt>Dongle board</dt><dd id="dboard">–</dd>
         <dt>Model</dt><dd id="model">–</dd>
         <dt>PSU firmware</dt><dd id="fw">–</dd>
         <dt>Serial Number</dt><dd id="serial">–</dd>
@@ -300,6 +299,12 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         is connected. With a check on, it reads the PSU once per interval: <b>PSU Connected</b>, model and serial stay
         up to date, readings stay paused. <span class="warn">Each check locks the PSU keypad for about 3 s.</span>
         Also available in Home Assistant as <b>Released Check</b>. Stored on the dongle.</p>
+    </section>
+    <section class="card psuonly">
+      <h2>Dongle hardware</h2>
+      <dl id="hw">
+        <dt>Board</dt><dd id="dboard" title="The board this firmware was built for">–</dd>
+      </dl>
     </section>
   </div>
 </main>
@@ -499,6 +504,7 @@ function render(s) {
   $("rtt").textContent = l.response_ms ? l.response_ms.toFixed(1) + " ms average" : "–";
   $("dname").textContent = s.dongle.name;
   $("dboard").textContent = s.dongle.board || "–";
+  if ($("hw").clientWidth) loadHardware();
   $("dmac").textContent = s.dongle.mac || "–";
   $("esphome").textContent = s.dongle.esphome;
   const ver = s.dongle.version;
@@ -867,6 +873,28 @@ function niceMax(v) {
 }
 
 let polling = false;
+// The Dongle hardware card: these facts don't change, so they are fetched once.
+let hwLoaded = false;
+async function loadHardware() {
+  if (hwLoaded || !S || S.setup_mode) return;
+  hwLoaded = true;
+  try {
+    const r = await fetchT("api/v1/info", {cache: "no-store"}, 10000);
+    if (!r.ok) throw r.status;
+    const {chip: c, flash: f, psram: p} = (await r.json()).dongle, mb = b => b / 1048576 + " MB";
+    const rows = c ? [["Chip", c.name], ["Revision", c.revision], ["CPU", c.cores + (c.cores > 1 ? " cores, " : " core, ") + c.cpu_mhz + " MHz"],
+      ["Crystal", c.crystal_mhz + " MHz"], ["Features", c.features.join(", ")]] : [];
+    if (f) rows.push(["Flash", mb(f.size) + (f.embedded ? ", in the chip" : ", separate chip")],
+      ["Flash maker", (f.manufacturer || "unknown") + " (ID " + f.manufacturer_id + ", device " + f.device_id + ")"],
+      ["Flash mode", f.mode + ", " + f.mhz + " MHz"]);
+    if (c) rows.push(["PSRAM", p ? mb(p.size) + (p.vendor ? " (" + p.vendor + ")" : "") : "none in the chip"]);
+    for (const [k, v] of rows) {
+      const dt = document.createElement("dt"), dd = document.createElement("dd");
+      dt.textContent = k; dd.textContent = v; $("hw").append(dt, dd);
+    }
+  } catch (e) { setTimeout(() => { hwLoaded = false; }, 5000); }
+}
+
 let booted = null;  // the dongle's boot id at the last poll
 async function poll() {
   if (polling) return;

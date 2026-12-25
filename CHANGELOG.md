@@ -10,8 +10,11 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
   Setting: `riden_web: history: aggregate:`.
 - REST API: `GET history?aggregate=1` returns these rows. MCP: `get_history` now really reaches back up to
   24 hours (before: 2).
-- The board the firmware was built for (e.g. ESP32-S3 Super Mini, XIAO ESP32C6) is shown in Home Assistant
-  (diagnostic entity **Dongle Board**), in the web page's Dongle tab and as `board` in the REST API's `info`.
+- The dongle's own hardware: Home Assistant gets the diagnostic entities **Dongle Board** (the board the
+  firmware was built for), **Dongle Chip** (type, package, revision) and **Dongle Flash** (size, maker). The
+  web page has a **Dongle hardware** card in the Dongle tab with the details esptool shows: revision, cores,
+  clock, crystal, features, flash maker, ids and mode, PSRAM. REST API: `board`, `chip`, `flash` and `psram`
+  in `info`.
 
 ## 2.4.6 – 2026-12-24
 

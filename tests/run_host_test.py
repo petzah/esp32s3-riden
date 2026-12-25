@@ -756,6 +756,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
             and state()["dongle"]["mac"] == info["dongle"]["mac"], f"MAC address in info and state ({info['dongle']['mac']})")
     c.check(info["dongle"]["board"] == state()["dongle"]["board"] == "Test Board", "board name in info and state")
     await expect("Dongle Board", eq("Test Board"), "board name in Home Assistant")
+    c.check(all(info["dongle"][k] is None for k in ("chip", "flash", "psram")), "chip, flash and PSRAM: null on the host build")
     c.check(info["dongle"]["memory"] is None and state()["dongle"]["memory"] is None, "memory: null on the host build")
     c.check(info["mcp"] == {"enabled": True, "read_only": False, "max_voltage": 24.0, "max_current": 5.0},
             f"GET info: MCP on, capped at 24 V / 5 A ({info['mcp']})")

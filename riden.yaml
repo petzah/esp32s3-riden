@@ -51,18 +51,14 @@ esphome:
     name: "petzah.esp32s3-riden"
     version: ${version}
   on_boot:
-    - then:
-        - text_sensor.template.publish:
-            id: dongle_board
-            state: ${board_name}
     # Before WiFi starts: name the setup hotspot "Riden PSU Setup a1b2c3" (same suffix as the hostname).
-    - priority: 300
-      then:
-        - lambda: |-
-            const std::string name(App.get_name().c_str());
-            auto ap = wifi::global_wifi_component->get_ap();
-            ap.set_ssid(std::string("${friendly_name} Setup ") + name.substr(name.size() >= 6 ? name.size() - 6 : 0));
-            wifi::global_wifi_component->set_ap(ap);
+    priority: 300
+    then:
+      - lambda: |-
+          const std::string name(App.get_name().c_str());
+          auto ap = wifi::global_wifi_component->get_ap();
+          ap.set_ssid(std::string("${friendly_name} Setup ") + name.substr(name.size() >= 6 ? name.size() - 6 : 0));
+          wifi::global_wifi_component->set_ap(ap);
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -278,13 +274,14 @@ text_sensor:
     serial_number:
       name: Serial Number
 
-  # The board the firmware was built for (published at boot, see on_boot).
-  - platform: template
-    id: dongle_board
-    name: Dongle Board
-    icon: mdi:chip
-    entity_category: diagnostic
-    update_interval: never
+  # The dongle itself: the board this firmware is for, and what the hardware reports.
+  - platform: riden_web
+    board:
+      name: Dongle Board
+    chip:
+      name: Dongle Chip
+    flash:
+      name: Dongle Flash
 
   - platform: wifi_info
     ip_address:

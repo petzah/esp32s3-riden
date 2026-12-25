@@ -393,6 +393,45 @@ int main(int argc, char **argv) {
     DongleInfo named = info;
     named.board = "XIAO ESP32C6";
     CHECK(render_state(s, named, FirmwareInfo{}).find("\"board\":\"XIAO ESP32C6\"") != std::string::npos);
+    // Chip and flash: as esptool shows them.
+    HardwareInfo hw;
+    CHECK(chip_summary(hw).empty() && flash_summary(hw).empty());
+    JsonWriter none;
+    none.begin_object();
+    write_hardware(none, hw);
+    none.end_object();
+    CHECK(none.str() == "{\"chip\":null,\"flash\":null,\"psram\":null}");
+    hw.chip = "ESP32-S3 (QFN56)";
+    hw.revision = "v0.2";
+    hw.features = {"Wi-Fi", "BT 5 (LE)"};
+    hw.cores = 2;
+    hw.cpu_mhz = 240;
+    hw.crystal_mhz = 40;
+    hw.flash_size = 4 << 20;
+    hw.flash_id = 0x464016;
+    hw.flash_embedded = true;
+    hw.flash_mode = "DIO";
+    hw.flash_mhz = 80;
+    hw.psram_size = 2 << 20;
+    hw.psram_vendor = "AP_3v3";
+    CHECK(chip_summary(hw) == "ESP32-S3 (QFN56) v0.2" && flash_summary(hw) == "4 MB XMC (embedded)");
+    JsonWriter full;
+    full.begin_object();
+    write_hardware(full, hw);
+    full.end_object();
+    CHECK(full.str() ==
+          "{\"chip\":{\"name\":\"ESP32-S3 (QFN56)\",\"revision\":\"v0.2\",\"cores\":2,\"cpu_mhz\":240,"
+          "\"crystal_mhz\":40,\"features\":[\"Wi-Fi\",\"BT 5 (LE)\"]},"
+          "\"flash\":{\"size\":4194304,\"manufacturer\":\"XMC\",\"manufacturer_id\":\"46\",\"device_id\":\"4016\","
+          "\"embedded\":true,\"mode\":\"DIO\",\"mhz\":80},\"psram\":{\"size\":2097152,\"vendor\":\"AP_3v3\"}}");
+    hw.flash_id = 0x010005;  // an unknown maker, small numbers keep their zeros
+    hw.flash_embedded = false;
+    CHECK(flash_summary(hw) == "4 MB (external)");
+    JsonWriter odd;
+    odd.begin_object();
+    write_hardware(odd, hw);
+    odd.end_object();
+    CHECK(odd.str().find("\"manufacturer\":\"\",\"manufacturer_id\":\"01\",\"device_id\":\"0005\"") != std::string::npos);
     DongleInfo mem = info;
     mem.heap_total = 300000, mem.heap_free = 150000, mem.heap_min_free = 120000, mem.heap_largest_block = 90000;
     CHECK(render_state(s, mem).find("\"memory\":{\"total\":300000,\"free\":150000,\"min_free\":120000,"

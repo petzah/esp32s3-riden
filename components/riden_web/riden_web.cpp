@@ -76,6 +76,7 @@ void RidenWeb::dongle_info_(DongleInfo &info) {
   info.name = App.get_name().c_str();
   info.esphome_version = ESPHOME_VERSION;
   info.board = this->board_;
+  info.hardware = &this->hardware_;
 #ifdef ESPHOME_PROJECT_VERSION
   info.project_name = ESPHOME_PROJECT_NAME;
   info.project_version = ESPHOME_PROJECT_VERSION;
@@ -576,6 +577,19 @@ void RidenWeb::on_ota_global_state(ota::OTAState state, float progress, uint8_t 
 }
 #endif
 
+void RidenWeb::init_hardware_() {
+  read_hardware_info(this->hardware_);
+#ifdef USE_TEXT_SENSOR
+  auto publish = [](text_sensor::TextSensor *sensor, const std::string &text) {
+    if (sensor != nullptr && !text.empty())
+      sensor->publish_state(text);
+  };
+  publish(this->board_text_sensor_, this->board_);
+  publish(this->chip_text_sensor_, chip_summary(this->hardware_));
+  publish(this->flash_text_sensor_, flash_summary(this->hardware_));
+#endif
+}
+
 void RidenWeb::init_history_() {
   if (this->history_interval_ms_ == 0 || this->history_samples_ == 0)
     return;
@@ -727,11 +741,13 @@ void RidenWeb::dump_config() {
   ESP_LOGCONFIG(TAG,
                 "Riden web UI:\n"
                 "  Board: %s\n"
+                "  Chip: %s, flash: %s\n"
                 "  Path: %s/ (also %s/)\n"
                 "  Authentication: %s\n"
                 "  History (RAM): %u samples, every %" PRIu32 " ms\n"
                 "  Aggregates (RAM): %u samples, every %" PRIu32 " ms",
-                this->board_[0] != 0 ? this->board_ : "not set", this->base_path_.c_str(), ALIAS_PATH, this->username_ != nullptr ? "yes" : "no",
+                this->board_[0] != 0 ? this->board_ : "not set",
+                chip_summary(this->hardware_).c_str(), flash_summary(this->hardware_).c_str(), this->base_path_.c_str(), ALIAS_PATH, this->username_ != nullptr ? "yes" : "no",
                 unsigned(this->history_.capacity()), this->history_interval_ms_,
                 unsigned(this->aggregates_.capacity()), this->aggregate_interval_ms_);
 #ifdef USE_HOST
@@ -881,6 +897,7 @@ class RidenWebHandler : public AsyncWebHandler {
 
 void RidenWeb::setup() {
   this->boot_id_ = random_uint32() & 0x7FFFFFFF;  // fits a JSON number on every client
+  this->init_hardware_();
   this->init_history_();
 #ifdef USE_OTA_STATE_LISTENER
   ota::get_global_ota_callback()->add_global_state_listener(this);
@@ -923,6 +940,7 @@ void RidenWeb::setup() {
 
 void RidenWeb::setup() {
   this->boot_id_ = random_uint32() & 0x7FFFFFFF;  // fits a JSON number on every client
+  this->init_hardware_();
   this->init_history_();
 #ifdef USE_OTA_STATE_LISTENER
   ota::get_global_ota_callback()->add_global_state_listener(this);

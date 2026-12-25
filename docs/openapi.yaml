@@ -105,6 +105,32 @@ components:
             name: {type: string}
             board: {type: [string, "null"], examples: ["ESP32-S3 Super Mini"], description: "The board this firmware was built for"}
             mac: {type: string, examples: ["AA:BB:CC:DD:EE:FF"]}
+            chip:
+              description: Read from the chip, as esptool shows it
+              type: [object, "null"]
+              properties:
+                name: {type: string, examples: ["ESP32-S3 (QFN56)"]}
+                revision: {type: string, examples: ["v0.2"]}
+                cores: {type: integer}
+                cpu_mhz: {type: integer}
+                crystal_mhz: {type: integer}
+                features: {type: array, items: {type: string}}
+            flash:
+              type: [object, "null"]
+              properties:
+                size: {type: integer, description: Bytes}
+                manufacturer: {type: string, description: "Empty if the id isn't known"}
+                manufacturer_id: {type: string, examples: ["46"], description: JEDEC id (hex)}
+                device_id: {type: string, examples: ["4016"], description: Hex}
+                embedded: {type: boolean, description: "In the ESP32's own package"}
+                mode: {type: string, examples: [DIO]}
+                mhz: {type: integer}
+            psram:
+              description: PSRAM in the ESP32's package; null if there is none (the firmware doesn't use it)
+              type: [object, "null"]
+              properties:
+                size: {type: integer, description: Bytes}
+                vendor: {type: string, examples: [AP_3v3]}
             version: {type: string}
             esphome: {type: string}
             uptime_s: {type: integer}
