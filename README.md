@@ -155,6 +155,12 @@ expose the dongle to the internet: use a VPN for remote access.
 | [Development](docs/development.md) | Register map, tests, how releases are made |
 | [Changelog](CHANGELOG.md) | What changed in each release |
 
+## License
+
+This project's source code is under the [MIT License](LICENSE). The built firmware files also contain
+[ESPHome](https://github.com/esphome/esphome/blob/dev/LICENSE)'s C++ code, which is under the GPLv3, so
+the GPLv3 applies when you pass those files on. See also the [Disclaimer](#disclaimer).
+
 ## Credits
 
 - [wildekek/rdtech-esphome](https://github.com/wildekek/rdtech-esphome): the ESPHome entity layout
