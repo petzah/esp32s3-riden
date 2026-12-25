@@ -6,7 +6,9 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
 
 - **M0, the PSU's manual setting, is shown like the presets.** The PSU goes back to it whenever it is turned
   on. The Control tab says "M0 (manual)" instead of "–", and the Presets tab has a row for it with a Recall
-  button. REST API and MCP: `presets` ends with M0 as slot 0, and slot 0 can be recalled (not saved).
+  button. Recalling M0 loads its stored values; the output goes off unless "Keep output on at recall" is set,
+  as with the other presets. REST API and MCP: `presets` ends with M0 as slot 0, and slot 0 can be recalled
+  (not saved).
 - Home Assistant: the Preset select has the new option **M0**. Before, it kept showing the last recalled preset
   after the PSU had gone back to M0.
 - The Presets tab fits on phones: it was wider than the screen and cut off the OVP and OCP values.

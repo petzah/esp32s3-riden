@@ -421,10 +421,10 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
   }
   j.end_array();
   j.key("m0");  // the manual setting, in the same form
-  if (has(s, riden::m0_register(s.regs, s.valid, 0)) && has(s, reg::OCP)) {
+  if (has(s, reg::M0_V) && has(s, reg::OCP)) {
     j.begin_array();
     for (uint8_t k = 0; k < 4; k++)
-      j.number(s.regs[riden::m0_register(s.regs, s.valid, k)] / (k % 2 == 0 ? m.v_div : i_div), k % 2 == 0 ? vd : id);
+      j.number(s.regs[reg::M0_V + k] / (k % 2 == 0 ? m.v_div : i_div), k % 2 == 0 ? vd : id);
     j.end_array();
   } else {
     j.null();
@@ -689,6 +689,16 @@ inline bool parse_set(const ParamGetter &get, const Snapshot &s, std::vector<Com
     if (!parse_uint(text, v) || v < p.min || v > p.max) {
       error = fmt("%s must be between %u and %u", p.name, unsigned(p.min), unsigned(p.max));
       return false;
+    }
+    if (p.reg == reg::PRESET) {
+      const auto writes = riden::recall_writes(s.regs, s.valid, uint8_t(v));
+      if (writes.empty()) {
+        error = "M0 has not been read yet; try again in a few seconds";
+        return false;
+      }
+      for (const auto &w : writes)
+        cmds.push_back({Command::WRITE, w.reg, w.values});
+      continue;
     }
     cmds.push_back({Command::WRITE, p.reg, {uint16_t(v)}});
   }

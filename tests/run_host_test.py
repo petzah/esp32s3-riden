@@ -302,8 +302,13 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     await expect("Voltage Setpoint", approx(5.0), "preset recall changed voltage setpoint")
     client.select_command(by_name["Preset"].key, "M0")
     await expect("Preset", eq("M0"), "back to preset M0")
+    await expect("Voltage Setpoint", approx(12.0), "M0's own voltage loaded")
+    await expect("Current Setpoint", approx(5.0), "M0's own current loaded")
+    await expect("Output", eq(False), "output off after the recall of M0")
     client.select_command(by_name["Preset"].key, "M3")
     await expect("Voltage Setpoint", approx(5.0), "and M3 again")
+    client.switch_command(by_name["Output"].key, True)
+    await expect("Output", eq(True), "output on again")
 
     print("OVP trip:")
     client.number_command(by_name["OVP Limit"].key, 3.0)

@@ -135,9 +135,30 @@ int main(int argc, char **argv) {
   CHECK(cmds.size() == 4 && cmds[0].reg == 18 && cmds[0].values[0] == 1 && cmds[1].reg == 69 &&
         cmds[1].values[0] == 0);
   CHECK(!parse_set(params({{"output", "2"}}), s, cmds, err));
-  cmds.clear();
-  CHECK(parse_set(params({{"recall", "0"}}), s, cmds, err) && cmds.size() == 1 && cmds[0].reg == reg::PRESET &&
-        cmds[0].values[0] == 0);  // back to M0
+  {  // Back to M0: the PSU only changes the number, so M0's own values are written too.
+    riden::Snapshot m = s;
+    auto put = [&](uint16_t r, uint16_t v) { m.regs[r] = v; m.valid[r] = true; };
+    put(reg::V_SET, 330);
+    put(reg::M0_V, 2468);
+    put(reg::M0_I, 500);
+    put(reg::OVP, 6200);
+    put(reg::OCP, 3020);
+    put(reg::TAKE_OUT, 0);
+    cmds.clear();
+    CHECK(parse_set(params({{"recall", "0"}}), m, cmds, err) && cmds.size() == 4);
+    CHECK(cmds[0].reg == reg::OUTPUT && cmds[0].values[0] == 0);  // off first, as at any recall
+    CHECK(cmds[1].reg == reg::PRESET && cmds[1].values[0] == 0);
+    CHECK(cmds[2].reg == reg::OVP && cmds[2].values == std::vector<uint16_t>({6200, 3020}));
+    CHECK(cmds[3].reg == reg::V_SET && cmds[3].values == std::vector<uint16_t>({2468, 500}));
+    put(reg::TAKE_OUT, 1);  // keep the output on; falling voltage: setpoints before the limits
+    put(reg::V_SET, 3000);
+    cmds.clear();
+    CHECK(parse_set(params({{"recall", "0"}}), m, cmds, err) && cmds.size() == 3);
+    CHECK(cmds[0].reg == reg::PRESET && cmds[1].reg == reg::V_SET && cmds[2].reg == reg::OVP);
+    m.valid[reg::M0_V] = false;  // not read yet
+    cmds.clear();
+    CHECK(!parse_set(params({{"recall", "0"}}), m, cmds, err) && cmds.empty());
+  }
   CHECK(!parse_set(params({{"recall", "10"}}), s, cmds, err));
   CHECK(!parse_set(params({{"bogus", "1"}}), s, cmds, err));
 

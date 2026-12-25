@@ -109,6 +109,8 @@ class Riden : public PollingComponent,
   // Queue a register write. Writes are sent before any pending poll.
   void write_register(uint16_t reg, uint16_t value);
   void write_registers(uint16_t start, const std::vector<uint16_t> &values);
+  // Make preset n (0..9, 0 = M0, the manual setting) active.
+  void recall_preset(uint8_t n);
   // Write a physical value (V, A, raw) using the detected model scaling.
   bool write_scaled(uint16_t reg, Scale scale, float value);
   // Register holding the OVP (false) / OCP (true) limit in force (see active_protection_register).

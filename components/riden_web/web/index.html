@@ -194,8 +194,8 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
     </table>
     <p class="note">“Recall” loads a preset into the active setpoints. Whether the output stays on is controlled by
       <em>Keep output on at recall</em> under Settings.</p>
-    <p class="note"><b>M0</b> is the manual setting: what you set on the PSU's keypad or in the Control tab. The PSU
-      goes back to it whenever it is turned on.</p>
+    <p class="note"><b>M0</b> is the manual setting made on the PSU's keypad; the PSU goes back to it whenever it is
+      turned on. A voltage or current set in the Control tab applies at once but isn't stored in M0.</p>
   </section>
 </main>
 
@@ -590,10 +590,10 @@ function renderPresets(s) {
       body.appendChild(tr);
     }
   }
-  const m0 = body.firstElementChild, live = s.output.preset === 0;
-  m0.classList.toggle("active", live);
+  const m0 = body.firstElementChild;
+  m0.classList.toggle("active", s.output.preset === 0);
   for (let k = 0; k < 4; k++) m0.children[k + 1].textContent = fmt(s.m0 ? s.m0[k] : null, k % 2 === 0 ? vd : id);
-  m0.querySelector("button").disabled = !s.online || !s.m0 || live;
+  m0.querySelector("button").disabled = !s.online || !s.m0;
   [...body.children].slice(1).forEach((tr, idx) => {
     const p = s.presets[idx];
     tr.classList.toggle("active", s.output.preset === idx + 1);

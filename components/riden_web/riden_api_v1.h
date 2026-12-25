@@ -178,10 +178,7 @@ inline void write_presets(JsonWriter &j, const Snapshot &s) {
   for (uint8_t slot = 1; slot <= riden::NUM_PRESETS + 1; slot++) {
     const uint8_t n = slot <= riden::NUM_PRESETS ? slot : 0;
     const uint16_t base = riden::preset_register(n);
-    uint16_t regs[4];
-    for (uint8_t k = 0; k < 4; k++)
-      regs[k] = n == 0 ? riden::m0_register(s.regs, s.valid, k) : base + k;
-    const bool known = s.model_detected && has(s, regs[0]) && has(s, regs[3]);
+    const bool known = s.model_detected && has(s, base) && has(s, base + 3);
     j.begin_object();
     j.key("slot");
     j.integer(n);
@@ -189,7 +186,7 @@ inline void write_presets(JsonWriter &j, const Snapshot &s) {
     for (int k = 0; k < 4; k++) {
       j.key(names[k]);
       if (known) {
-        j.number(s.regs[regs[k]] / (k % 2 == 0 ? m.v_div : i_div), k % 2 == 0 ? vd : id);
+        j.number(s.regs[base + k] / (k % 2 == 0 ? m.v_div : i_div), k % 2 == 0 ? vd : id);
       } else {
         j.null();
       }
@@ -490,7 +487,7 @@ inline int write(const std::string &route, const JsonValue *json, const ParamGet
       return 404;
     }
     if (number > riden::NUM_PRESETS || (number == 0 && action != "recall")) {
-      error = number == 0 ? "M0 is the manual setting: change it with POST output" : "preset slot must be between 1 and 9";
+      error = number == 0 ? "M0 is the manual setting: it is stored by the PSU's keypad" : "preset slot must be between 1 and 9";
       return 404;
     }
     if (action == "recall") {

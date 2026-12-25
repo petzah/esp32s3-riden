@@ -122,9 +122,8 @@ class Psu:
             print(f"[sim] write reg {start} = {value}", flush=True)
             self.r[start] = value
             self.wrote(start, 1)
-            if self.r[19] == 0 and start in (8, 9):  # M0 is the manual setting
-                self.r[72 + start] = value
-            if start == 19 and 0 <= value <= 9:  # recall preset Mn
+            # Like fw 1.47: 19 = 0 (M0) only changes the number, and 8/9 never change 80/81.
+            if start == 19 and 1 <= value <= 9:  # recall preset Mn
                 base = 80 + 4 * value
                 self.r[8], self.r[9] = self.r[base] or 500, self.r[base + 1] or 100
                 self.active_ovp, self.active_ocp = self.r[base + 2], self.r[base + 3]

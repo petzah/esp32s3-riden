@@ -69,7 +69,7 @@ static const uint16_t BLOCK_PRESET_A_START = 84, BLOCK_PRESET_A_COUNT = 20;  // 
 static const uint16_t BLOCK_PRESET_B_START = 104, BLOCK_PRESET_B_COUNT = 16;  // M6..M9
 
 static const uint16_t REGISTER_CACHE_SIZE = 120;  // registers 0..119
-static const uint8_t NUM_PRESETS = 9;             // M1..M9 (M0 is the manual setting, see m0_register)
+static const uint8_t NUM_PRESETS = 9;             // M1..M9 (M0 is the manual setting, see recall_writes)
 inline uint16_t preset_register(uint8_t n) { return reg::M0_V + 4 * n; }  // n = 0..9
 
 // Whether two writes (first register, count) must reach the PSU in the order they were requested.
@@ -100,12 +100,34 @@ inline uint16_t active_protection_register(const uint16_t *regs, const bool *val
   return valid[r] ? r : fallback;
 }
 
-// Where to read field k (0 = V, 1 = I, 2 = OVP, 3 = OCP) of M0, the manual setting the PSU starts
-// with. While M0 is active that is the live setpoints; else M0's own copy.
-inline uint16_t m0_register(const uint16_t *regs, const bool *valid, uint8_t k) {
-  if (k < 2 && valid[reg::PRESET] && regs[reg::PRESET] == 0)
-    return k == 0 ? reg::V_SET : reg::I_SET;
-  return reg::M0_V + k;
+// The writes that recall preset n. For M1..M9 the PSU does the rest. M0 is the manual setting, which
+// the PSU starts with: writing 0 to register 19 only changes the number shown, the setpoints stay
+// those of the last preset (verified on an RD6030 with firmware 1.47), so M0's values are written
+// too. As at a recall of M1..M9, the output goes off first unless "keep output on" is set. Limits go
+// before setpoints that rise and after setpoints that fall, so an output left on doesn't trip.
+// Setpoints written to registers 8/9 don't change M0's own V and I (80/81).
+// Empty: M0 hasn't been read yet.
+struct RegisterWrite {
+  uint16_t reg;
+  std::vector<uint16_t> values;
+};
+inline std::vector<RegisterWrite> recall_writes(const uint16_t *regs, const bool *valid, uint8_t n) {
+  if (n != 0)
+    return {{reg::PRESET, {n}}};
+  for (uint16_t r = reg::M0_V; r <= reg::OCP; r++) {
+    if (!valid[r])
+      return {};
+  }
+  std::vector<RegisterWrite> out;
+  if (!valid[reg::TAKE_OUT] || regs[reg::TAKE_OUT] != 1)
+    out.push_back({reg::OUTPUT, {0}});
+  out.push_back({reg::PRESET, {0}});
+  const RegisterWrite setpoints{reg::V_SET, {regs[reg::M0_V], regs[reg::M0_I]}};
+  const RegisterWrite limits{reg::OVP, {regs[reg::OVP], regs[reg::OCP]}};
+  const bool falls = valid[reg::V_SET] && regs[reg::M0_V] < regs[reg::V_SET];
+  out.push_back(falls ? setpoints : limits);
+  out.push_back(falls ? limits : setpoints);
+  return out;
 }
 
 // ---------------------------------------------------------------------------

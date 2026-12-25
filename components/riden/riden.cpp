@@ -279,6 +279,19 @@ void Riden::enqueue_write_(uint16_t start, std::vector<uint16_t> values) {
   this->queue_.insert(this->queue_.begin() + pos, std::move(r));
 }
 
+void Riden::recall_preset(uint8_t n) {
+  const auto writes = recall_writes(this->regs_, this->valid_, n);
+  if (writes.empty())
+    ESP_LOGW(TAG, "M0 has not been read yet, not recalled");
+  for (const auto &w : writes) {
+    if (w.values.size() == 1) {
+      this->write_register(w.reg, w.values[0]);
+    } else {
+      this->write_registers(w.reg, w.values);
+    }
+  }
+}
+
 void Riden::write_register(uint16_t reg, uint16_t value) { this->enqueue_write_(reg, {value}); }
 
 void Riden::write_registers(uint16_t start, const std::vector<uint16_t> &values) {

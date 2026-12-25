@@ -21,7 +21,7 @@ class RidenPresetSelect : public select::Select, public RidenListener, public Pa
   }
 
  protected:
-  void control(size_t index) override { this->parent_->write_register(reg::PRESET, uint16_t(index)); }
+  void control(size_t index) override { this->parent_->recall_preset(uint8_t(index)); }
 };
 
 // How often measurements are reported to Home Assistant. Works without the PSU.
