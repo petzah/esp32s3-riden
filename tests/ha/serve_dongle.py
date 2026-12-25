@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import threading
@@ -43,11 +44,26 @@ async def forward():
         await server.serve_forever()
 
 
+def pairing_key(data):
+    """The record with Home Assistant's key (ESPHome's NOISE_PSK_PREF_HASH). The other settings start
+    from the defaults, but Home Assistant is kept between runs and only connects with this key."""
+    while len(data) >= 5:
+        pref, size = struct.unpack_from("<IB", data)
+        if pref == 88491486:
+            return data[:5 + size]
+        data = data[5 + size:]
+    return b""
+
+
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     for name in ("sim.pid", "device.pid", "latest-release", "latest-release.installed"):
         (WORK / name).unlink(missing_ok=True)
+    prefs = WORK / "prefs" / "riden-host-test.prefs"
+    key = pairing_key(prefs.read_bytes()) if prefs.exists() else b""
     shutil.rmtree(WORK / "prefs", ignore_errors=True)
+    prefs.parent.mkdir()
+    prefs.write_bytes(key)
     tty = WORK / "ttyRIDEN"
     program = host.build(WORK, tty)
     sim = subprocess.Popen([sys.executable, str(host.HERE / "rd6030_sim.py"), str(tty)],

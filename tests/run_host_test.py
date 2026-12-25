@@ -34,6 +34,10 @@ WEB = "http://127.0.0.1:18080"
 LOGIN = {"value": None}  # Authorization header sent with every request, once the login is on
 
 
+def login(password, user="admin"):
+    return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+
+
 def http(method, path, timeout=5, body=None, headers=None):
     """Returns (status, headers, body bytes) without raising on HTTP errors.
 
@@ -660,7 +664,8 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     f = firmware()
     c.check(f["updates"] and f["current"] == "0.0.0-test" and f["latest"] is None,
             f"firmware card enabled, current {f['current']}, nothing checked yet")
-    c.check(not state()["ha"]["encryption"], "no API encryption in the test build")
+    c.check(state()["ha"] == {"encryption": True, "paired": False, "pairing": None},
+            "Home Assistant can pair at any time: no login yet")
     status, _, _ = http("POST", "/api/firmware?install=1")
     c.check(status == 409, "install refused while no newer release is known")
     status, _, _ = http("POST", "/api/firmware?check=1")
@@ -1104,6 +1109,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     http("POST", "/api/set?ha_report=10&released_check=60")
     http("POST", "/api/link?interval=500")
     http("POST", "/api/wifi?ap_password=bench-psu-42")
+    LOGIN["value"] = login("bench-psu-42")  # the login is on from now, until the reset
     await asyncio.sleep(0.5)
 
     def stored():
@@ -1129,6 +1135,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     c.check(gone, "the dongle restarted")
     c.check(sim_log.read_text().count("write") == writes0, "nothing written to the PSU")
     restart_device()
+    LOGIN["value"] = None
     await asyncio.sleep(1.5)
     now = stored()
     c.check(now[0] != 10 and now[1] == 0 and now[2] != 500 and now[3] is False, f"back to the defaults {now}")
@@ -1232,9 +1239,6 @@ async def run_login_tests(sim_log: Path, device) -> int:
                 await client.disconnect(force=True)
             except Exception:  # noqa: BLE001
                 pass
-
-    def login(password, user="admin"):
-        return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
 
     print("New dongle: locked until it has a password:")
     LOGIN["value"] = None

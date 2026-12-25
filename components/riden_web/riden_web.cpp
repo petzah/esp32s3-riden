@@ -257,9 +257,9 @@ void RidenWeb::handle_mcp_(const HttpRequest &request, HttpResponse &response) {
 // in its own function, so their locals never share one frame, and PSU snapshots live on the heap.
 void RidenWeb::handle(const HttpRequest &request, HttpResponse &response) {
   const std::string &sub = request.sub;
-  // Setup mode (the hotspot runs with the public password, or a new dongle has none yet): only the page, its state (without any
-  // PSU data), the WiFi/hotspot settings and a reboot. No factory reset: with the published password
-  // anyone in range could erase a dongle whose network is down for a moment.
+  // Setup mode (the hotspot runs with the public password, or a new dongle has none yet): only the
+  // page, its state (without any PSU data), the WiFi/password settings and a reboot. No factory
+  // reset: with the published password anyone in range could erase a dongle whose network is down for a moment.
   if (this->parent_->is_setup_mode() &&
       !(sub.empty() || sub == "/" || sub == "/api/state" || sub == "/api/wifi" || sub == "/api/reboot")) {
     response.status = 403;
