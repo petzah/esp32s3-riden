@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.5.0 – 2026-12-25
 
 - Charts: new **6h, 12h and 24h** ranges. The dongle keeps one row per 5 minutes for them (average, lowest
   and highest) in about 14 KB of RAM, with or without a page open; the browser keeps a copy of about 30 KB.
