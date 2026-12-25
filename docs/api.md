@@ -52,7 +52,7 @@ read from the PSU yet is `null`.
 | GET | `api/v1/info` | | model, firmware, serial, accepted ranges, dongle, MCP settings |
 | GET | `api/v1/presets` | | presets M1–M9 |
 | GET | `api/v1/settings` | | PSU menu settings |
-| GET | `api/v1/history` | | RAM history, paged: `?after=<seq>&limit=<n>` |
+| GET | `api/v1/history` | | RAM history, paged: `?after=<seq>&limit=<n>`; `aggregate=1`: 5 min averages with lowest and highest, last 24 h |
 | POST | `api/v1/output` | `voltage`, `current`, `ovp`, `ocp`, `enabled` (any) | setpoints, protection limits, output on/off |
 | POST | `api/v1/settings` | `buzzer`, `backlight` (0–5), `language` (0–15), `boot_logo`, `output_on_power_up`, `confirm_preset_recall`, `keep_output_on_recall` (any) | PSU menu settings |
 | POST | `api/v1/presets/<n>` | `voltage`, `current`, `ovp`, `ocp` (all) | store preset n (1–9) |
@@ -208,7 +208,7 @@ dongle's IP address.
 | `list_presets` | | presets M1–M9 and the active one |
 | `save_preset` | `slot`, `voltage`, `current`, `ovp`, `ocp` | store a preset |
 | `recall_preset` | `slot` | make a preset active (its values take effect at once) |
-| `get_history` | `minutes` (default 10), `points` (default 30) | recent V/A/W, energy, charge and temperature, averaged into at most `points` rows |
+| `get_history` | `minutes` (default 10), `points` (default 30) | recent V/A/W, energy, charge and temperature, averaged into at most `points` rows; up to 1440 minutes, from the 5 min averages where the fine history doesn't reach |
 | `set_remote_control` | `enabled` | take over the PSU (keypad locked) or release it for front-panel use |
 
 The write tools are marked as destructive (`destructiveHint`). Most clients then ask you before

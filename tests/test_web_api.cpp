@@ -321,6 +321,30 @@ int main(int argc, char **argv) {
     CHECK(hj.find("\"next\":2,\"more\":false,\"samples\":[]") != std::string::npos);
     hs.model_detected = false;  // can't decode yet
     CHECK(render_history(h, hs, 11000, 5000, 0, 0).find("\"samples\":[]") != std::string::npos);
+    // Aggregates: the averages plus the lowest and highest readings of the interval.
+    hs.model_detected = true;
+    b.add(500, 10, 50, 6200);
+    b.add(1500, 50, 750, 6000);
+    b.add(1000, 30, 400, 6100);
+    AggregateBuffer ag;
+    ag.init(2);
+    ag.push(b.take(1000, 1500, 18000, 31, HISTORY_NO_TEMP));
+    b.add(700, 20, 140, 6300);  // nothing left over from the interval before
+    ag.push(b.take(301000, 1500, 18000, 31, HISTORY_NO_TEMP));
+    const HistoryView view{&h, 5000, &ag, 300000, 301000};
+    hj = render_history_request(params({{"aggregate", "1"}}), view, hs);
+    CHECK(hj.find("\"step_s\":300,\"size\":2,\"next\":2,\"more\":false") != std::string::npos);
+    CHECK(hj.find("[[300.0,10.00,0.30,4.00,18.000,1.500,31,null,61.00,5.00,15.00,0.10,0.50,0.50,7.50,60.00,62.00],") !=
+          std::string::npos);
+    CHECK(hj.find(",63.00,7.00,7.00,0.20,0.20,1.40,1.40,63.00,63.00]]") != std::string::npos);
+    hj = render_history_request(params({{"aggregate", "1"}, {"after", "1"}}), view, hs);
+    CHECK(hj.find("\"samples\":[[0.0,7.00,") != std::string::npos);
+    CHECK(render_history_request(params({}), view, hs).find("\"step_s\":5,") != std::string::npos);
+    // Samples from before the last wrap of millis() must not come back as new ones.
+    CHECK(!ag.oldest_expired(1000 + HISTORY_MAX_AGE_MS) && ag.oldest_expired(1001 + HISTORY_MAX_AGE_MS));
+    ag.pop_oldest();
+    CHECK(ag.size() == 1 && ag.at(0).t_ms == 301000 && ag.first_seq() == 2 && ag.index_after(1) == 0);
+
     h.init(0);  // history off
     h.push(avg);
     CHECK(h.size() == 0);

@@ -55,7 +55,8 @@ struct HttpResponse {
 // Web UI for a Riden PSU: serves the page and a small JSON API.
 //   GET  <path>/            the UI
 //   GET  <path>/api/state   full state as JSON
-//   GET  <path>/api/history recent measurements kept in RAM: after=<seq>, limit=<n> (paged)
+//   GET  <path>/api/history recent measurements kept in RAM: after=<seq>, limit=<n> (paged);
+//                           aggregate=1: the coarse history of the last day
 //   POST <path>/api/set     voltage, current, ovp, ocp, output, buzzer, logo, boot_power,
 //                           take_ok, take_out, backlight, language, recall, sync_clock,
 //                           remote (0 = pause polling so the PSU keypad unlocks, 1 = resume)
@@ -113,6 +114,11 @@ class RidenWeb : public Component,
     this->history_interval_ms_ = interval_ms;
     this->history_samples_ = samples;
   }
+  // The same readings again, coarser and for longer: average, lowest and highest per interval.
+  void set_aggregates(uint32_t interval_ms, size_t samples) {
+    this->aggregate_interval_ms_ = interval_ms;
+    this->aggregate_samples_ = samples;
+  }
 
 #ifdef USE_UPDATE
   // Firmware update entity (release manifest) behind the web UI's update button.
@@ -161,6 +167,7 @@ class RidenWeb : public Component,
   void refresh_firmware_();
   void init_history_();
   void record_history_();
+  HistoryView history_view_() const;  // hold history_mutex_ while using it
 #ifdef USE_HOST
   void host_server_poll_();
   int listen_fd_{-1};
@@ -203,6 +210,11 @@ class RidenWeb : public Component,
   Mutex history_mutex_;
   HistoryBuffer history_;
   HistoryBucket bucket_;
+  uint32_t aggregate_interval_ms_{0};
+  size_t aggregate_samples_{0};
+  AggregateBuffer aggregates_;
+  HistoryBucket aggregate_bucket_;
+  uint32_t last_aggregate_ms_{0};
   uint32_t last_reading_ms_{0};
   uint32_t last_sample_ms_{0};
 };

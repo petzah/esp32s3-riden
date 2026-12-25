@@ -152,7 +152,7 @@ components:
         more: {type: boolean}
         samples:
           type: array
-          description: "[age_s, V, A, W, Wh, Ah, °C, probe °C | null, V in], oldest first"
+          description: "[age_s, V, A, W, Wh, Ah, °C, probe °C | null, V in], oldest first. Aggregates have 8 more columns: V min, V max, A min, A max, W min, W max, V in min, V in max"
           items: {type: array}
   responses:
     Queued:
@@ -256,7 +256,8 @@ paths:
       summary: Measurement history kept in RAM, paged
       parameters:
         - {name: after, in: query, schema: {type: integer}, description: "Return samples after this sequence number"}
-        - {name: limit, in: query, schema: {type: integer, maximum: 240}}
+        - {name: limit, in: query, schema: {type: integer, maximum: 240}, description: "At most 240 samples or 120 aggregates per page"}
+        - {name: aggregate, in: query, schema: {type: integer, enum: [0, 1]}, description: "1: the coarse history of the last 24 h, one row per 5 min (average, lowest, highest)"}
       responses:
         "200":
           description: OK

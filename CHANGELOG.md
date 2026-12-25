@@ -2,6 +2,15 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- Charts: new **6h, 12h and 24h** ranges. The dongle keeps one row per 5 minutes for them (average, lowest
+  and highest) in about 14 KB of RAM, with or without a page open; the browser keeps a copy of about 30 KB.
+  The shaded band shows the lowest and highest readings, so short peaks stay visible.
+  Setting: `riden_web: history: aggregate:`.
+- REST API: `GET history?aggregate=1` returns these rows. MCP: `get_history` now really reaches back up to
+  24 hours (before: 2).
+
 ## 2.4.6 – 2026-12-24
 
 - Web page: **Factory reset** button in the Debug tab, next to Reboot. It erases the WiFi network, the

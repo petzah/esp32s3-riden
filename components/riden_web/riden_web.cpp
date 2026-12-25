@@ -194,9 +194,8 @@ void RidenWeb::handle_api_v1_(const HttpRequest &request, HttpResponse &response
   {
     LockGuard guard(this->history_mutex_);
     response.status = handle_api_v1(request.method == HttpRequest::POST, route, has_json ? &json : nullptr,
-                                    request.params, snap, info, this->mcp_,
-                                    this->history_.capacity() != 0 ? &this->history_ : nullptr, millis(),
-                                    this->history_interval_ms_, commands, response.body);
+                                    request.params, snap, info, this->mcp_, this->history_view_(), commands,
+                                    response.body);
   }
   if (response.status == 405)
     response.allow = route.empty() || route == "status" || route == "info" || route == "presets" || route == "history"
@@ -230,9 +229,7 @@ void RidenWeb::handle_mcp_(const HttpRequest &request, HttpResponse &response) {
   McpReply reply;
   {
     LockGuard guard(this->history_mutex_);
-    reply = mcp_handle(request.body, headers, snap, this->mcp_, server,
-                       this->history_.capacity() != 0 ? &this->history_ : nullptr, millis(),
-                       this->history_interval_ms_, commands);
+    reply = mcp_handle(request.body, headers, snap, this->mcp_, server, this->history_view_(), commands);
   }
   if (!commands.empty())
     ESP_LOGI(TAG, "MCP: %u command(s) queued", unsigned(commands.size()));
@@ -330,14 +327,10 @@ void RidenWeb::handle_page_(const HttpRequest &request, HttpResponse &response) 
     return;
   }
   if (sub == "/api/history") {
-    std::string text;
-    uint32_t after = 0, limit = 0;
-    if (params("after", text) && !detail::parse_uint(text, after))
-      after = 0;
-    if (params("limit", text) && !detail::parse_uint(text, limit))
-      limit = 0;
     LockGuard guard(this->history_mutex_);
-    response.body = render_history(this->history_, snap, millis(), this->history_interval_ms_, after, limit);
+    HistoryView view = this->history_view_();
+    view.samples = &this->history_;  // the page gets an empty list, not an error, when it is off
+    response.body = render_history_request(params, view, snap);
     return;
   }
 
@@ -587,11 +580,22 @@ void RidenWeb::init_history_() {
     return;
   LockGuard guard(this->history_mutex_);
   this->history_.init(this->history_samples_);
-  this->last_sample_ms_ = millis();
+  this->aggregates_.init(this->aggregate_interval_ms_ != 0 ? this->aggregate_samples_ : 0);
+  this->last_sample_ms_ = this->last_aggregate_ms_ = millis();
 }
 
-// Once a second, add the current readings to the bucket; once per history interval,
-// store the bucket as one sample. Nothing is recorded while the PSU is offline or the
+HistoryView RidenWeb::history_view_() const {
+  HistoryView view;
+  view.samples = this->history_.capacity() != 0 ? &this->history_ : nullptr;
+  view.step_ms = this->history_interval_ms_;
+  view.aggregates = &this->aggregates_;
+  view.aggregate_step_ms = this->aggregate_interval_ms_;
+  view.now_ms = millis();
+  return view;
+}
+
+// Once a second, add the current readings to the buckets; once per history interval (and
+// aggregate interval), store that bucket as one sample. Nothing is recorded while the PSU is offline or the
 // keypad is released, so those times stay gaps.
 void RidenWeb::record_history_() {
   if (this->history_.capacity() == 0)
@@ -602,26 +606,49 @@ void RidenWeb::record_history_() {
     this->last_reading_ms_ = now;
     if (psu->is_online() && psu->is_model_detected() && psu->is_remote_control() &&
         psu->has_register(riden::reg::V_OUT) && psu->has_register(riden::reg::V_IN)) {
-      this->bucket_.add(psu->get_register(riden::reg::V_OUT), psu->get_register(riden::reg::I_OUT),
-                        riden::combine32(psu->get_register(riden::reg::P_OUT_HI), psu->get_register(riden::reg::P_OUT_LO)),
-                        psu->get_register(riden::reg::V_IN));
+      const uint16_t v = psu->get_register(riden::reg::V_OUT), i = psu->get_register(riden::reg::I_OUT);
+      const uint32_t p =
+          riden::combine32(psu->get_register(riden::reg::P_OUT_HI), psu->get_register(riden::reg::P_OUT_LO));
+      const uint16_t vin = psu->get_register(riden::reg::V_IN);
+      this->bucket_.add(v, i, p, vin);
+      if (this->aggregates_.capacity() != 0)
+        this->aggregate_bucket_.add(v, i, p, vin);
+    }
+    if (this->history_.oldest_expired(now) || this->aggregates_.oldest_expired(now)) {
+      LockGuard guard(this->history_mutex_);
+      while (this->history_.oldest_expired(now))
+        this->history_.pop_oldest();
+      while (this->aggregates_.oldest_expired(now))
+        this->aggregates_.pop_oldest();
     }
   }
-  if (now - this->last_sample_ms_ < this->history_interval_ms_)
-    return;
-  this->last_sample_ms_ = now;
-  if (this->bucket_.empty())
-    return;
-  const HistorySample sample = this->bucket_.take(
-      now, riden::combine32(psu->get_register(riden::reg::AH_HI), psu->get_register(riden::reg::AH_LO)),
-      riden::combine32(psu->get_register(riden::reg::WH_HI), psu->get_register(riden::reg::WH_LO)),
-      history_temperature(psu->get_register(riden::reg::TEMP_INT_SIGN), psu->get_register(riden::reg::TEMP_INT_VALUE)),
-      psu->has_register(riden::reg::TEMP_EXT_VALUE)
-          ? history_temperature(psu->get_register(riden::reg::TEMP_EXT_SIGN),
-                                psu->get_register(riden::reg::TEMP_EXT_VALUE))
-          : HISTORY_NO_TEMP);
-  LockGuard guard(this->history_mutex_);
-  this->history_.push(sample);
+  // Takes a bucket whose interval is over; false if it isn't, or nothing was read in it.
+  AggregateSample sample;
+  auto due = [&](HistoryBucket &bucket, uint32_t &last_ms, uint32_t interval_ms) {
+    if (now - last_ms < interval_ms)
+      return false;
+    last_ms = now;
+    if (bucket.empty())
+      return false;
+    sample = bucket.take(
+        now, riden::combine32(psu->get_register(riden::reg::AH_HI), psu->get_register(riden::reg::AH_LO)),
+        riden::combine32(psu->get_register(riden::reg::WH_HI), psu->get_register(riden::reg::WH_LO)),
+        history_temperature(psu->get_register(riden::reg::TEMP_INT_SIGN), psu->get_register(riden::reg::TEMP_INT_VALUE)),
+        psu->has_register(riden::reg::TEMP_EXT_VALUE)
+            ? history_temperature(psu->get_register(riden::reg::TEMP_EXT_SIGN),
+                                  psu->get_register(riden::reg::TEMP_EXT_VALUE))
+            : HISTORY_NO_TEMP);
+    return true;
+  };
+  if (due(this->bucket_, this->last_sample_ms_, this->history_interval_ms_)) {
+    LockGuard guard(this->history_mutex_);
+    this->history_.push(sample);
+  }
+  if (this->aggregates_.capacity() != 0 &&
+      due(this->aggregate_bucket_, this->last_aggregate_ms_, this->aggregate_interval_ms_)) {
+    LockGuard guard(this->history_mutex_);
+    this->aggregates_.push(sample);
+  }
 }
 
 void RidenWeb::loop() {
@@ -700,9 +727,11 @@ void RidenWeb::dump_config() {
                 "Riden web UI:\n"
                 "  Path: %s/ (also %s/)\n"
                 "  Authentication: %s\n"
-                "  History (RAM): %u samples, every %" PRIu32 " ms",
+                "  History (RAM): %u samples, every %" PRIu32 " ms\n"
+                "  Aggregates (RAM): %u samples, every %" PRIu32 " ms",
                 this->base_path_.c_str(), ALIAS_PATH, this->username_ != nullptr ? "yes" : "no",
-                unsigned(this->history_.capacity()), this->history_interval_ms_);
+                unsigned(this->history_.capacity()), this->history_interval_ms_,
+                unsigned(this->aggregates_.capacity()), this->aggregate_interval_ms_);
 #ifdef USE_HOST
   ESP_LOGCONFIG(TAG, "  Port: %u", this->port_);
 #endif

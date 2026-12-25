@@ -595,6 +595,12 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     status, _, body = http("GET", f"/api/history?after={h['next'] - 2}&limit=1")
     p = json.loads(body)
     c.check(len(p["samples"]) == 1 and p["next"] == h["next"] - 1 and p["more"], "paging with after/limit")
+    status, _, body = http("GET", "/api/history?aggregate=1")
+    a = json.loads(body)
+    c.check(status == 200 and a["step_s"] == 3 and a["size"] >= 2 and len(a["samples"][0]) == 17,
+            f"aggregates recorded ({a['size']} rows, 3 s step)")
+    c.check(all(x[lo] <= x[k] <= x[lo + 1] for x in a["samples"] for k, lo in ((1, 9), (2, 11), (3, 13), (8, 15))),
+            "aggregates: lowest <= average <= highest")
     http("POST", "/api/set?remote=0")
     await asyncio.sleep(1.5)  # the sample being collected may still land
     n0 = json.loads(http("GET", "/api/history")[2])["size"]
@@ -784,6 +790,13 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     c.check(status == 404, "preset slot 10: 404")
     status, r = api("GET", "history?limit=3")
     c.check(status == 200 and len(r["samples"]) <= 3, "GET history (paged)")
+    for _ in range(20):  # the dongle was restarted above: the first aggregate takes 3 s
+        status, r = api("GET", "history?aggregate=1")
+        if r["samples"]:
+            break
+        await asyncio.sleep(0.5)
+    c.check(status == 200 and r["step_s"] == 3 and r["samples"] and len(r["samples"][-1]) == 17,
+            "GET history (aggregates)")
     status, _ = api("GET", "output")
     c.check(status == 405, "GET on a write route: 405")
     status, _ = api("POST", "output", {"voltage": 5}, headers={"Origin": "http://evil.example", "Host": "evil.example"})

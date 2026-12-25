@@ -83,25 +83,25 @@ static Http v1_call(bool post, const std::string &route, const char *json, const
   DongleInfo info{"riden-test", "2026.11.2", "p", "2.2.0", 60, true, -55};
   McpConfig mcp;
   Http r;
-  r.status = handle_api_v1(post, route, json != nullptr ? &body : nullptr, params(form), s, info, mcp, nullptr, 0,
-                           5000, cmds, r.body);
+  r.status = handle_api_v1(post, route, json != nullptr ? &body : nullptr, params(form), s, info, mcp,
+                           HistoryView{}, cmds, r.body);
   return r;
 }
 
 static const char *const META = R"("_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}})";
 
 static McpReply mcp_post(const std::string &body, const McpHeaders &h, const riden::Snapshot &s, std::vector<Command> &cmds,
-                    const McpConfig &config, const HistoryBuffer *history = nullptr, uint32_t now = 0) {
+                    const McpConfig &config, const HistoryView &history = {}) {
   const McpServerInfo server{"riden-dongle", "riden-test", "2.2.0"};
-  return mcp_handle(body, h, s, config, server, history, now, 5000, cmds);
+  return mcp_handle(body, h, s, config, server, history, cmds);
 }
 
 // A modern (2026-07-28) tools/call with matching headers.
 static McpReply call(const char *tool, const std::string &args, const riden::Snapshot &s, std::vector<Command> &cmds,
-                     const McpConfig &config, const HistoryBuffer *history = nullptr, uint32_t now = 0) {
+                     const McpConfig &config, const HistoryView &history = {}) {
   const std::string body = std::string(R"({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":")") + tool +
                            R"(","arguments":)" + args + "," + META + "}}";
-  return mcp_post(body, McpHeaders{"2026-07-28", "tools/call", tool}, s, cmds, config, history, now);
+  return mcp_post(body, McpHeaders{"2026-07-28", "tools/call", tool}, s, cmds, config, history);
 }
 
 static void test_json_reader() {
@@ -412,13 +412,35 @@ static void test_mcp_tools() {
     x.t_ext = HISTORY_NO_TEMP;
     h.push(x);
   }
-  r = call("get_history", R"({"minutes":1,"points":3})", s, cmds, config, &h, 95000);
+  AggregateBuffer ag;
+  const HistoryView view{&h, 5000, &ag, 300000, 95000};
+  r = call("get_history", R"({"minutes":1,"points":3})", s, cmds, config, view);
   CHECK(has(r.body, R"(\"samples\":13)") && has(r.body, R"(\"row_s\":25)"));
   CHECK(has(r.body, R"([0,10.18,1.00,10.00,0.019,0.000,30]]})"));  // the newest row: samples 17..19
-  r = call("get_history", R"({"points":500})", s, cmds, config, &h, 95000);
+  r = call("get_history", R"({"points":500})", s, cmds, config, view);
   CHECK(has(r.body, R"("isError":true)"));
-  r = call("get_history", "{}", s, cmds, config, nullptr, 95000);
+  r = call("get_history", "{}", s, cmds, config);
   CHECK(has(r.body, "history is off"));
+
+  // Long windows come from the aggregates, but only when those reach back further.
+  ag.init(4);
+  for (uint32_t k = 1; k <= 4; k++) {
+    AggregateSample x{};
+    x.t_ms = 300000 * k;
+    x.v = uint16_t(500 * k);
+    x.t_int = 30;
+    ag.push(x);
+  }
+  h.init(100);
+  HistorySample recent{};
+  recent.t_ms = 1200000;
+  recent.v = 2000;
+  h.push(recent);
+  const HistoryView late{&h, 5000, &ag, 300000, 1260000};
+  r = call("get_history", R"({"minutes":1440,"points":4})", s, cmds, config, late);
+  CHECK(has(r.body, R"(\"samples\":4)") && has(r.body, R"(\"row_s\":300)") && has(r.body, "[[960,5.00,"));
+  r = call("get_history", R"({"minutes":5})", s, cmds, config, late);
+  CHECK(has(r.body, R"(\"samples\":1)") && has(r.body, R"(\"row_s\":5)"));
 }
 
 // /llms.txt: the llmstxt.org structure, and nothing that leads around the owner's MCP settings.

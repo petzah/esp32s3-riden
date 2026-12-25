@@ -164,10 +164,14 @@ riden_web:
   # The web UI's one-click update.
   update_id: firmware_update
   # Measurement history kept in RAM only (never in flash) for the web UI's charts,
-  # so they show what happened while no page was open. ~40 KB of RAM.
+  # so they show what happened while no page was open. ~40 KB of RAM, and ~14 KB for the
+  # aggregates (average, lowest, highest) behind the 6 h, 12 h and 24 h charts.
   history:
     interval: 5s
     length: 2h
+    aggregate:
+      interval: 5min
+      length: 24h
   # Uncomment to require a login:
   # username: admin
   # password: !secret web_password

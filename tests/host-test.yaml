@@ -115,6 +115,9 @@ riden_web:
   history:
     interval: 1s
     length: 10min
+    aggregate:
+      interval: 3s
+      length: 30min
 
 select:
   - platform: riden

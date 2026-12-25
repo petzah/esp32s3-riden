@@ -78,6 +78,9 @@ riden_web:
   history:               # RAM only; interval: 0s turns it off
     interval: 5s         # one averaged sample per interval (at least 1s)
     length: 2h           # at most 2880 samples (length / interval)
+    aggregate:           # for the 6 h, 12 h and 24 h charts, about 14 KB; interval: 0s turns it off
+      interval: 5min     # average, lowest and highest reading per interval
+      length: 24h        # at most 720 aggregates (length / interval)
   update_id: firmware_update  # optional: the update entity behind the Dongle tab's update button
   # port: 8080           # host (Linux) test builds only; on ESP32 the page uses the web server (port 80)
   mcp:                   # MCP server at <path>/mcp; leave out to switch it off

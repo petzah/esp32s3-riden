@@ -104,7 +104,8 @@ static const Tool TOOLS[] = {
      false, true},
     {"get_history", "Get measurement history",
      "Recent output voltage, current and power (averaged), energy, charge and internal temperature, from the "
-     "dongle's RAM history (lost when it restarts; gaps while the PSU was not polled). Oldest row first.",
+     "dongle's RAM history (lost when it restarts; gaps while the PSU was not polled): fine for the last 2 hours, "
+     "5 minute averages for up to 24 hours. Oldest row first.",
      R"({"type":"object","properties":{"minutes":{"type":"number","minimum":1,"maximum":1440,"description":"How far back, default 10"},"points":{"type":"integer","minimum":1,"maximum":120,"description":"Rows at most, default 30"}},"additionalProperties":false})",
      true, true},
     {"set_remote_control", "Set remote control",
@@ -118,9 +119,7 @@ struct Context {
   const Snapshot &snap;
   const McpConfig &config;
   const McpServerInfo &server;
-  const HistoryBuffer *history;  // locked by the caller; nullptr if no history is kept
-  uint32_t now_ms;
-  uint32_t history_step_ms;
+  const HistoryView &history;  // locked by the caller
 };
 
 struct ToolResult {
@@ -274,30 +273,15 @@ inline ToolResult presets_tool(const Context &c) {
   return {false, j.str(), j.str()};
 }
 
-// Averages the history of the last `minutes` into at most `points` rows.
-inline ToolResult history_tool(const Context &c, const JsonValue &args) {
-  double minutes = 10;
-  long points = 30;
-  const JsonValue *m = args.get("minutes");
-  const JsonValue *p = args.get("points");
-  if (m != nullptr) {
-    if (!m->is(JsonValue::NUMBER) || m->number < 1 || m->number > 1440)
-      return tool_error("minutes must be a number from 1 to 1440");
-    minutes = m->number;
-  }
-  if (p != nullptr) {
-    if (!p->is(JsonValue::NUMBER) || p->number != double(long(p->number)) || p->number < 1 || p->number > 120)
-      return tool_error("points must be a whole number from 1 to 120");
-    points = long(p->number);
-  }
-  if (c.history == nullptr)
-    return tool_error("the history is off on this dongle");
+// Averages the samples of the last `minutes` into at most `points` rows.
+template<typename Ring>
+inline ToolResult history_rows(const Context &c, const Ring &h, uint32_t step_ms, double minutes, long points) {
   const Snapshot &s = c.snap;
-  const HistoryBuffer &h = *c.history;
+  const uint32_t now_ms = c.history.now_ms;
   const double window_ms = minutes * 60000.0;
   size_t first = h.size();
   for (size_t k = 0; k < h.size(); k++) {
-    if (double(c.now_ms - h.at(k).t_ms) <= window_ms) {
+    if (double(now_ms - h.at(k).t_ms) <= window_ms) {
       first = k;
       break;
     }
@@ -313,7 +297,7 @@ inline ToolResult history_tool(const Context &c, const JsonValue &args) {
   j.key("samples");
   j.integer((long long) count);
   j.key("row_s");
-  j.number(per_row * c.history_step_ms / 1000.0, 0);
+  j.number(per_row * step_ms / 1000.0, 0);
   j.key("columns");
   j.begin_array();
   for (const char *col : {"age_s", "voltage", "current", "power", "energy_wh", "charge_ah", "temperature"})
@@ -332,7 +316,7 @@ inline ToolResult history_tool(const Context &c, const JsonValue &args) {
     const double n = double(end - start);
     const HistorySample &last = h.at(end - 1);
     j.begin_array();
-    j.number((c.now_ms - last.t_ms) / 1000.0, 0);
+    j.number((now_ms - last.t_ms) / 1000.0, 0);
     j.number(v / n / mi.v_div, vd);
     j.number(i / n / i_div, id);
     j.number(pw / n / mi.p_div, pd);
@@ -351,6 +335,33 @@ inline ToolResult history_tool(const Context &c, const JsonValue &args) {
   if (count == 0)
     text = "No history in that window (the dongle records only while it polls the PSU).\n" + text;
   return {false, text, j.str()};
+}
+
+inline ToolResult history_tool(const Context &c, const JsonValue &args) {
+  double minutes = 10;
+  long points = 30;
+  const JsonValue *m = args.get("minutes");
+  const JsonValue *p = args.get("points");
+  if (m != nullptr) {
+    if (!m->is(JsonValue::NUMBER) || m->number < 1 || m->number > 1440)
+      return tool_error("minutes must be a number from 1 to 1440");
+    minutes = m->number;
+  }
+  if (p != nullptr) {
+    if (!p->is(JsonValue::NUMBER) || p->number != double(long(p->number)) || p->number < 1 || p->number > 120)
+      return tool_error("points must be a whole number from 1 to 120");
+    points = long(p->number);
+  }
+  const HistoryView &h = c.history;
+  if (h.samples == nullptr)
+    return tool_error("the history is off on this dongle");
+  // The aggregates only where the fine samples don't reach back far enough and they do.
+  const HistoryBuffer &fine = *h.samples;
+  const AggregateBuffer &coarse = *h.aggregates;
+  const uint32_t fine_age = fine.size() != 0 ? h.now_ms - fine.at(0).t_ms : 0;
+  if (minutes * 60000.0 > double(fine_age) + h.aggregate_step_ms && coarse.size() != 0 && h.now_ms - coarse.at(0).t_ms > fine_age)
+    return history_rows(c, coarse, h.aggregate_step_ms, minutes, points);
+  return history_rows(c, fine, h.step_ms, minutes, points);
 }
 
 inline ToolResult call_tool(const Tool &tool, const JsonValue &args, const Context &c, std::vector<Command> &out) {
@@ -574,8 +585,8 @@ inline std::string header_value(const std::string &raw) {
 
 // Handles one POST to the MCP endpoint.
 inline McpReply mcp_handle(const std::string &body, const McpHeaders &headers, const Snapshot &snap,
-                           const McpConfig &config, const McpServerInfo &server, const HistoryBuffer *history,
-                           uint32_t now_ms, uint32_t history_step_ms, std::vector<Command> &out) {
+                           const McpConfig &config, const McpServerInfo &server, const HistoryView &history,
+                           std::vector<Command> &out) {
   using namespace mcp;
   JsonValue msg;
   std::string error;
@@ -728,7 +739,7 @@ inline McpReply mcp_handle(const std::string &body, const McpHeaders &headers, c
                          "Unknown tool: " + name->text + (config.read_only ? " (the dongle's MCP is read-only)" : ""));
     if (args != nullptr && !args->is(JsonValue::OBJECT))
       return error_reply(200, id, RPC_INVALID_PARAMS, "Invalid params: arguments must be an object");
-    const Context ctx{snap, config, server, history, now_ms, history_step_ms};
+    const Context ctx{snap, config, server, history};
     const ToolResult result = call_tool(*tool, args != nullptr ? *args : EMPTY_OBJECT, ctx, out);
     ResultWriter r(id);
     r.j.key("content");

@@ -63,7 +63,7 @@ canvas#pchart,canvas#echart,canvas#qchart,canvas#tchart{height:170px}
 .subbar .stats{margin-left:auto;font-variant-numeric:tabular-nums}
 .chartbar{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
 .chartbar .legend{margin-right:auto;display:flex;gap:14px;font-size:13px;color:var(--muted);white-space:nowrap}
-.seg{display:flex;gap:4px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
 .chartbar .legend b{display:inline-block;width:12px;height:3px;vertical-align:middle;margin-right:5px}
 .seg button{font:inherit;font-size:13px;padding:4px 10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;cursor:pointer}
 .seg button.active{border-color:var(--accent);color:var(--accent);font-weight:600}
@@ -163,7 +163,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
     <div class="chartbar">
       <div class="legend"><span><b style="background:var(--v)"></b>Voltage</span><span><b style="background:var(--i)"></b>Current</span></div>
       <div class="seg" id="range">
-        <button data-s="60">1m</button><button data-s="300" class="active">5m</button><button data-s="1800">30m</button><button data-s="7200">2h</button>
+        <button data-s="60">1m</button><button data-s="300" class="active">5m</button><button data-s="1800">30m</button><button data-s="7200">2h</button><button data-s="21600">6h</button><button data-s="43200">12h</button><button data-s="86400">24h</button>
       </div>
       <button class="b ghost" id="clear" style="padding:4px 10px;font-size:13px">Clear</button>
     </div>
@@ -326,8 +326,14 @@ const $ = id => document.getElementById(id);
 let S = null;               // last state
 const dirty = new Set();    // inputs the user is editing
 const hist = [];            // [t, V, A, W, Wh, Ah, °C, probe °C, V in, from dongle]  (null if not read / no probe)
-const HIST_SECS = 7200;     // longest chart range
+const HIST_SECS = 7200;     // kept in hist; longer chart ranges show aggregates
 const HIST_MAX = 40000;     // hard cap on samples (2 h at 200 ms)
+// The last 24 h in the dongle's 5 min steps: columns 0-8 as in hist but averaged (counters and temperatures:
+// the latest), 9 = 1, then the lowest and highest V, A, W and V in.
+const agg = [];
+const AGG_SECS = 86400;
+const BAND = {1: 10, 2: 12, 3: 14, 8: 16};  // column in hist -> column of its lowest reading (highest: the next)
+let aggStep = 300;          // seconds between aggregates (from /api/history?aggregate=1)
 let pollMs = 1000;          // the dongle's poll interval, from the state
 let range = 300;
 
@@ -556,11 +562,40 @@ function renderPresets(s) {
 
 const CHARTS = ["chart", "pchart", "vinchart", "echart", "qchart", "tchart"];
 
+// The aggregates since t0. Samples of this page that no aggregate covers (the last minutes, or a dongle that
+// restarted or keeps none) are put together the same way, so the chart reaches up to now.
+function longPoints(t0) {
+  const pts = agg.filter(p => p[0] >= t0), own = [];
+  let k = 0, cur = null, step = null, next = null, sums = null;
+  for (const p of hist) {
+    if (p[0] < t0) continue;
+    while (k < pts.length && pts[k][0] < p[0]) k++;
+    if (k < pts.length && pts[k][0] - p[0] < aggStep) continue;  // covered
+    const b = Math.floor(p[0] / aggStep);
+    if (!cur || b !== step || k !== next) {
+      cur = Array(18).fill(null); cur[9] = 1; own.push(cur);
+      sums = {1: [0, 0], 2: [0, 0], 3: [0, 0], 8: [0, 0]};
+      step = b; next = k;
+    }
+    cur[0] = p[0];
+    for (let c = 4; c < 8; c++) cur[c] = p[c];
+    for (const c of [1, 2, 3, 8]) {
+      const v = p[c], lo = BAND[c];
+      if (v === null || v === undefined) continue;
+      sums[c][0] += v; sums[c][1]++;
+      cur[c] = sums[c][0] / sums[c][1];
+      if (cur[lo] === null || v < cur[lo]) cur[lo] = v;
+      if (cur[lo + 1] === null || v > cur[lo + 1]) cur[lo + 1] = v;
+    }
+  }
+  return own.length ? pts.concat(own).sort((a, b) => a[0] - b[0]) : pts;
+}
+
 // One pass over the samples since t0: {pts, and per column lo, hi, first, last (null: no value), sum of W}.
 // No Math.max(...values): with 2 h of fast samples that is more arguments than some browsers take.
 function chartStats(t0) {
   const st = {pts: [], lo: Array(9).fill(null), hi: Array(9).fill(null), first: Array(9).fill(null), last: Array(9).fill(null), sumP: 0};
-  for (const p of hist) {
+  for (const p of range > HIST_SECS ? longPoints(t0) : hist) {
     if (p[0] < t0) continue;
     st.pts.push(p);
     st.sumP += p[3];
@@ -571,6 +606,8 @@ function chartStats(t0) {
       else if (v < st.lo[k]) st.lo[k] = v;
       else if (v > st.hi[k]) st.hi[k] = v;
       st.last[k] = v;
+      const b = BAND[k];
+      if (b && p.length > b) { st.lo[k] = Math.min(st.lo[k], p[b]); st.hi[k] = Math.max(st.hi[k], p[b + 1]); }
     }
   }
   return st;
@@ -675,19 +712,21 @@ function plot(c, pts, t0, series) {
   g.fillStyle = colMuted; g.textAlign = "center";
   for (let k = 0; k <= 4; k++) {
     const secs = range * (1 - k / 4);
-    g.fillText(secs === 0 ? "now" : "-" + (secs >= 60 ? (secs / 60) + "m" : secs + "s"), X(t0 + range * k / 4), h - 6);
+    g.fillText(secs === 0 ? "now" : "-" + (range > HIST_SECS ? (secs / 3600) + "h" : secs >= 60 ? (secs / 60) + "m" : secs + "s"), X(t0 + range * k / 4), h - 6);
   }
   // A gap in the line where samples are missing (several polls in a row).
-  const gap = Math.max(5, 3 * pollMs / 1000);
-  const coarseGap = Math.max(gap, 3 * dongleStep);  // samples from the dongle's history are further apart
+  const long = range > HIST_SECS;
+  const gap = long ? 1.6 * aggStep : Math.max(5, 3 * pollMs / 1000);
+  const coarseGap = long ? gap : Math.max(gap, 3 * dongleStep);  // samples from the dongle's history are further apart
+  if (long) for (const s of series) band(g, pts, s, gap, X, Y);
   for (const s of series) {
-    g.strokeStyle = s.col; g.lineWidth = 2; g.beginPath();
+    g.strokeStyle = s.col; g.lineWidth = 2; g.lineJoin = "round"; g.beginPath();
     const lo = s.min || 0;
     // Many samples per pixel (fast polling, long range): draw each pixel column's
     // first/min/max/last instead of every sample, so peaks survive and drawing stays cheap.
     let prev = null, prevCoarse = false, col = null, last = 0, mn = 0, mx = 0;
     const flush = () => {
-      if (col === null) return;
+      if (col === null || (mn === mx && long)) return;
       g.lineTo(col, Y(mn - lo, s.max - lo)); g.lineTo(col, Y(mx - lo, s.max - lo)); g.lineTo(col, Y(last - lo, s.max - lo));
     };
     for (const p of pts) {
@@ -695,7 +734,8 @@ function plot(c, pts, t0, series) {
       if (v === null || v === undefined) { flush(); col = null; prev = null; continue; }
       const x = X(p[0]), y = Y(v - lo, s.max - lo), px = Math.round(x);
       if (prev === null || p[0] - prev > (p[9] || prevCoarse ? coarseGap : gap)) {
-        flush(); g.moveTo(x, y); col = px; last = mn = mx = v;
+        flush(); g.moveTo(long ? x - 1.5 : x, y); if (long) g.lineTo(x, y);  // a lone aggregate shows as a dot
+        col = px; last = mn = mx = v;
       } else if (px === col) {
         last = v; if (v < mn) mn = v; if (v > mx) mx = v;
       } else {
@@ -709,6 +749,30 @@ function plot(c, pts, t0, series) {
   }
   c._view = {pad, w};
   if (hoverT !== null) crosshair(c, g, pts, series, X, Y, h, pad, gap, coarseGap, colMuted);
+}
+
+// Shade from the lowest to the highest reading of each aggregate, behind the line of the averages.
+function band(g, pts, s, gap, X, Y) {
+  const b = BAND[s.idx], lo = s.min || 0, y = v => Y(v - lo, s.max - lo);
+  if (!b) return;
+  let run = [];
+  const fill = () => {
+    if (run.length > 1) {
+      g.beginPath();
+      for (const p of run) g.lineTo(X(p[0]), y(p[b + 1]));
+      for (const p of run.reverse()) g.lineTo(X(p[0]), y(p[b]));
+      g.fill();
+    }
+    run = [];
+  };
+  g.save();
+  g.fillStyle = s.col; g.globalAlpha = 0.2;
+  for (const p of pts) {
+    if (p[b] === null || (run.length && p[0] - run[run.length - 1][0] > gap)) fill();
+    if (p[b] !== null) run.push(p);
+  }
+  fill();
+  g.restore();
 }
 
 // ---- hover: a crosshair at the same time on every chart, values in a tooltip (like Grafana) ----
@@ -739,7 +803,8 @@ function crosshair(c, g, pts, series, X, Y, h, pad, gap, coarseGap, colMuted) {
     const lo = s.min || 0, y = Y(v - lo, s.max - lo);
     g.fillStyle = s.col; g.beginPath(); g.arc(x, y, 3.5, 0, 2 * Math.PI); g.fill();
     g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--card"); g.lineWidth = 1.5; g.stroke();
-    rows.push([s, v]);
+    const b = BAND[s.idx];
+    rows.push([s, v, b && p.length > b ? " (" + p[b].toFixed(s.dec) + "–" + p[b + 1].toFixed(s.dec) + ")" : ""]);
   }
   if (hover && hover.canvas === c) showTip(ok ? p[0] : hoverT, rows);
 }
@@ -747,11 +812,11 @@ function crosshair(c, g, pts, series, X, Y, h, pad, gap, coarseGap, colMuted) {
 function showTip(t, rows) {
   const tip = $("tip"), d = new Date(t * 1000), ago = Math.max(0, Math.round(Date.now() / 1000 - t));
   const pad2 = n => String(n).padStart(2, "0");
-  const agoText = ago < 60 ? ago + " s ago" : Math.floor(ago / 60) + " min " + pad2(ago % 60) + " s ago";
+  const agoText = ago < 60 ? ago + " s ago" : ago > HIST_SECS ? Math.floor(ago / 3600) + " h " + pad2(Math.floor(ago / 60) % 60) + " min ago" : Math.floor(ago / 60) + " min " + pad2(ago % 60) + " s ago";
   let html = '<div class="t">' + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds()) + " · " + agoText + "</div>";
-  for (const [s, v] of rows) {
+  for (const [s, v, span] of rows) {
     html += '<div><b style="background:' + s.col + '"></b>' + s.name + '<span class="v">' +
-      (v === null ? "–" : v.toFixed(s.dec) + " " + s.unit) + "</span></div>";
+      (v === null ? "–" : v.toFixed(s.dec) + " " + s.unit + span) + "</span></div>";
   }
   tip.innerHTML = html;
   tip.style.display = "block";
@@ -975,9 +1040,10 @@ document.querySelectorAll("#range button").forEach(b => b.onclick = () => {
   drawChart();
 });
 $("clear").onclick = () => {
-  hist.length = 0;
+  hist.length = agg.length = 0;
   try {
     localStorage.removeItem(STORE_KEY);
+    localStorage.removeItem(AGG_KEY);
     localStorage.setItem(CLEARED_KEY, String(Date.now() / 1000));  // don't merge older dongle samples back
   } catch (e) {}
   drawChart();
@@ -986,7 +1052,7 @@ window.addEventListener("resize", drawChart);
 
 // ---- history across page loads: this browser's own samples in localStorage, plus the ----
 // ---- dongle's coarser history (kept in its RAM) to fill the time no page was open.    ----
-const STORE_KEY = "riden.hist.v1", CLEARED_KEY = "riden.cleared";
+const STORE_KEY = "riden.hist.v1", AGG_KEY = "riden.agg.v1", CLEARED_KEY = "riden.cleared";
 let dongleStep = 5;  // seconds between the dongle's history samples (from /api/history)
 
 const r3 = v => v === null || v === undefined ? null : Math.round(v * 1000) / 1000;
@@ -1053,12 +1119,55 @@ async function loadDongleHistory() {
   drawChart();
 }
 
+// ---- the aggregates: fetched from the dongle, with a copy (about 30 KB) in localStorage ----
+// ---- because the dongle forgets its own when it restarts.                               ----
+let aggNext = 0, aggLoaded = 0, aggBusy = false;  // the dongle's sequence number, time of the last fetch
+
+function restoreAggregates() {
+  try {
+    const d = JSON.parse(localStorage.getItem(AGG_KEY) || "null");
+    if (d && d.v === 1 && Array.isArray(d.rows)) agg.push(...d.rows.filter(r => r.length === 18));
+  } catch (e) {}
+}
+
+async function loadAggregates() {
+  if (aggBusy || document.hidden || Date.now() - aggLoaded < aggStep * 1000) return;
+  aggBusy = true;
+  try {
+    let added = false;
+    for (let page = 0; page < 10; page++) {
+      const r = await fetchT("api/history?aggregate=1&after=" + aggNext, {cache: "no-store"}, 10000);
+      if (!r.ok) return;
+      const h = await r.json(), now = Date.now() / 1000;
+      let cleared = 0;
+      try { cleared = Number(localStorage.getItem(CLEARED_KEY)) || 0; } catch (e) {}
+      if (h.step_s) aggStep = h.step_s;
+      for (const x of h.samples) {
+        const t = Math.round(now - x[0]), q = nearest(agg, t);
+        if (t - aggStep < cleared || (q && Math.abs(q[0] - t) < aggStep / 2)) continue;  // cleared, or in the copy
+        agg.push([t, ...x.slice(1, 9), 1, ...x.slice(9)]);
+        agg.sort((a, b) => a[0] - b[0]);
+        added = true;
+      }
+      aggNext = h.next;
+      if (!h.more) break;
+    }
+    aggLoaded = Date.now();
+    while (agg.length && agg[0][0] < aggLoaded / 1000 - AGG_SECS) agg.shift();
+    if (!added) return;
+    try { localStorage.setItem(AGG_KEY, JSON.stringify({v: 1, rows: agg})); } catch (e) { /* storage full or off */ }
+    if (range > HIST_SECS) drawChart();
+  } catch (e) { /* not reachable: tried again below */ } finally { aggBusy = false; }
+}
+
 restoreHist();
-loadDongleHistory();
+restoreAggregates();
+loadDongleHistory().then(loadAggregates);
+setInterval(loadAggregates, 30000);
 // Saving writes all samples (up to ~2 MB): mostly when the page is hidden or closed, and every 5 minutes
 // in case the browser crashes (the dongle's own history fills such a gap).
 setInterval(() => { if (!document.hidden) saveHist(); }, 300000);
-document.addEventListener("visibilitychange", () => { if (document.hidden) saveHist(); else drawChart(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveHist(); else { drawChart(); loadAggregates(); } });
 addEventListener("pagehide", saveHist);
 
 // Refresh as often as the dongle polls the PSU (200 ms .. 1 s).

@@ -59,35 +59,57 @@ CONF_MAX_CURRENT = "max_current"
 CONF_HISTORY = "history"
 CONF_INTERVAL = "interval"
 CONF_LENGTH = "length"
+CONF_AGGREGATE = "aggregate"
 # Same bound as HISTORY_MAX_SAMPLES in history.h (about 80 KB of RAM).
 HISTORY_MAX_SAMPLES = 2880
+# Same bound as AGGREGATE_MAX_SAMPLES in history.h (about 35 KB of RAM).
+AGGREGATE_MAX_SAMPLES = 720
 
 
-def _validate_history(config):
+def _samples(config):
     interval = config[CONF_INTERVAL].total_milliseconds
-    if interval == 0:
+    return config[CONF_LENGTH].total_milliseconds // interval if interval else 0
+
+
+def _validate_history(max_samples):
+    def validate(config):
+        interval = config[CONF_INTERVAL].total_milliseconds
+        if interval == 0:
+            return config
+        if interval < 1000:
+            raise cv.Invalid("history interval must be 0s (off) or at least 1s", path=[CONF_INTERVAL])
+        samples = _samples(config)
+        if not 1 <= samples <= max_samples:
+            raise cv.Invalid(
+                f"history length / interval gives {samples} samples; allowed 1..{max_samples}",
+                path=[CONF_LENGTH],
+            )
         return config
-    if interval < 1000:
-        raise cv.Invalid("history interval must be 0s (off) or at least 1s", path=[CONF_INTERVAL])
-    samples = config[CONF_LENGTH].total_milliseconds // interval
-    if not 1 <= samples <= HISTORY_MAX_SAMPLES:
-        raise cv.Invalid(
-            f"history length / interval gives {samples} samples; allowed 1..{HISTORY_MAX_SAMPLES}",
-            path=[CONF_LENGTH],
-        )
-    return config
+
+    return validate
 
 
 # Measurement history kept in RAM only (never written to flash), so a page opened
 # later can show what happened while no page was open. Lost when the dongle restarts.
+# The aggregates (average, lowest and highest per interval) are for the 6 h to 24 h charts.
+AGGREGATE_SCHEMA = cv.All(
+    cv.Schema(
+        {
+            cv.Optional(CONF_INTERVAL, default="5min"): cv.positive_time_period_milliseconds,
+            cv.Optional(CONF_LENGTH, default="24h"): cv.positive_time_period_milliseconds,
+        }
+    ),
+    _validate_history(AGGREGATE_MAX_SAMPLES),
+)
 HISTORY_SCHEMA = cv.All(
     cv.Schema(
         {
             cv.Optional(CONF_INTERVAL, default="5s"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_LENGTH, default="2h"): cv.positive_time_period_milliseconds,
+            cv.Optional(CONF_AGGREGATE, default={}): AGGREGATE_SCHEMA,
         }
     ),
-    _validate_history,
+    _validate_history(HISTORY_MAX_SAMPLES),
 )
 
 # MCP server for AI assistants at <path>/mcp. Absent: off.
@@ -159,9 +181,9 @@ async def to_code(config):
     if CORE.is_host:
         cg.add(var.set_port(config[CONF_PORT]))
     history = config[CONF_HISTORY]
-    interval = history[CONF_INTERVAL].total_milliseconds
-    samples = history[CONF_LENGTH].total_milliseconds // interval if interval else 0
-    cg.add(var.set_history(interval, samples))
+    cg.add(var.set_history(history[CONF_INTERVAL].total_milliseconds, _samples(history)))
+    aggregate = history[CONF_AGGREGATE]
+    cg.add(var.set_aggregates(aggregate[CONF_INTERVAL].total_milliseconds, _samples(aggregate)))
 
     if "web_server" not in CORE.config:
         # captive_portal always pulls in ESPHome's HTTP firmware upload (POST /update).

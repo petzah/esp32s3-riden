@@ -7,7 +7,7 @@
 //   GET  api/v1/info                  model, ratings and accepted ranges, dongle, MCP settings
 //   GET  api/v1/presets               presets M1..M9
 //   GET  api/v1/settings              PSU menu settings
-//   GET  api/v1/history               RAM history, paged: after=<seq>, limit=<n>
+//   GET  api/v1/history               RAM history, paged: after=<seq>, limit=<n>; aggregate=1: 5 min steps, 24 h
 //   POST api/v1/output                voltage, current, ovp, ocp, enabled (any subset)
 //   POST api/v1/settings              buzzer, backlight, language, boot_logo, output_on_power_up,
 //                                     confirm_preset_recall, keep_output_on_recall
@@ -539,12 +539,11 @@ inline int write(const std::string &route, const JsonValue *json, const ParamGet
 }  // namespace v1
 
 // Handles a request below api/v1 (`route` without the leading "/", e.g. "status").
-// `history` must stay locked by the caller during the call (nullptr: no history kept).
+// `history` must stay locked by the caller during the call.
 // Returns the HTTP status; `body` receives the JSON.
 inline int handle_api_v1(bool is_post, const std::string &route, const JsonValue *json, const ParamGetter &form,
                          const Snapshot &s, const DongleInfo &dongle, const McpConfig &mcp,
-                         const HistoryBuffer *history, uint32_t now_ms, uint32_t history_step_ms,
-                         std::vector<Command> &out, std::string &body) {
+                         const HistoryView &history, std::vector<Command> &out, std::string &body) {
   const bool get_route = route.empty() || route == "status" || route == "info" || route == "presets" ||
                          route == "history" || (route == "settings" && !is_post);
   if (get_route) {
@@ -577,17 +576,11 @@ inline int handle_api_v1(bool is_post, const std::string &route, const JsonValue
     } else if (route == "settings") {
       v1::write_settings(j, s);
     } else {  // history
-      if (history == nullptr) {
+      if (history.samples == nullptr) {
         body = v1::error_body("history is off on this build");
         return 404;
       }
-      std::string text;
-      uint32_t after = 0, limit = 0;
-      if (form("after", text) && !detail::parse_uint(text, after))
-        after = 0;
-      if (form("limit", text) && !detail::parse_uint(text, limit))
-        limit = 0;
-      body = render_history(*history, s, now_ms, history_step_ms, after, limit);
+      body = render_history_request(form, history, s);
       return 200;
     }
     body = j.str();
