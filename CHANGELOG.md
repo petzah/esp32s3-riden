@@ -2,6 +2,11 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- Hardware: the [Super Mini carrier v1.1](hardware/README.md), a PCB that turns an ESP32-S3 Super Mini into a
+  plug-in dongle, with KiCad and JLCPCB files. No change to the firmware.
+
 ## 2.5.3 – 2026-12-25
 
 - Charts: a gap of 5 to 15 seconds after closing and reopening the web page could stay empty although the

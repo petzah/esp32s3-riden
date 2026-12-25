@@ -9,7 +9,8 @@ Parts, wiring and the PSU menu settings.
 - ESP32-S3 Super Mini (4 MB flash), or another supported board: an ESP32-C3 or ESP32-C6
   Super Mini (wired the same way), a Seeed XIAO on the XIAO carrier, or the ESP32-S3-MINI
   board (see [Boards](#boards))
-- a 4–5 pin 2.54 mm header/socket to match the PSU's dongle connector, plus wires
+- a 4–5 pin 2.54 mm header/socket to match the PSU's dongle connector, plus wires; or the
+  [Super Mini carrier](../hardware/README.md), a small PCB that plugs into it (KiCad and JLCPCB files)
 - a multimeter
 
 ## Wiring
