@@ -11,7 +11,7 @@
 # -j N builds N boards at once (default 3). The first board of each chip family builds alone,
 # so a cold cache downloads ESP-IDF and each compiler only once.
 # --release needs a clean checkout whose riden.yaml has that version, and the signing key in
-# RIDEN_SIGNING_KEY (default ~/.config/riden-signing/primary.pem). RIDEN_SECRETS (default
+# RIDEN_SIGNING_KEY (default ~/.config/riden/primary.pem). RIDEN_SECRETS (default
 # secrets.yaml) names a secrets.yaml whose values must not appear in any image.
 set -eu
 cd "$(dirname "$0")/.."
@@ -37,7 +37,7 @@ yaml_of() { echo "riden-$1.yaml"; }
 build_dir_of() { echo ".esphome/build/riden-$1/build"; }
 
 if [ -n "$RELEASE" ]; then
-  export RIDEN_SIGNING_KEY="${RIDEN_SIGNING_KEY:-$HOME/.config/riden-signing/primary.pem}"
+  export RIDEN_SIGNING_KEY="${RIDEN_SIGNING_KEY:-$HOME/.config/riden/primary.pem}"
   [ -r "$RIDEN_SIGNING_KEY" ] || { echo "signing key not readable: $RIDEN_SIGNING_KEY" >&2; exit 2; }
   [ -z "$(git status --porcelain)" ] || { echo "--release needs a clean checkout" >&2; exit 2; }
   grep -q "version: \"$RELEASE\"" riden.yaml || { echo "riden.yaml doesn't have version $RELEASE" >&2; exit 2; }

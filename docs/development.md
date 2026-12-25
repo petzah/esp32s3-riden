@@ -99,7 +99,7 @@ the web page (the badge next to the title, and Dongle → Status). To make a rel
    check every board:
    ```bash
    RIDEN_SECRETS=~/path/to/secrets.yaml tools/build.sh --release X.Y.Z
-   # key: RIDEN_SIGNING_KEY, default ~/.config/riden-signing/primary.pem
+   # key: RIDEN_SIGNING_KEY, default ~/.config/riden/primary.pem
    ```
    This compiles all seven boards (see [Building](#building)), signs each update image,
    checks the signature, writes `manifest.json` (supermini-s3) and `manifest-<board>.json` (the chip

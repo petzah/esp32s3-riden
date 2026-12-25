@@ -19,9 +19,9 @@ are listed under `signed_ota_verification` in riden.yaml.
 
 Run with the Python that has ESPHome (and so espsecure) installed:
   python tools/make_release.py --build <dir>/.esphome/build/riden-supermini-s3/build --version 2.1.0 \
-      --key ~/.config/riden-signing/primary.pem --out <dir>
+      --key ~/.config/riden/primary.pem --out <dir>
   python tools/make_release.py --build <dir>/.esphome/build/riden-xiao-c6/build --board xiao-c6 \
-      --version 2.1.0 --key ~/.config/riden-signing/primary.pem --out <dir>
+      --version 2.1.0 --key ~/.config/riden/primary.pem --out <dir>
 """
 
 import argparse
