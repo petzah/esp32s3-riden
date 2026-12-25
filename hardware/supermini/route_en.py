@@ -6,9 +6,11 @@ Header EN (J1.5, top pad) -> 45-degree hop to via A -> B.Cu straight up (left of
 straight down, 45 degrees into the run under the module -> via -> B.Cu straight down to
 Super Mini GPIO1 (U1.3), so the front GND fill stays in one piece. Adds first, removes colliding GND vias last, then saves (pcbnew 10).
 """
+import os
+
 import pcbnew
 
-PATH = "/work/supermini/riden-dongle-supermini.kicad_pcb"
+PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "riden-dongle-supermini.kicad_pcb")
 b = pcbnew.LoadBoard(PATH)
 mm = pcbnew.FromMM
 fps = {f.GetReference(): f for f in b.GetFootprints()}
@@ -31,7 +33,7 @@ def via(net, p):
 
 # JP1: horizontal, at F1's height just left of it (1 mm gap to F1's pad);
 # pad 1 (PSU_EN) left, pad 2 (EN_SENSE) right
-JP = (105.3, 101.63)
+JP = (104.25, 101.63)
 jp = fps["JP1"]
 jp.SetPosition(pcbnew.VECTOR2I(mm(JP[0]), mm(JP[1]))); jp.SetOrientationDegrees(0)
 jp.Reference().SetLayer(pcbnew.F_Fab)

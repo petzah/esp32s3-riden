@@ -4,9 +4,13 @@ A small board that turns an ESP32-S3 Super Mini into a plug-in WiFi dongle for t
 Super Mini and the edge header onto it, and flash this repository's firmware. 34.8 × 18.5 mm, 2 layers,
 **1.6 mm thick** (the edge header straddles the board), KiCad 10.
 
-**Version 1.1** was made by JLCPCB and works with an ESP32-S3 Super Mini. It is a prototype/development board
-for hobbyists and specialists who can solder and check their work; see the
+This is a prototype/dev board for specialist/hobbyist use: you solder it and check your work; see the
 [disclaimer](../README.md#disclaimer).
+
+| Version | Status | Changes |
+|---|---|---|
+| 1.2 (the files here) | not made yet | F1 is a 1206 fuse (750 mA hold), easier to solder by hand; notice and default WiFi password on the back; JP1 1 mm further left |
+| [1.1](https://github.com/petzah/esp32s3-riden/tree/751e04d/hardware) | made by JLCPCB, works with an ESP32-S3 Super Mini | F1 is an 0805 fuse (500 mA hold) |
 
 ![Super Mini carrier, top](supermini/render/riden-dongle-supermini-3d-top.png)
 ![Super Mini carrier, bottom](supermini/render/riden-dongle-supermini-3d-bottom.png)
@@ -45,10 +49,9 @@ rows, flush with the edge, and solder both sides.
   34.8 × 18.5 mm.
 - The header's 5V (through the fuse F1), GND, TX and RX go to the Super Mini's 5V, GND, TX (GPIO43)
   and RX (GPIO44). The space next to the Super Mini's USB-C end stays free for the cable.
-- **F1, resettable PTC fuse (0805)** in the 5 V line, next to the Super Mini's 5V pad: Brightking
-  SMD0805B050TF (LCSC C269104), 500 mA hold, 1 A trip, 100 ms, 6 V. Second source: Littelfuse
-  0805L050WR (C207022). It protects the PSU's 5 V rail from a short on the dongle. A copper
-  keep-out (4 × 2.5 mm, both layers) keeps the ground pours away from it: a PTC trips on its own
+- **F1, resettable PTC fuse (1206)** in the 5 V line, next to the Super Mini's 5V pad: Littelfuse
+  1206L075SLYR (LCSC C315894), 750 mA hold, 1.5 A trip, 300 ms, 6 V. It protects the PSU's 5 V rail from a short on the dongle. A copper
+  keep-out (4.8 × 2.5 mm, both layers) keeps the ground pours away from it: a PTC trips on its own
   heat, and copper nearby would make it trip later and less predictably.
 - **JP1 (EN-IO1), open by default,** next to F1 at the top-left: a solder jumper from the header's EN pin to the Super
   Mini's GPIO1 (an analog input as well), to experiment with what the PSU does on EN. The
@@ -81,9 +84,9 @@ rows, flush with the edge, and solder both sides.
 - PCB: 2 layers, 34.76 × 18.5 mm, **1.6 mm**, HASL lead-free or ENIG, vias tented (the default).
   No castellations, gold fingers or NPTH holes. The edge header's pads end 0.55 mm from the edge.
 - Assembly (optional): **Economic PCBA**, top side, 1 part. It takes boards from 10 × 10 mm without
-  edge rails; Standard PCBA would need 70 × 70 mm (rails added at extra cost). F1 = C269104
-  (Brightking SMD0805B050TF: 0.5 A hold, 1 A trip, 100 ms, 6 V), an extended part with a loading
-  fee; hand-soldering the 0805 instead saves the assembly costs on a small order.
+  edge rails; Standard PCBA would need 70 × 70 mm (rails added at extra cost). F1 = C315894
+  (Littelfuse 1206L075SLYR). JLCPCB charges a loading fee for parts outside its basic range;
+  hand-soldering the 1206 instead saves the assembly costs on a small order.
 - Silkscreen meets JLCPCB's minimum (text ≥ 1.0 mm high, strokes ≥ 0.15 mm).
 - Hand-solder J1 (2×4 edge-straddle header), U1 (the Super Mini) and, only if you use it,
   bridge JP1.
@@ -98,6 +101,6 @@ change the board: it opens in a normal KiCad 10.
 |---|---|
 | `tools/Dockerfile` | the image: `kicad/kicad:10.0.8-full` plus mcp-server-kicad and Java |
 | `tools/mcpc.py` | a minimal MCP client (`tools`, `schema`, `call`, `batch`) |
-| `supermini/layout.py`, `supermini/route_*.py` | the placement and the hand-routed tracks |
+| `supermini/layout.py`, `supermini/route_*.py`, `supermini/back_text.py` | the placement, the hand-routed tracks and the texts on the back |
 | `tools/finish_board.py`, `tools/stitch_islands.py` | back-side texts, GND vias, zone fill |
 | `tools/set_title_block.py`, `tools/make_jlcpcb.py` | title block; Gerber ZIP, BOM and placement file |

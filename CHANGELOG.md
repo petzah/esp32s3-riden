@@ -6,6 +6,8 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
 
 - Hardware: the [Super Mini carrier v1.1](hardware/README.md), a PCB that turns an ESP32-S3 Super Mini into a
   plug-in dongle, with KiCad and JLCPCB files. No change to the firmware.
+- Super Mini carrier v1.2 (not made yet): 1206 PTC fuse instead of 0805, notice and default WiFi password on
+  the back.
 
 ## 2.5.3 – 2026-12-25
 

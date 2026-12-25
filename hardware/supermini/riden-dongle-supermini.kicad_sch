@@ -1768,7 +1768,7 @@
 			)
 		)
 	)
-	(property "Value" "500mA/1A PTC"
+	(property "Value" "750mA/1.5A PTC"
 		(at 106.68 92.71 0)
 		(effects
 			(font
@@ -1776,7 +1776,7 @@
 			)
 		)
 	)
-	(property "Footprint" "Fuse:Fuse_0805_2012Metric"
+	(property "Footprint" "Fuse:Fuse_1206_3216Metric"
 		(at 106.68 88.9 0)
 		(effects
 			(font
@@ -1794,7 +1794,7 @@
 			(hide yes)
 		)
 	)
-	(property "LCSC" "C269104"
+	(property "LCSC" "C315894"
 	(id 0)
 	(at 106.68 88.9 0)
 	(effects
@@ -1804,7 +1804,7 @@
 		(hide yes)
 	)
 )
-	(property "MPN" "Brightking SMD0805B050TF"
+	(property "MPN" "Littelfuse 1206L075SLYR"
 	(id 1)
 	(at 106.68 88.9 0)
 	(effects
@@ -1814,7 +1814,7 @@
 		(hide yes)
 	)
 )
-	(property "Description" "Resettable PTC 0805: 500 mA hold, 1 A trip, 100 ms, 6 V (alt.: Littelfuse 0805L050WR, C207022)"
+	(property "Description" "Resettable PTC 1206: 750 mA hold, 1.5 A trip, 300 ms, 6 V"
 	(id 2)
 	(at 106.68 88.9 0)
 	(effects
@@ -1861,8 +1861,8 @@
 		(path "/f6dc0feb-cbda-47d1-990d-654e99e3caaf/91d070ef-da6c-498c-8ff2-a8f9074b6611"
 			(reference "F1")
 			(unit 1)
-			(value "500mA/1A PTC")
-			(footprint "Fuse:Fuse_0805_2012Metric")
+			(value "750mA/1.5A PTC")
+			(footprint "Fuse:Fuse_1206_3216Metric")
 		)
 )
 	(wire
