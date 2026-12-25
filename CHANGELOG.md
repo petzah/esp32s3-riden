@@ -12,6 +12,9 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
 - Home Assistant: the Preset select has the new option **M0**. Before, it kept showing the last recalled preset
   after the PSU had gone back to M0.
 - The Presets tab fits on phones: it was wider than the screen and cut off the OVP and OCP values.
+- Web page: a setpoint field (Set or Enter) and a preset row (Save, Recall) blink red twice when the dongle
+  has accepted the change.
+- Tests: `tests/ha/run.sh` runs the simulated dongle in a throwaway Home Assistant.
 
 ## 2.5.1 – 2026-12-25
 

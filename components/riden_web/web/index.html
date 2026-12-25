@@ -85,6 +85,9 @@ td input{max-width:110px}
 .sw input:checked+span:before{transform:translateX(20px)}
 .note{color:var(--muted);font-size:13px;margin:8px 0 0}
 .warn{color:var(--cc)}
+@keyframes blink{50%{background-color:color-mix(in srgb,var(--bad) 30%,var(--card));border-color:var(--bad);color:var(--bad)}}
+.blink,.blink td,.blink input{animation:blink .35s 2}
+@media (prefers-reduced-motion:reduce){.blink,.blink td,.blink input{animation:blink 1s 1}}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--bad);color:#fff;padding:10px 16px;border-radius:8px;display:none;max-width:90vw}
 #toast.info{background:var(--fg);color:var(--bg)}
 .hidden{display:none!important}
@@ -434,6 +437,15 @@ function renderFirmware(s) {
 
 function fmt(v, d, unit) { return v === null || v === undefined ? "–" : v.toFixed(d) + (unit ? " " + unit : ""); }
 function setVal(id, v, d, unit) { $(id).firstChild.nodeValue = v === null || v === undefined ? "–" : v.toFixed(d); }
+
+// Two red blinks: the dongle has accepted the change.
+function blink(el) {
+  el.classList.remove("blink");
+  void el.offsetWidth;   // restarts the animation when it is still running
+  el.classList.add("blink");
+  clearTimeout(el.blinkEnd);
+  el.blinkEnd = setTimeout(() => el.classList.remove("blink"), 1000);
+}
 
 function setInput(el, v, d) {
   if (dirty.has(el) || document.activeElement === el || v === null || v === undefined) return;
@@ -974,18 +986,19 @@ $("lockbtn").onclick = () => S && post("set", {remote: S.paused ? 1 : 0});
 
 document.querySelectorAll("[data-set]").forEach(b => {
   const key = b.dataset.set, el = $("in-" + key);
-  const send = async () => { if (el.value === "") return; if (await post("set", {[key]: el.value})) dirty.delete(el); };
+  const send = async () => { if (el.value === "") return; if (await post("set", {[key]: el.value})) { dirty.delete(el); blink(el); } };
   b.onclick = send;
   el.addEventListener("keydown", e => { if (e.key === "Enter") send(); if (e.key === "Escape") { dirty.delete(el); el.blur(); } });
 });
 
 $("presets").addEventListener("click", async e => {
   const t = e.target;
-  if (t.dataset.recall) return post("set", {recall: t.dataset.recall});
+  const tr = t.closest("tr");
+  if (t.dataset.recall && await post("set", {recall: t.dataset.recall})) blink(tr);
   if (t.dataset.save) {
-    const tr = t.closest("tr"), ins = tr.querySelectorAll("input"), p = {n: t.dataset.save};
+    const ins = tr.querySelectorAll("input"), p = {n: t.dataset.save};
     ["v", "i", "ovp", "ocp"].forEach((f, k) => p[f] = ins[k].value);
-    if (await post("preset", p)) { ins.forEach(el => dirty.delete(el)); toast("M" + p.n + " saved", true); }
+    if (await post("preset", p)) { ins.forEach(el => dirty.delete(el)); blink(tr); toast("M" + p.n + " saved", true); }
   }
 });
 

@@ -49,6 +49,15 @@ some firmware versions; 20 is the safe choice.)
   the firmware upload
   (`python tests/run_host_test.py --workdir <scratch dir>`; nothing is written
   outside the work dir)
+- `ha/`: the same simulated dongle in a real, throwaway Home Assistant, both in Docker.
+  `tests/ha/run.sh test` sets Home Assistant up, adds the dongle through the ESPHome
+  integration's dialog and checks both directions: entities, units, setpoints, output, presets
+  (also after the PSU was turned off and on), protection, firmware update, lost connections.
+  `tests/ha/run.sh up` only starts them, to click around: Home Assistant at
+  `http://127.0.0.1:18123` (user `test`, password `riden-test`), the dongle's page at
+  `http://127.0.0.1:18080`. `stop` keeps its data, `down` removes everything. It needs about
+  3.5 GB of disk space for the two images; your own Home Assistant and dongles aren't touched.
+  It doesn't cover the API encryption or WiFi, which the simulated dongle doesn't have
 
 Tested with ESPHome 2026.11.2. The simulator follows the published register
 map; the firmware itself also runs on a real RD6030 (firmware 1.47).

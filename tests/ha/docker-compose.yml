@@ -1,0 +1,32 @@
+# A throwaway Home Assistant with the simulated dongle (tests/host-test.yaml on tests/rd6030_sim.py).
+# Use it through tests/ha/run.sh. The two talk over their own Docker network: Home Assistant's
+# discovery doesn't see the dongles on your LAN, and only this computer can open its page.
+name: riden-ha-test
+
+services:
+  dongle:
+    image: ghcr.io/esphome/esphome:2026.11.2
+    entrypoint: ["python3", "/repo/tests/ha/serve_dongle.py"]
+    init: true
+    healthcheck: {disable: true}
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ../../:/repo:ro
+      - work:/work
+    ports:
+      - "${BIND:-127.0.0.1}:${DONGLE_PORT:-18080}:18081"
+
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:2026.12.2
+    environment:
+      TZ: Europe/London
+    volumes:
+      - config:/config
+      - ./configuration.yaml:/config/configuration.yaml:ro
+    ports:
+      - "${BIND:-127.0.0.1}:${HA_PORT:-18123}:8123"
+
+volumes:
+  work:
+  config:

@@ -89,7 +89,8 @@ unavailable in Home Assistant, while the web UI keeps updating at full speed.
 
 Open `http://riden-xxxxxx.local/` (the last 6 hex digits of the dongle's MAC address,
 also in the setup hotspot's name), or the dongle's IP address. The page lives in the
-firmware (about 22 KB gzipped) and loads nothing from the internet. It has five tabs:
+firmware (about 22 KB gzipped) and loads nothing from the internet. A setpoint
+or preset row blinks red twice when the dongle has accepted the change. It has five tabs:
 
 | Tab | What you can do |
 |---|---|

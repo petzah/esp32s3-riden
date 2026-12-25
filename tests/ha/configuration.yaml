@@ -1,0 +1,10 @@
+# Only what the test and its web page need: no default_config, so no cloud, analytics or alerts.
+homeassistant:
+  name: Riden test
+  time_zone: Europe/London
+  unit_system: metric
+frontend:
+config:
+history:
+logger:
+  default: warning

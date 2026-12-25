@@ -178,6 +178,16 @@ def main():
         print(f"[sim] model id {psu.r[0]}", flush=True)
 
     signal.signal(signal.SIGUSR2, swap_model)
+
+    def power_cycle(*_):
+        # The PSU turned off and on: M0 is active, with its stored values.
+        r = psu.r
+        r[19], r[18], r[16] = 0, r[68], 0
+        r[8], r[9] = r[80], r[81]
+        psu.active_ovp, psu.active_ocp = r[82], r[83]
+        print("[sim] power cycle", flush=True)
+
+    signal.signal(signal.SIGHUP, power_cycle)
     print(f"[sim] RD6030 simulator on {os.ttyname(slave)} -> {args.link}", flush=True)
 
     buf = b""
