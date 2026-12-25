@@ -163,6 +163,14 @@ static void test_api_v1() {
 
   r = v1_call(false, "presets", nullptr, s, cmds);
   CHECK(has(r.body, R"({"slot":1,"voltage":1.00,"current":2.00,"ovp":3.00,"ocp":4.00})"));
+  CHECK(has(r.body, R"({"slot":0,"voltage":12.00,"current":1.50,"ovp":62.00,"ocp":31.00}])"));  // M0, active
+  {
+    riden::Snapshot recalled = s;  // with M1 active, M0 is its own copy, not the live setpoints
+    recalled.regs[reg::PRESET] = 1;
+    recalled.regs[reg::M0_V] = 500;
+    recalled.regs[reg::M0_I] = 100;
+    CHECK(has(v1_call(false, "presets", nullptr, recalled, cmds).body, R"({"slot":0,"voltage":5.00,"current":1.00,)"));
+  }
   r = v1_call(false, "settings", nullptr, s, cmds);
   CHECK(has(r.body, R"("buzzer":true,"backlight":4)"));
   r = v1_call(false, "", nullptr, s, cmds);
@@ -212,6 +220,11 @@ static void test_api_v1() {
   r = v1_call(true, "presets/3", R"({"voltage":5})", s, cmds);
   CHECK(r.status == 400 && has(r.body, "current must be between"));  // renamed from the UI's "i"
   CHECK(v1_call(true, "presets/10", "{}", s, cmds).status == 404);
+  r = v1_call(true, "presets/0", R"({"voltage":5,"current":1,"ovp":6,"ocp":1.5})", s, cmds);
+  CHECK(r.status == 404 && has(r.body, "manual setting") && cmds.empty());
+  r = v1_call(true, "presets/0/recall", nullptr, s, cmds);
+  CHECK(r.status == 202 && cmds.size() == 1 && cmds[0].reg == reg::PRESET && cmds[0].values[0] == 0);
+  cmds.clear();
   CHECK(v1_call(true, "presets/x/recall", nullptr, s, cmds).status == 404);
   r = v1_call(true, "presets/2/recall", nullptr, s, cmds);
   CHECK(r.status == 202 && cmds.size() == 1 && cmds[0].reg == reg::PRESET && cmds[0].values[0] == 2);
@@ -349,8 +362,13 @@ static void test_mcp_tools() {
   cmds.clear();
   r = call("save_preset", R"({"slot":4,"voltage":3.3})", s, cmds, config);
   CHECK(has(r.body, "missing argument 'current'"));
+  r = call("save_preset", R"({"slot":0,"voltage":3.3,"current":0.1,"ovp":4,"ocp":0.2})", s, cmds, config);
+  CHECK(has(r.body, R"("isError":true)") && has(r.body, "from 1 to 9") && cmds.empty());
+  r = call("recall_preset", R"({"slot":10})", s, cmds, config);
+  CHECK(has(r.body, R"("isError":true)") && has(r.body, "from 0 to 9"));
   r = call("recall_preset", R"({"slot":0})", s, cmds, config);
-  CHECK(has(r.body, R"("isError":true)") && has(r.body, "slot must be"));
+  CHECK(has(r.body, R"("isError":false)") && cmds.size() == 1 && cmds[0].values[0] == 0);
+  cmds.clear();
   r = call("recall_preset", R"({"slot":2})", s, cmds, config);
   CHECK(has(r.body, R"("isError":false)") && cmds.size() == 1 && cmds[0].values[0] == 2);
   cmds.clear();

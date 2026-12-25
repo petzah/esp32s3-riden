@@ -50,13 +50,13 @@ read from the PSU yet is `null`.
 | GET | `api/v1/` | | API version and endpoint list |
 | GET | `api/v1/status` | | measurements and output state |
 | GET | `api/v1/info` | | model, firmware, serial, accepted ranges, dongle, MCP settings |
-| GET | `api/v1/presets` | | presets M1–M9 |
+| GET | `api/v1/presets` | | presets M1–M9, then M0 (the manual setting) as `slot` 0 |
 | GET | `api/v1/settings` | | PSU menu settings |
 | GET | `api/v1/history` | | RAM history, paged: `?after=<seq>&limit=<n>`; `aggregate=1`: 5 min averages with lowest and highest, last 24 h |
 | POST | `api/v1/output` | `voltage`, `current`, `ovp`, `ocp`, `enabled` (any) | setpoints, protection limits, output on/off |
 | POST | `api/v1/settings` | `buzzer`, `backlight` (0–5), `language` (0–15), `boot_logo`, `output_on_power_up`, `confirm_preset_recall`, `keep_output_on_recall` (any) | PSU menu settings |
 | POST | `api/v1/presets/<n>` | `voltage`, `current`, `ovp`, `ocp` (all) | store preset n (1–9) |
-| POST | `api/v1/presets/<n>/recall` | | make preset n active |
+| POST | `api/v1/presets/<n>/recall` | | make preset n active (0–9; 0 = back to the manual setting) |
 | POST | `api/v1/remote` | `enabled` | `false` releases the PSU keypad (the dongle stops polling), `true` takes over again |
 | POST | `api/v1/clock/sync` | | set the PSU clock from the dongle's time |
 
@@ -205,7 +205,7 @@ dongle's IP address.
 | `get_status` | | everything in `status` above, plus the accepted ranges (`limits`, MCP caps included) and the poll interval |
 | `set_output` | `voltage`, `current`, `enabled` (any) | setpoints and output on/off (setpoints first) |
 | `set_protection` | `ovp`, `ocp` (any) | protection thresholds |
-| `list_presets` | | presets M1–M9 and the active one |
+| `list_presets` | | presets M1–M9, M0 (slot 0, the manual setting) and the active one |
 | `save_preset` | `slot`, `voltage`, `current`, `ovp`, `ocp` | store a preset |
 | `recall_preset` | `slot` | make a preset active (its values take effect at once) |
 | `get_history` | `minutes` (default 10), `points` (default 30) | recent V/A/W, energy, charge and temperature, averaged into at most `points` rows; up to 1440 minutes, from the 5 min averages where the fine history doesn't reach |

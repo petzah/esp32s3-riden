@@ -18,7 +18,7 @@ RidenReleasedCheckSelect = riden_ns.class_(
 
 CONF_PRESET = "preset"
 CONF_HA_REPORTING = "ha_reporting"
-PRESET_OPTIONS = [f"M{i}" for i in range(1, 10)]
+PRESET_OPTIONS = [f"M{i}" for i in range(10)]
 # Same order as HA_REPORT_LABELS in riden_protocol.h.
 HA_REPORT_OPTIONS = ["Off", "1s", "10s", "1min", "10min", "1h", "24h"]
 CONF_RELEASED_CHECK = "released_check"

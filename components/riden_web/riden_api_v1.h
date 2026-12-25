@@ -5,7 +5,7 @@
 //   GET  api/v1/                      index (API version, endpoints)
 //   GET  api/v1/status                measurements and output state
 //   GET  api/v1/info                  model, ratings and accepted ranges, dongle, MCP settings
-//   GET  api/v1/presets               presets M1..M9
+//   GET  api/v1/presets               presets M1..M9, then M0 (the manual setting) as slot 0
 //   GET  api/v1/settings              PSU menu settings
 //   GET  api/v1/history               RAM history, paged: after=<seq>, limit=<n>; aggregate=1: 5 min steps, 24 h
 //   POST api/v1/output                voltage, current, ovp, ocp, enabled (any subset)
@@ -167,16 +167,21 @@ inline void write_status(JsonWriter &j, const Snapshot &s) {
   j.end_object();
 }
 
-// [{"slot":1,"voltage":…,"current":…,"ovp":…,"ocp":…}, …]; values null until read.
+// [{"slot":1,"voltage":…,"current":…,"ovp":…,"ocp":…}, …]; values null until read. M0 (slot 0)
+// comes last: it was added later, and clients may count on M1 being the first.
 inline void write_presets(JsonWriter &j, const Snapshot &s) {
   const ModelInfo &m = s.model;
   const float i_div = s.current_div();
   const int vd = riden::decimals_for(m.v_div);
   const int id = riden::decimals_for(i_div);
   j.begin_array();
-  for (uint8_t n = 1; n <= riden::NUM_PRESETS; n++) {
+  for (uint8_t slot = 1; slot <= riden::NUM_PRESETS + 1; slot++) {
+    const uint8_t n = slot <= riden::NUM_PRESETS ? slot : 0;
     const uint16_t base = riden::preset_register(n);
-    const bool known = s.model_detected && has(s, base) && has(s, base + 3);
+    uint16_t regs[4];
+    for (uint8_t k = 0; k < 4; k++)
+      regs[k] = n == 0 ? riden::m0_register(s.regs, s.valid, k) : base + k;
+    const bool known = s.model_detected && has(s, regs[0]) && has(s, regs[3]);
     j.begin_object();
     j.key("slot");
     j.integer(n);
@@ -184,7 +189,7 @@ inline void write_presets(JsonWriter &j, const Snapshot &s) {
     for (int k = 0; k < 4; k++) {
       j.key(names[k]);
       if (known) {
-        j.number(s.regs[base + k] / (k % 2 == 0 ? m.v_div : i_div), k % 2 == 0 ? vd : id);
+        j.number(s.regs[regs[k]] / (k % 2 == 0 ? m.v_div : i_div), k % 2 == 0 ? vd : id);
       } else {
         j.null();
       }
@@ -484,8 +489,8 @@ inline int write(const std::string &route, const JsonValue *json, const ParamGet
       error = "not found";
       return 404;
     }
-    if (number < 1 || number > riden::NUM_PRESETS) {
-      error = "preset slot must be between 1 and 9";
+    if (number > riden::NUM_PRESETS || (number == 0 && action != "recall")) {
+      error = number == 0 ? "M0 is the manual setting: change it with POST output" : "preset slot must be between 1 and 9";
       return 404;
     }
     if (action == "recall") {

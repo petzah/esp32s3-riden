@@ -69,7 +69,7 @@ static const uint16_t BLOCK_PRESET_A_START = 84, BLOCK_PRESET_A_COUNT = 20;  // 
 static const uint16_t BLOCK_PRESET_B_START = 104, BLOCK_PRESET_B_COUNT = 16;  // M6..M9
 
 static const uint16_t REGISTER_CACHE_SIZE = 120;  // registers 0..119
-static const uint8_t NUM_PRESETS = 9;             // M1..M9 (M0 is the live setting)
+static const uint8_t NUM_PRESETS = 9;             // M1..M9 (M0 is the manual setting, see m0_register)
 inline uint16_t preset_register(uint8_t n) { return reg::M0_V + 4 * n; }  // n = 0..9
 
 // Whether two writes (first register, count) must reach the PSU in the order they were requested.
@@ -98,6 +98,14 @@ inline uint16_t active_protection_register(const uint16_t *regs, const bool *val
     return fallback;
   const uint16_t r = preset_register(uint8_t(n)) + (current ? 3 : 2);
   return valid[r] ? r : fallback;
+}
+
+// Where to read field k (0 = V, 1 = I, 2 = OVP, 3 = OCP) of M0, the manual setting the PSU starts
+// with. While M0 is active that is the live setpoints; else M0's own copy.
+inline uint16_t m0_register(const uint16_t *regs, const bool *valid, uint8_t k) {
+  if (k < 2 && valid[reg::PRESET] && regs[reg::PRESET] == 0)
+    return k == 0 ? reg::V_SET : reg::I_SET;
+  return reg::M0_V + k;
 }
 
 // ---------------------------------------------------------------------------

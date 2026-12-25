@@ -154,7 +154,7 @@ components:
     Preset:
       type: object
       properties:
-        slot: {type: integer, minimum: 1, maximum: 9}
+        slot: {type: integer, minimum: 0, maximum: 9, description: "0 = M0, the manual setting"}
         voltage: {$ref: "#/components/schemas/Volts"}
         current: {$ref: "#/components/schemas/Amps"}
         ovp: {$ref: "#/components/schemas/Volts"}
@@ -203,6 +203,12 @@ components:
       in: path
       required: true
       schema: {type: integer, minimum: 1, maximum: 9}
+    RecallSlot:
+      name: n
+      in: path
+      required: true
+      description: 0 goes back to M0, the manual setting
+      schema: {type: integer, minimum: 0, maximum: 9}
 paths:
   /:
     get:
@@ -238,7 +244,7 @@ paths:
               schema: {$ref: "#/components/schemas/Info"}
   /presets:
     get:
-      summary: Presets M1 to M9
+      summary: Presets M1 to M9, then M0 (the manual setting) as slot 0
       responses:
         "200":
           description: OK
@@ -341,7 +347,7 @@ paths:
   /presets/{n}/recall:
     post:
       summary: Make a preset active
-      parameters: [{$ref: "#/components/parameters/Slot"}]
+      parameters: [{$ref: "#/components/parameters/RecallSlot"}]
       responses:
         "202": {$ref: "#/components/responses/Queued"}
         "400": {$ref: "#/components/responses/Invalid"}

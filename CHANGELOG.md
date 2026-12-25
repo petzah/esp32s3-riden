@@ -2,6 +2,15 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- **M0, the PSU's manual setting, is shown like the presets.** The PSU goes back to it whenever it is turned
+  on. The Control tab says "M0 (manual)" instead of "–", and the Presets tab has a row for it with a Recall
+  button. REST API and MCP: `presets` ends with M0 as slot 0, and slot 0 can be recalled (not saved).
+- Home Assistant: the Preset select has the new option **M0**. Before, it kept showing the last recalled preset
+  after the PSU had gone back to M0.
+- The Presets tab fits on phones: it was wider than the screen and cut off the OVP and OCP values.
+
 ## 2.5.1 – 2026-12-25
 
 - Status LED: some boards have an LED with red and green the other way round, so it showed steady red when

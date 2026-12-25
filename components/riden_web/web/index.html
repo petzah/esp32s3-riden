@@ -72,6 +72,8 @@ th,td{padding:6px 4px;text-align:left;border-bottom:1px solid var(--line)}
 th{color:var(--muted);font-weight:600;font-size:13px}
 tr.active td:first-child{color:var(--accent);font-weight:700}
 td input{max-width:110px}
+.m0 td{padding-left:14px;font-variant-numeric:tabular-nums}.m0 td:first-child,.m0 td:last-child{padding-left:4px}
+.acts{white-space:nowrap}
 .toggle{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);gap:12px}
 .toggle:last-child{border-bottom:0}
 .toggle small{display:block;color:var(--muted)}
@@ -94,6 +96,7 @@ td input{max-width:110px}
 .banner{background:var(--cc);color:#fff;padding:8px 16px;font-size:14px}
 input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);width:100%;min-width:0}
 @media (max-width:560px){.chartbar .legend{width:100%}.readouts{grid-template-columns:1fr 1fr}.field{grid-template-columns:90px 1fr auto}nav{margin-left:0;width:100%;overflow-x:auto}nav button{flex:1 1 auto;padding:7px 6px}}
+@media (max-width:560px){#tab-presets th,#tab-presets td{padding:6px 2px}#tab-presets th{font-size:12px}#tab-presets td input{padding:7px 4px;min-width:52px}#tab-presets .m0 td{padding-left:7px}#tab-presets .m0 td:first-child,#tab-presets .m0 td:last-child{padding-left:2px}.acts{white-space:normal}.acts .b{width:100%;padding:7px 6px;margin:2px 0}}
 @media (max-width:380px){nav button{font-size:14px;padding:7px 3px}}
 </style>
 </head>
@@ -191,6 +194,8 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
     </table>
     <p class="note">“Recall” loads a preset into the active setpoints. Whether the output stays on is controlled by
       <em>Keep output on at recall</em> under Settings.</p>
+    <p class="note"><b>M0</b> is the manual setting: what you set on the PSU's keypad or in the Control tab. The PSU
+      goes back to it whenever it is turned on.</p>
   </section>
 </main>
 
@@ -484,7 +489,7 @@ function render(s) {
   $("ah").textContent = fmt(s.battery.ah, 3, "Ah");
   $("wh").textContent = fmt(s.battery.wh, 3, "Wh");
   $("bat").textContent = s.battery.mode ? "charging · " + fmt(s.battery.voltage, vd, "V") : (s.battery.mode === null ? "–" : "off");
-  $("preset").textContent = o.preset ? "M" + o.preset : "–";
+  $("preset").textContent = o.preset ? "M" + o.preset : o.preset === 0 ? "M0 (manual)" : "–";
   if (paused) for (const id of ["vin", "tint", "text", "ah", "wh", "bat", "preset"]) $(id).textContent = "–";
 
   renderPresets(s);
@@ -573,15 +578,23 @@ function render(s) {
 function renderPresets(s) {
   const body = $("presets"), info = s.info, vd = info.v_decimals, id = info.i_decimals;
   if (!body.children.length) {
+    const m0 = document.createElement("tr");
+    m0.className = "m0";
+    m0.innerHTML = '<td title="The manual setting">M0</td><td></td><td></td><td></td><td></td><td class="acts"><button class="b" data-recall="0">Recall</button></td>';
+    body.appendChild(m0);
     for (let n = 1; n <= 9; n++) {
       const tr = document.createElement("tr");
       tr.innerHTML = "<td>M" + n + "</td>" + ["v", "i", "ovp", "ocp"].map(f =>
         '<td><input type="number" min="0" data-p="' + f + '"></td>').join("") +
-        '<td style="white-space:nowrap"><button class="b ghost" data-save="' + n + '">Save</button> <button class="b" data-recall="' + n + '">Recall</button></td>';
+        '<td class="acts"><button class="b ghost" data-save="' + n + '">Save</button> <button class="b" data-recall="' + n + '">Recall</button></td>';
       body.appendChild(tr);
     }
   }
-  [...body.children].forEach((tr, idx) => {
+  const m0 = body.firstElementChild, live = s.output.preset === 0;
+  m0.classList.toggle("active", live);
+  for (let k = 0; k < 4; k++) m0.children[k + 1].textContent = fmt(s.m0 ? s.m0[k] : null, k % 2 === 0 ? vd : id);
+  m0.querySelector("button").disabled = !s.online || !s.m0 || live;
+  [...body.children].slice(1).forEach((tr, idx) => {
     const p = s.presets[idx];
     tr.classList.toggle("active", s.output.preset === idx + 1);
     tr.querySelectorAll("input").forEach((el, k) => {

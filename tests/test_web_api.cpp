@@ -135,7 +135,9 @@ int main(int argc, char **argv) {
   CHECK(cmds.size() == 4 && cmds[0].reg == 18 && cmds[0].values[0] == 1 && cmds[1].reg == 69 &&
         cmds[1].values[0] == 0);
   CHECK(!parse_set(params({{"output", "2"}}), s, cmds, err));
-  CHECK(!parse_set(params({{"recall", "0"}}), s, cmds, err));
+  cmds.clear();
+  CHECK(parse_set(params({{"recall", "0"}}), s, cmds, err) && cmds.size() == 1 && cmds[0].reg == reg::PRESET &&
+        cmds[0].values[0] == 0);  // back to M0
   CHECK(!parse_set(params({{"recall", "10"}}), s, cmds, err));
   CHECK(!parse_set(params({{"bogus", "1"}}), s, cmds, err));
 

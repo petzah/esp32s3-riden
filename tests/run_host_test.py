@@ -296,9 +296,14 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     await expect("Buzzer", eq(False), "buzzer off")
     client.number_command(by_name["Backlight"].key, 5)
     await expect("Backlight", approx(5), "backlight 5")
+    await expect("Preset", eq("M0"), "preset M0 (manual setting) shown")
     client.select_command(by_name["Preset"].key, "M3")
     await expect("Preset", eq("M3"), "preset M3 selected")
     await expect("Voltage Setpoint", approx(5.0), "preset recall changed voltage setpoint")
+    client.select_command(by_name["Preset"].key, "M0")
+    await expect("Preset", eq("M0"), "back to preset M0")
+    client.select_command(by_name["Preset"].key, "M3")
+    await expect("Voltage Setpoint", approx(5.0), "and M3 again")
 
     print("OVP trip:")
     client.number_command(by_name["OVP Limit"].key, 3.0)
@@ -436,6 +441,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     c.check(st["info"]["v_max"] == 60 and st["info"]["i_max"] == 30, "state: model limits 60 V / 30 A")
     c.check(st["presets"][0] == [5.0, 1.0, 6.0, 2.0], f"state: preset M1 read ({st['presets'][0]})")
     c.check(len(st["presets"]) == 9 and all(p is not None for p in st["presets"]), "state: all 9 presets read")
+    c.check(st["m0"] is not None and len(st["m0"]) == 4, f"state: M0 read ({st['m0']})")
     c.check(st["settings"]["backlight"] == 5 and st["settings"]["buzzer"] is False, "state: settings match HA changes")
     c.check(st["dongle"]["version"] == "0.0.0-test" and st["dongle"]["project"] == "test.riden-host",
             f"state: release version ({st['dongle']['version']})")
@@ -833,6 +839,8 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
             break
     c.check(presets[8] == {"slot": 9, "voltage": 3.3, "current": 0.2, "ovp": 4.0, "ocp": 0.3},
             f"GET presets: M9 read back ({presets[8]})")
+    c.check(len(presets) == 10 and presets[9]["slot"] == 0 and presets[9]["voltage"] is not None,
+            f"GET presets: M0 last ({presets[9]})")
     status, _ = api("POST", "presets/10", {})
     c.check(status == 404, "preset slot 10: 404")
     status, r = api("GET", "history?limit=3")

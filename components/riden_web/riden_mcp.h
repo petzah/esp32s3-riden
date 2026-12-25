@@ -93,14 +93,16 @@ static const Tool TOOLS[] = {
      "switches the output off.",
      R"({"type":"object","properties":{"ovp":{"type":"number","minimum":0,"description":"Over-voltage protection, V"},"ocp":{"type":"number","minimum":0,"description":"Over-current protection, A"}},"additionalProperties":false})",
      false, true},
-    {"list_presets", "List presets", "The stored presets M1 to M9 (voltage, current, OVP, OCP) and the active one.",
+    {"list_presets", "List presets", "The stored presets M1 to M9 (voltage, current, OVP, OCP), M0 (slot 0, the manual setting the PSU "
+     "starts with) and the active one.",
      R"({"type":"object","properties":{},"additionalProperties":false})", true, true},
     {"save_preset", "Save preset", "Store voltage, current, OVP and OCP in preset slot 1 to 9.",
      R"({"type":"object","properties":{"slot":{"type":"integer","minimum":1,"maximum":9},"voltage":{"type":"number","minimum":0},"current":{"type":"number","minimum":0},"ovp":{"type":"number","minimum":0},"ocp":{"type":"number","minimum":0}},"required":["slot","voltage","current","ovp","ocp"],"additionalProperties":false})",
      false, true},
     {"recall_preset", "Recall preset",
-     "Make preset slot 1 to 9 active: its voltage, current, OVP and OCP take effect at once.",
-     R"({"type":"object","properties":{"slot":{"type":"integer","minimum":1,"maximum":9}},"required":["slot"],"additionalProperties":false})",
+     "Make preset slot 1 to 9 active, or go back to the manual setting M0 (slot 0): its voltage, current, OVP "
+     "and OCP take effect at once.",
+     R"({"type":"object","properties":{"slot":{"type":"integer","minimum":0,"maximum":9}},"required":["slot"],"additionalProperties":false})",
      false, true},
     {"get_history", "Get measurement history",
      "Recent output voltage, current and power (averaged), energy, charge and internal temperature, from the "
@@ -227,9 +229,9 @@ inline JsonValue without(const JsonValue &args, const char *drop) {
   return out;
 }
 
-inline bool slot_argument(const JsonValue &args, uint32_t &slot) {
+inline bool slot_argument(const JsonValue &args, uint32_t lowest, uint32_t &slot) {
   const JsonValue *v = args.get("slot");
-  if (v == nullptr || !v->is(JsonValue::NUMBER) || v->number != double(long(v->number)) || v->number < 1 ||
+  if (v == nullptr || !v->is(JsonValue::NUMBER) || v->number != double(long(v->number)) || v->number < lowest ||
       v->number > riden::NUM_PRESETS)
     return false;
   slot = uint32_t(v->number);
@@ -398,8 +400,9 @@ inline ToolResult call_tool(const Tool &tool, const JsonValue &args, const Conte
             "{\"ok\":true}"};
   }
   uint32_t slot;
-  if (!slot_argument(args, slot))
-    return tool_error("slot must be a whole number from 1 to 9");
+  const uint32_t lowest = name == "recall_preset" ? 0 : 1;  // M0 is the manual setting: not for saving
+  if (!slot_argument(args, lowest, slot))
+    return tool_error("slot must be a whole number from " + std::to_string(lowest) + " to 9");
   const std::string route = "presets/" + std::to_string(slot);
   if (name == "save_preset") {
     const std::string capped = check_caps(args, c.config);

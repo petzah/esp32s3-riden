@@ -420,6 +420,15 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
     j.end_array();
   }
   j.end_array();
+  j.key("m0");  // the manual setting, in the same form
+  if (has(s, riden::m0_register(s.regs, s.valid, 0)) && has(s, reg::OCP)) {
+    j.begin_array();
+    for (uint8_t k = 0; k < 4; k++)
+      j.number(s.regs[riden::m0_register(s.regs, s.valid, k)] / (k % 2 == 0 ? m.v_div : i_div), k % 2 == 0 ? vd : id);
+    j.end_array();
+  } else {
+    j.null();
+  }
 
   j.key("link");
   j.begin_object();
@@ -636,7 +645,7 @@ inline bool parse_set(const ParamGetter &get, const Snapshot &s, std::vector<Com
   const Ranged ranged[] = {
       {"backlight", reg::BACKLIGHT, 0, 5},
       {"language", reg::LANGUAGE, 0, 15},
-      {"recall", reg::PRESET, 1, riden::NUM_PRESETS},
+      {"recall", reg::PRESET, 0, riden::NUM_PRESETS},
   };
 
   std::vector<Command> cmds;
