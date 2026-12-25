@@ -226,6 +226,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
       <h2>Status</h2>
       <dl>
         <dt>Dongle firmware</dt><dd id="dversion">–</dd>
+        <dt>Dongle board</dt><dd id="dboard">–</dd>
         <dt>Model</dt><dd id="model">–</dd>
         <dt>PSU firmware</dt><dd id="fw">–</dd>
         <dt>Serial Number</dt><dd id="serial">–</dd>
@@ -497,6 +498,7 @@ function render(s) {
   $("interval").textContent = l.interval_ms + " ms";
   $("rtt").textContent = l.response_ms ? l.response_ms.toFixed(1) + " ms average" : "–";
   $("dname").textContent = s.dongle.name;
+  $("dboard").textContent = s.dongle.board || "–";
   $("dmac").textContent = s.dongle.mac || "–";
   $("esphome").textContent = s.dongle.esphome;
   const ver = s.dongle.version;

@@ -210,7 +210,18 @@ struct DongleInfo {
   uint32_t heap_free{0};
   uint32_t heap_min_free{0};       // lowest since the start
   uint32_t heap_largest_block{0};  // much smaller than heap_free: fragmented
+  const char *board{""};           // the board this firmware is built for, "" if not set
 };
+
+// "board" of the dongle: null when the build doesn't name it.
+inline void write_board(JsonWriter &j, const DongleInfo &d) {
+  j.key("board");
+  if (d.board[0] == 0) {
+    j.null();
+  } else {
+    j.string(d.board);
+  }
+}
 
 // "memory" of the dongle, in bytes: null when not known.
 inline void write_memory(JsonWriter &j, const DongleInfo &d) {
@@ -434,6 +445,7 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
   j.begin_object();
   j.key("name");
   j.string(dongle.name);
+  write_board(j, dongle);
   j.key("esphome");
   j.string(dongle.esphome_version);
   j.key("project");

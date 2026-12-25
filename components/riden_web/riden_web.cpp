@@ -75,6 +75,7 @@ bool RidenWeb::match(const char *url, size_t len, std::string &sub, std::string 
 void RidenWeb::dongle_info_(DongleInfo &info) {
   info.name = App.get_name().c_str();
   info.esphome_version = ESPHOME_VERSION;
+  info.board = this->board_;
 #ifdef ESPHOME_PROJECT_VERSION
   info.project_name = ESPHOME_PROJECT_NAME;
   info.project_version = ESPHOME_PROJECT_VERSION;
@@ -725,11 +726,12 @@ void RidenWeb::save_hotspot_(const std::string &password) {
 void RidenWeb::dump_config() {
   ESP_LOGCONFIG(TAG,
                 "Riden web UI:\n"
+                "  Board: %s\n"
                 "  Path: %s/ (also %s/)\n"
                 "  Authentication: %s\n"
                 "  History (RAM): %u samples, every %" PRIu32 " ms\n"
                 "  Aggregates (RAM): %u samples, every %" PRIu32 " ms",
-                this->base_path_.c_str(), ALIAS_PATH, this->username_ != nullptr ? "yes" : "no",
+                this->board_[0] != 0 ? this->board_ : "not set", this->base_path_.c_str(), ALIAS_PATH, this->username_ != nullptr ? "yes" : "no",
                 unsigned(this->history_.capacity()), this->history_interval_ms_,
                 unsigned(this->aggregates_.capacity()), this->aggregate_interval_ms_);
 #ifdef USE_HOST

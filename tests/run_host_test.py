@@ -754,6 +754,8 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
             and info["limits"]["voltage_max"] == 61.2, "GET info: firmware 1.47, accepted range 0-61.2 V")
     c.check(re.fullmatch(r"[0-9A-F]{2}(:[0-9A-F]{2}){5}", info["dongle"]["mac"]) is not None
             and state()["dongle"]["mac"] == info["dongle"]["mac"], f"MAC address in info and state ({info['dongle']['mac']})")
+    c.check(info["dongle"]["board"] == state()["dongle"]["board"] == "Test Board", "board name in info and state")
+    await expect("Dongle Board", eq("Test Board"), "board name in Home Assistant")
     c.check(info["dongle"]["memory"] is None and state()["dongle"]["memory"] is None, "memory: null on the host build")
     c.check(info["mcp"] == {"enabled": True, "read_only": False, "max_voltage": 24.0, "max_current": 5.0},
             f"GET info: MCP on, capped at 24 V / 5 A ({info['mcp']})")

@@ -37,7 +37,7 @@ pip install esphome
 esphome run riden-supermini-s3.yaml   # your board's file; first time with the board on USB
 ```
 
-The board files only change the chip, the pins and the release manifest; every
+The board files only change the chip, the pins, the board name and the release manifest; every
 other setting comes from `riden.yaml`.
 
 ## The riden component
@@ -81,6 +81,7 @@ riden_web:
     aggregate:           # for the 6 h, 12 h and 24 h charts, about 14 KB; interval: 0s turns it off
       interval: 5min     # average, lowest and highest reading per interval
       length: 24h        # at most 720 aggregates (length / interval)
+  board: ESP32-S3 Super Mini  # optional: board name in the Dongle tab and the API; set from board_name
   update_id: firmware_update  # optional: the update entity behind the Dongle tab's update button
   # port: 8080           # host (Linux) test builds only; on ESP32 the page uses the web server (port 80)
   mcp:                   # MCP server at <path>/mcp; leave out to switch it off

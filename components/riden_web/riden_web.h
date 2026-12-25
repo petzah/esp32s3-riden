@@ -109,6 +109,8 @@ class RidenWeb : public Component,
     this->mcp_.max_voltage = max_voltage;
     this->mcp_.max_current = max_current;
   }
+  // The board this firmware is built for, e.g. "ESP32-S3 Super Mini".
+  void set_board(const char *board) { this->board_ = board; }
   // RAM history: one averaged sample every `interval_ms`, `samples` kept (0 = off).
   void set_history(uint32_t interval_ms, size_t samples) {
     this->history_interval_ms_ = interval_ms;
@@ -179,6 +181,7 @@ class RidenWeb : public Component,
   const uint8_t *index_data_{nullptr};
   size_t index_size_{0};
   uint16_t port_{80};
+  const char *board_{""};
   uint32_t boot_id_{0};  // random, picked in setup()
   McpConfig mcp_;
   char hotspot_password_[64]{};  // "" = the public setup password

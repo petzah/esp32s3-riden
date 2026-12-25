@@ -45,7 +45,7 @@ struct McpHeaders {
 
 struct McpServerInfo {
   const char *name;     // e.g. "riden-dongle"
-  const char *title;    // the dongle's name, e.g. "riden-2f6b04"
+  const char *title;    // the dongle's name, e.g. "riden-a1b2c3"
   const char *version;  // firmware release
 };
 

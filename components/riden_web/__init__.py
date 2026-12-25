@@ -52,6 +52,7 @@ def _register_sockets(config):
 
 
 CONF_UPDATE_ID = "update_id"
+CONF_BOARD = "board"
 CONF_MCP = "mcp"
 CONF_READ_ONLY = "read_only"
 CONF_MAX_VOLTAGE = "max_voltage"
@@ -137,6 +138,8 @@ CONFIG_SCHEMA = cv.All(
             # Update entity (e.g. `update: platform: http_request`) for the web UI's
             # one-click firmware update.
             cv.Optional(CONF_UPDATE_ID): cv.use_id(update.UpdateEntity),
+            # Name of the board this build is for, shown in the Dongle tab and the API.
+            cv.Optional(CONF_BOARD): cv.string_strict,
             cv.Optional(CONF_MCP): MCP_SCHEMA,
         }
     ).extend(cv.COMPONENT_SCHEMA),
@@ -174,6 +177,8 @@ async def to_code(config):
     cg.add(var.set_parent(hub))
     cg.add(hub.set_poll_presets(True))
     cg.add(var.set_base_path(config[CONF_PATH]))
+    if CONF_BOARD in config:
+        cg.add(var.set_board(config[CONF_BOARD]))
     if CONF_USERNAME in config:
         # Enforced by web_server_base's guard for every page it serves (Basic auth).
         cg.add_define("USE_WEBSERVER_AUTH")

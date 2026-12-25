@@ -3,7 +3,7 @@
 # the model is detected and the scaling and Home Assistant limits follow it.
 #
 # This file is the shared base. Each board has its own file that includes it and changes only
-# the chip, the pins and the release manifest; build that one:
+# the chip, the pins, the board name and the release manifest; build that one:
 #   riden-supermini-s3.yaml   ESP32-S3 Super Mini
 #   riden-mini-s3.yaml        ESP32-S3-MINI board
 #   riden-supermini-c3.yaml   ESP32-C3 Super Mini
@@ -25,6 +25,8 @@ substitutions:
   version: "2.4.6"
   name: riden
   friendly_name: Riden PSU
+  # The board this firmware is built for, as shown in Home Assistant ("Dongle Board") and the web UI.
+  board_name: ESP32-S3 Super Mini
   # Must match the "Baudrate" in the PSU menu.
   baud_rate: "115200"
   # Must match the "Address" in the PSU menu.
@@ -49,14 +51,18 @@ esphome:
     name: "petzah.esp32s3-riden"
     version: ${version}
   on_boot:
+    - then:
+        - text_sensor.template.publish:
+            id: dongle_board
+            state: ${board_name}
     # Before WiFi starts: name the setup hotspot "Riden PSU Setup a1b2c3" (same suffix as the hostname).
-    priority: 300
-    then:
-      - lambda: |-
-          const std::string name(App.get_name().c_str());
-          auto ap = wifi::global_wifi_component->get_ap();
-          ap.set_ssid(std::string("${friendly_name} Setup ") + name.substr(name.size() >= 6 ? name.size() - 6 : 0));
-          wifi::global_wifi_component->set_ap(ap);
+    - priority: 300
+      then:
+        - lambda: |-
+            const std::string name(App.get_name().c_str());
+            auto ap = wifi::global_wifi_component->get_ap();
+            ap.set_ssid(std::string("${friendly_name} Setup ") + name.substr(name.size() >= 6 ? name.size() - 6 : 0));
+            wifi::global_wifi_component->set_ap(ap);
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -163,6 +169,7 @@ improv_serial:
 riden_web:
   # The web UI's one-click update.
   update_id: firmware_update
+  board: ${board_name}
   # Measurement history kept in RAM only (never in flash) for the web UI's charts,
   # so they show what happened while no page was open. ~40 KB of RAM, and ~14 KB for the
   # aggregates (average, lowest, highest) behind the 6 h, 12 h and 24 h charts.
@@ -270,6 +277,14 @@ text_sensor:
       name: Firmware Version
     serial_number:
       name: Serial Number
+
+  # The board the firmware was built for (published at boot, see on_boot).
+  - platform: template
+    id: dongle_board
+    name: Dongle Board
+    icon: mdi:chip
+    entity_category: diagnostic
+    update_interval: never
 
   - platform: wifi_info
     ip_address:

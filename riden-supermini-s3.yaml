@@ -7,6 +7,7 @@
 #   status LED: the board's WS2812 RGB LED on GPIO48
 
 substitutions:
+  board_name: ESP32-S3 Super Mini
   uart_tx_pin: GPIO43           # "TX" on the board
   uart_rx_pin: GPIO44           # "RX" on the board
   status_led_pin: GPIO48

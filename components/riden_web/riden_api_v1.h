@@ -250,6 +250,7 @@ inline std::string render_info(const Snapshot &s, const DongleInfo &d, const Mcp
   j.begin_object();
   j.key("name");
   j.string(d.name);
+  write_board(j, d);
   j.key("version");
   j.string(d.project_version);
   j.key("esphome");

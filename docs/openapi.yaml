@@ -103,7 +103,8 @@ components:
           type: object
           properties:
             name: {type: string}
-            mac: {type: string, examples: ["D0:CF:13:2F:6B:04"]}
+            board: {type: [string, "null"], examples: ["ESP32-S3 Super Mini"], description: "The board this firmware was built for"}
+            mac: {type: string, examples: ["AA:BB:CC:DD:EE:FF"]}
             version: {type: string}
             esphome: {type: string}
             uptime_s: {type: integer}

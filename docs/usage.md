@@ -11,8 +11,13 @@ Home Assistant entities, the front-panel keypad, polling and reporting, and the 
 | Sensors | Output voltage / current / power, input voltage, internal and probe temperature, battery voltage, charge (Ah), energy (Wh) |
 | Controls | Voltage setpoint, current setpoint, OVP limit, OCP limit, backlight (0–5), output on/off, buzzer, output on power-up, boot logo, confirm preset recall, keep output on at recall, preset M1–M9 recall, sync clock, remote control (keypad lock), HA reporting interval, released check interval |
 | Status | Status (`Off`/`CV`/`CC`/`OVP`/`OCP`/`Disconnected`/`Front panel`/`Setup mode`), constant current, OVP/OCP tripped, keypad locked, battery mode, PSU connected |
-| Diagnostics | Model, firmware version, serial number, WiFi signal, IP |
+| Diagnostics | Model, firmware version and serial number of the PSU; dongle board, WiFi signal, IP |
 | Dongle | Firmware (update entity: installs new releases), Restart (button) |
+
+**Dongle Board** (also in the web UI: Dongle tab → Status) names the board the firmware was built
+for, for example `ESP32-S3 Super Mini` or `XIAO ESP32C6`. It is part of the firmware, not detected:
+an ESP32-S3-MINI board that runs the Super Mini S3 firmware (as it does after an update from 2.4.5 or
+older) shows `ESP32-S3 Super Mini`.
 
 ## Front-panel keypad lock
 
@@ -88,7 +93,7 @@ firmware (about 18 KB gzipped) and loads nothing from the internet. It has five 
 | Control | Live V / A / W readouts, CV/CC/OVP/OCP badge, output on/off, voltage/current setpoints, OVP/OCP limits, input voltage, internal and probe temperature, Ah/Wh, keypad release, and live charts of V/A, power, input voltage, energy, charge and temperature (1 min – 24 h, kept in the browser, refreshed at the poll rate; hover or tap for the values at any moment) |
 | Presets | Edit the stored presets M1–M9 (V, I, OVP, OCP) and recall them |
 | Settings | All the PSU menu options: key beep, output on at power-up, confirm preset recall, keep output on at recall, boot logo, backlight, language, plus syncing the clock |
-| Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval and pairing status, PSU check while released, **firmware update** (latest release, one-click install with progress), request statistics and PSU response time, model/firmware/serial, MAC address, uptime, WiFi signal, memory (free, lowest since the start, largest free block), own hotspot password |
+| Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval and pairing status, PSU check while released, **firmware update** (latest release, one-click install with progress), request statistics and PSU response time, model/firmware/serial, dongle board, MAC address, uptime, WiFi signal, memory (free, lowest since the start, largest free block), own hotspot password |
 | Debug | The dongle's live log (as on its USB serial port), with Pause and Clear, and the **Reboot dongle** and **Factory reset** buttons |
 
 Home Assistant and the web page work side by side. A setting changed in either

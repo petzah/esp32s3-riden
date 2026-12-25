@@ -10,6 +10,7 @@
 # Assistant not connected, off = all good.
 
 substitutions:
+  board_name: ESP32-C3 Super Mini
   uart_tx_pin: GPIO21           # U0TXD, "TX" on the board
   uart_rx_pin: GPIO20           # U0RXD, "RX" on the board
   update_manifest: https://github.com/petzah/esp32s3-riden/releases/latest/download/manifest-supermini-c3.json

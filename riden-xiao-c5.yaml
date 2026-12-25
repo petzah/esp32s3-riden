@@ -9,6 +9,7 @@
 #   PSU EN -> JP1 (open) -> D0 = GPIO1 (unused)
 
 substitutions:
+  board_name: XIAO ESP32-C5
   uart_tx_pin: GPIO11           # D6
   uart_rx_pin: GPIO12           # D7
   status_led_pin: GPIO10        # D10
