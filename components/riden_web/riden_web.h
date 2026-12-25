@@ -25,6 +25,7 @@
 #include "riden_llms.h"
 #include "riden_mcp.h"
 #include "riden_web_api.h"
+#include "status_led.h"
 
 namespace esphome {
 namespace riden_web {
@@ -145,6 +146,8 @@ class RidenWeb : public Component,
 
   const std::string &get_base_path() const { return this->base_path_; }
   // An own hotspot password is stored (it unlocks PSU access over the hotspot).
+  // For the status LED (from the main loop only).
+  StatusLed get_status_led() const;
   bool hotspot_own_password() const { return this->hotspot_password_[0] != '\0'; }
 
   // True if `url` (path only) belongs to this UI; `sub` receives the part after the

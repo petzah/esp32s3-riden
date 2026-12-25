@@ -6,8 +6,11 @@
 #   5V  -> 5V      GND -> GND
 #   TX  -> GPIO20 (RX)      RX -> GPIO21 (TX)      EN -> not connected
 #
-# Blue LED (GPIO8, lit when low): on = PSU not answering, blinking = PSU OK but Home
-# Assistant not connected, off = all good.
+# Blue LED (GPIO8, lit when low), as it has no colours:
+#   short flash every 2 s = on the network and talking to the PSU
+#   off                   = on the network, keypad released (the PSU isn't polled)
+#   on                    = the PSU doesn't answer, or no WiFi (the setup hotspot is up)
+#   blinking fast         = trying to connect to WiFi
 
 substitutions:
   board_name: ESP32-C3 Super Mini
@@ -35,15 +38,16 @@ interval:
   - interval: 250ms
     then:
       - lambda: |-
+          using riden_web::StatusLed;
           static uint8_t tick = 0;
-          tick = (tick + 1) % 8;
-          bool on;
-          if (!id(psu_connected).state) {
-            on = true;                                 // PSU not answering
-          } else if (!global_api_server->is_connected()) {
-            on = tick < 4;                             // Home Assistant not connected: 1 s on, 1 s off
-          } else {
-            on = false;                                // all good
+          tick++;
+          bool on = false;
+          switch (id(web_ui).get_status_led()) {
+            case StatusLed::ACTIVE: on = tick % 8 == 0; break;
+            case StatusLed::RELEASED: on = false; break;
+            case StatusLed::CONNECTING: on = tick % 2 == 0; break;
+            case StatusLed::NO_PSU:
+            case StatusLed::NO_NETWORK: on = true; break;
           }
           id(status_led).set_state(on);
 

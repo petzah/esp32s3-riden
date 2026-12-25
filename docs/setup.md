@@ -39,16 +39,17 @@ another board's image. Flash the one that matches your board.
 - **XIAO ESP32-C5:** has no built-in antenna: fit the antenna that comes with it
   to the U.FL socket. It joins 2.4 GHz or 5 GHz networks.
 - **ESP32-C3 and ESP32-C6 Super Mini:** wired like the S3 Super Mini: 5V, GND, and the
-  pins marked TX and RX (PSU TX to the board's RX). The C3's single blue LED is on while
-  the PSU doesn't answer, blinks while Home Assistant isn't connected, and is off when all
-  is well; the C6 has an RGB LED with the usual colours.
+  pins marked TX and RX (PSU TX to the board's RX). The C6 has an RGB LED; the C3 has a
+  single blue LED that shows the same with patterns: see [Status LED](hardware.md#status-led).
 
 ## First start
 
 1. **WiFi.** Right after a USB flash, ESPHome Web offers to set WiFi over USB
    (Improv). Otherwise join the hotspot **"Riden PSU Setup xxxxxx"** with the password
    **`ridenpsu`**: the setup page pops up (or browse to `http://192.168.4.1/`). Pick the
-   network and enter its password. To use the dongle without any network, see
+   network and enter its password. The [status LED](hardware.md#status-led) is red while the
+   hotspot is up, blinks red while the dongle connects, and turns green or blue once it is on
+   the network. To use the dongle without any network, see
    [Hotspot](#hotspot).
 2. **Home Assistant** (optional). It discovers `riden-xxxxxx` (Settings →
    Devices & services → ESPHome). Add it: Home Assistant creates an encryption

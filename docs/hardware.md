@@ -46,7 +46,8 @@ mode to trace each header pin to the ESP module on the dongle:
   communication with the PSU at all.
 
 If you get RX and TX swapped, nothing gets damaged: the log shows
-`Power supply not responding` and the LED stays red. Swap the two wires.
+`Power supply not responding` and the LED turns blue once you take over (**Take over and Lock
+keypad** on the web page). Swap the two wires.
 
 Other notes:
 
@@ -56,10 +57,25 @@ Other notes:
 - The RD6030's case is metal and the Super Mini's chip antenna is small. Place
   the antenna as close to the dongle slot opening as you can, and keep it clear
   of the metal case.
-- The on-board WS2812 LED (GPIO48; on the C6 Super Mini GPIO8; on the XIAO carrier, the carrier's LED) shows status: **red** = PSU not answering,
-  **blue** = PSU OK but Home Assistant isn't connected, **dim green** = all good.
-  The ESP32-C3 Super Mini has a single blue LED instead: on = PSU not answering,
-  blinking = Home Assistant not connected, off = all good.
+
+## Status LED
+
+The on-board WS2812 RGB LED (GPIO48; on the C6 Super Mini GPIO8; on the XIAO carrier, the
+carrier's LED) shows how the dongle is doing. **Green is good, red is bad.** The ESP32-C3 Super
+Mini has a single blue LED without colours, so it shows the same with patterns:
+
+| RGB LED | C3's blue LED | Meaning |
+|---|---|---|
+| **green, blinking** (1 s on, 1 s off) | a short flash every 2 s | connected to WiFi and talking to the PSU |
+| **green** | off | connected to WiFi, keypad released: the PSU isn't polled |
+| **blue** | on | connected to WiFi, but the PSU doesn't answer |
+| **red, blinking** (fast) | blinking fast | trying to connect to WiFi |
+| **red** | on | no WiFi: the setup hotspot is up ([Hotspot](setup.md#hotspot)) |
+
+- While the keypad is released, the dongle only notices a missing PSU with the
+  [Released Check](usage.md#front-panel-keypad-lock) on. With it off, the LED stays green.
+- A hotspot with your own password counts as a network: the LED is then green or blue, not red.
+- The LED doesn't show whether Home Assistant is connected. The dongle works without it.
 
 ## PSU settings
 

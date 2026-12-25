@@ -94,6 +94,11 @@ class Riden : public PollingComponent,
 
   // ---- API used by entities ----
   bool is_online() const { return this->online_; }
+  // The PSU was asked and doesn't answer. Not known (false) while the keypad is released without checks.
+  bool is_not_responding() const {
+    return this->not_responding_ && !this->online_ &&
+           (!this->paused_ || this->setup_mode_ || this->released_check_s_ != 0);
+  }
   bool is_model_detected() const { return this->model_detected_; }
   // True once the register has been read from (or written to) the PSU.
   bool has_register(uint16_t reg) const { return reg < REGISTER_CACHE_SIZE && this->valid_[reg]; }

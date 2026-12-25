@@ -10,6 +10,10 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
   Setting: `riden_web: history: aggregate:`.
 - REST API: `GET history?aggregate=1` returns these rows. MCP: `get_history` now really reaches back up to
   24 hours (before: 2).
+- **Status LED: new colours.** Green is good, red is bad: blinking green = on WiFi and talking to the PSU,
+  green = keypad released, blue = the PSU doesn't answer, blinking red = connecting to WiFi, red = no
+  WiFi (setup hotspot). It no longer shows whether Home Assistant is connected. The ESP32-C3 Super Mini's
+  blue LED shows the same with patterns ([Status LED](docs/hardware.md#status-led)).
 - The dongle's own hardware: Home Assistant gets the diagnostic entities **Dongle Board** (the board the
   firmware was built for), **Dongle Chip** (type, package, revision) and **Dongle Flash** (size, maker). The
   web page has a **Dongle hardware** card in the Dongle tab with the details esptool shows: revision, cores,

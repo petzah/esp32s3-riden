@@ -7,6 +7,7 @@
 
 #include "../components/riden_web/riden_web_api.h"
 #include "../components/riden_web/history.h"
+#include "../components/riden_web/status_led.h"
 #include "../components/riden_web/log_buffer.h"
 
 using namespace esphome;
@@ -393,6 +394,17 @@ int main(int argc, char **argv) {
     DongleInfo named = info;
     named.board = "XIAO ESP32C6";
     CHECK(render_state(s, named, FirmwareInfo{}).find("\"board\":\"XIAO ESP32C6\"") != std::string::npos);
+    // Status LED: (wifi, hotspot, own hotspot password, remote control, PSU online, not responding)
+    CHECK(status_led(true, false, false, true, true, false) == StatusLed::ACTIVE);
+    CHECK(status_led(true, false, false, true, false, false) == StatusLed::NO_PSU);
+    CHECK(status_led(true, false, false, false, false, false) == StatusLed::RELEASED);  // not asked: not blamed
+    CHECK(status_led(true, false, false, false, false, true) == StatusLed::NO_PSU);
+    CHECK(status_led(false, false, false, true, true, false) == StatusLed::CONNECTING);  // WiFi first, PSU or not
+    CHECK(status_led(false, true, false, false, true, false) == StatusLed::NO_NETWORK);
+    CHECK(status_led(false, false, true, false, true, false) == StatusLed::CONNECTING);
+    CHECK(status_led(false, true, true, true, true, false) == StatusLed::ACTIVE);  // the own hotspot is a network
+    CHECK(status_led(false, true, true, true, false, true) == StatusLed::NO_PSU);
+
     // Chip and flash: as esptool shows them.
     HardwareInfo hw;
     CHECK(chip_summary(hw).empty() && flash_summary(hw).empty());

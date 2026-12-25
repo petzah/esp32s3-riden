@@ -807,8 +807,7 @@ void Riden::snapshot(Snapshot &out) {
   out.online = this->online_;
   out.model_detected = this->model_detected_;
   out.paused = this->paused_;
-  out.not_responding = this->not_responding_ && !this->online_ &&
-                       (!this->paused_ || this->setup_mode_ || this->released_check_s_ != 0);
+  out.not_responding = this->is_not_responding();
   out.setup_mode = this->setup_mode_;
   out.model = this->model_;
   memcpy(out.regs, this->regs_, sizeof(out.regs));

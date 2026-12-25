@@ -577,6 +577,18 @@ void RidenWeb::on_ota_global_state(ota::OTAState state, float progress, uint8_t 
 }
 #endif
 
+StatusLed RidenWeb::get_status_led() const {
+  bool connected = true, hotspot = false;
+#ifdef USE_WIFI
+  if (wifi::global_wifi_component != nullptr) {
+    connected = wifi::global_wifi_component->is_connected();
+    hotspot = wifi::global_wifi_component->is_ap_active();
+  }
+#endif
+  return status_led(connected, hotspot, this->hotspot_own_password(), this->parent_->is_remote_control(),
+                    this->parent_->is_online(), this->parent_->is_not_responding());
+}
+
 void RidenWeb::init_hardware_() {
   read_hardware_info(this->hardware_);
 #ifdef USE_TEXT_SENSOR

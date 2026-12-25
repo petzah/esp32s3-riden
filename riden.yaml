@@ -163,6 +163,7 @@ improv_serial:
 # PSU web UI on http://riden-xxxxxx.local/ (control, chart, presets, PSU menu settings,
 # link settings). Works without Home Assistant and without internet access.
 riden_web:
+  id: web_ui
   # The web UI's one-click update.
   update_id: firmware_update
   board: ${board_name}
@@ -341,8 +342,13 @@ button:
     name: Restart
     entity_category: config
 
-# WS2812 RGB LED (status_led_pin; on the board or the carrier) as a status indicator:
-#   red = PSU not answering, blue = PSU OK but Home Assistant not connected, dim green = all good.
+# WS2812 RGB LED (status_led_pin; on the board or the carrier) as a status indicator. Green is
+# good, red is bad:
+#   green, blinking = on the network and talking to the PSU
+#   green           = on the network, keypad released (the PSU isn't polled)
+#   blue            = on the network, but the PSU doesn't answer
+#   red, blinking   = trying to connect to WiFi
+#   red             = no WiFi, the setup hotspot is up
 light:
   - platform: esp32_rmt_led_strip
     id: status_rgb
@@ -356,15 +362,29 @@ light:
 
 interval:
   - id: status_led_update
-    interval: 1s
+    interval: 250ms
     then:
       - lambda: |-
+          using riden_web::StatusLed;
+          static uint8_t tick = 0;
           static int last = -1;
-          int mode = !id(psu_connected).state ? 0 : (!global_api_server->is_connected() ? 1 : 2);
-          if (mode == last) return;
-          last = mode;
-          auto call = id(status_rgb).turn_on();
-          if (mode == 0) { call.set_rgb(1.0, 0.0, 0.0); call.set_brightness(0.3); }
-          else if (mode == 1) { call.set_rgb(0.0, 0.0, 1.0); call.set_brightness(0.3); }
-          else { call.set_rgb(0.0, 1.0, 0.0); call.set_brightness(0.05); }
+          tick++;
+          const StatusLed state = id(web_ui).get_status_led();
+          bool on = true;
+          if (state == StatusLed::ACTIVE) on = tick % 8 < 4;           // 1 s on, 1 s off
+          else if (state == StatusLed::CONNECTING) on = tick % 2 == 0;  // fast: twice a second
+          const int shown = on ? int(state) : 100;
+          if (shown == last) return;
+          last = shown;
+          const bool red = state == StatusLed::NO_NETWORK || state == StatusLed::CONNECTING;
+          const bool blue = state == StatusLed::NO_PSU;
+          auto call = id(status_rgb).make_call();
+          call.set_state(on);
+          if (on) {
+            call.set_rgb(red ? 1.0f : 0.0f, red || blue ? 0.0f : 1.0f, blue ? 1.0f : 0.0f);
+            call.set_brightness(red || blue ? 0.3f : 0.05f);
+          }
+          // Nothing listens to this light: no state updates or saving for every blink.
+          call.set_publish(false);
+          call.set_save(false);
           call.perform();
