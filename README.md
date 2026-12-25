@@ -32,6 +32,20 @@ ESPHome **external component** (`components/riden`) that:
   dongle, and updates come from GitHub releases with **one click**, or from a file on
   your computer (signed, so a dongle only accepts this project's firmware)
 
+## Disclaimer
+
+**Use this firmware and any dongle built from this project at your own risk.** They are provided "as is",
+without warranty of any kind, express or implied, including fitness for a particular purpose. To the extent
+the law allows, the author and contributors are not liable for any damage, loss or injury that results from
+using them, such as damage to your power supply, the dongle, connected devices or batteries, data loss, or
+fire.
+
+A bench power supply can deliver dangerous voltages and currents, and this project lets it be controlled
+remotely. Check the wiring and the settings before you turn the output on, set OVP and OCP to suit your
+load, don't leave it running unattended, and don't rely on the dongle as a safety device. This is an
+independent project, not affiliated with or endorsed by the makers of the Riden power supplies; opening or
+modifying your PSU may void its warranty.
+
 ## Supported models
 
 One firmware for the whole Riden RD60xx family. The dongle reads the model from the
@@ -55,8 +69,8 @@ Assistant number ranges and steps.
 
 ## Screenshots
 
-The web interface (v2.5.1) running on a real RD6030, driving a small load at 5 V (0.08–0.09 A)
-and polling every 250 ms. The charts show the last 5 minutes: the coarser parts come from the
+The web interface (v2.5.2) running on a real RD6030, driving a small load at 5 V (0.08–0.09 A)
+and polling every 250 ms. The charts show the last 5 minutes: the coarser part on the left comes from the
 dongle's own history, recorded while no page was open.
 Serial number, WiFi network, IP and MAC addresses and the dongle's name are masked, also in
 the debug log.
@@ -65,7 +79,7 @@ the debug log.
 
 | Presets | Settings |
 |---|---|
-| ![Presets tab: stored presets M1–M9 with save and recall](docs/screenshots/presets.png) | ![Settings tab: the PSU menu options](docs/screenshots/settings.png) |
+| ![Presets tab: the manual setting M0 and stored presets M1–M9, with save and recall](docs/screenshots/presets.png) | ![Settings tab: the PSU menu options](docs/screenshots/settings.png) |
 
 | Dongle | Phone, dark mode |
 |---|---|
