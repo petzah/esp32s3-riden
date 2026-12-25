@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.5.2 – 2026-12-25
 
 - **M0, the PSU's manual setting, is shown like the presets.** The PSU goes back to it whenever it is turned
   on. The Control tab says "M0 (manual)" instead of "–", and the Presets tab has a row for it with a Recall
