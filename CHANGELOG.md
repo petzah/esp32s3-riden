@@ -2,10 +2,11 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.5.3 – 2026-12-25
 
 - Charts: a gap of 5 to 15 seconds after closing and reopening the web page could stay empty although the
   dongle had recorded that time. The page now uses the dongle's samples wherever the line would break.
+- The project is now under the MIT license, and the README has a disclaimer.
 
 ## 2.5.2 – 2026-12-25
 
