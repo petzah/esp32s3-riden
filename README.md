@@ -25,11 +25,12 @@ ESPHome **external component** (`components/riden`) that:
 - never re-applies a remembered switch state on ESP reboot, so **rebooting the
   dongle never turns the output on or off**
 - includes its own **web interface** (`components/riden_web`) for controlling
-  and configuring the PSU directly from a browser, with or without Home Assistant
+  and configuring the PSU directly from a browser, with or without Home Assistant, with
+  charts of up to 24 hours
 - is **one generic firmware for every dongle**: no secrets are built in. WiFi is
   set on the dongle, Home Assistant sets the encryption key when it adds the
-  dongle, and updates come from GitHub releases with **one click** (signed, so a
-  dongle only accepts this project's firmware)
+  dongle, and updates come from GitHub releases with **one click**, or from a file on
+  your computer (signed, so a dongle only accepts this project's firmware)
 
 ## Supported models
 
@@ -54,9 +55,9 @@ Assistant number ranges and steps.
 
 ## Screenshots
 
-The web interface (v2.4.6) running on a real RD6030, driving a small load at 5 V (0.08–0.09 A)
-and polling every 250 ms. The charts show the last 5 minutes: the coarser part on the left comes from
-the dongle's own history, recorded before the page was opened.
+The web interface (v2.5.1) running on a real RD6030, driving a small load at 5 V (0.08–0.09 A)
+and polling every 250 ms. The charts show the last 5 minutes: the coarser parts come from the
+dongle's own history, recorded while no page was open.
 Serial number, WiFi network, IP and MAC addresses and the dongle's name are masked, also in
 the debug log.
 
@@ -68,7 +69,7 @@ the debug log.
 
 | Dongle | Phone, dark mode |
 |---|---|
-| ![Dongle tab: PSU link, status with MAC address and memory, WiFi, hotspot, firmware update, Home Assistant reporting and released check](docs/screenshots/dongle.png) | <img src="docs/screenshots/phone-dark.png" alt="Control tab on a phone in dark mode" width="300"> |
+| ![Dongle tab: PSU link, status with MAC address and memory, WiFi, hotspot, firmware update and install from file, Home Assistant reporting, released check, status LED and dongle hardware](docs/screenshots/dongle.png) | <img src="docs/screenshots/phone-dark.png" alt="Control tab on a phone in dark mode" width="300"> |
 
 ![Debug tab: the dongle's live log, with Pause, Clear, Reboot dongle and Factory reset](docs/screenshots/debug.png)
 
@@ -99,7 +100,7 @@ the debug log.
 5. **Home Assistant** (optional) discovers `riden-xxxxxx`: add it.
 6. **Open** `http://riden-xxxxxx.local/`.
 
-Later updates come from GitHub releases with one click ([Updates](docs/setup.md#updates)).
+Later updates come from GitHub releases with one click, or from a file ([Updates](docs/setup.md#updates)).
 
 ## Integrations: REST API and MCP
 
