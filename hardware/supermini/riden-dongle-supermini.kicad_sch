@@ -6,10 +6,10 @@
 	(paper "A4")
 	(title_block
 		(title "Riden RD60xx dongle - ESP32-S3 Super Mini carrier")
-		(date "2026-12-10")
-		(rev "1.1")
+		(date "2026-12-25")
+		(rev "1.2")
 		(company "github.com/petzah/esp32s3-riden")
-		(comment 1 "Header (component side): top NC 3V3 EN GND, beneath NC RX TX 5V. F1: 500 mA PTC in the 5 V line")
+		(comment 1 "Header (component side): top NC 3V3 EN GND, beneath NC RX TX 5V. F1: 750 mA PTC (1206) in the 5 V line")
 		(comment 2 "Super Mini 5V is USB VBUS: never power from USB while plugged into the PSU")
 		(comment 3 "JP1 open by default: bridge to read PSU EN on GPIO1 (measure EN first, max 3.3 V)")
 	)
