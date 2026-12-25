@@ -194,6 +194,10 @@ Released Check, Status LED). The PSU's own settings and presets stay, and so doe
 button doesn't change the PSU's output.
 
 The dongle then starts like a new one: it leaves your network and opens the hotspot "Riden PSU
-Setup xxxxxx" with the password `ridenpsu` (see [First start](#first-start)). Home Assistant still
-has the old key: follow its prompt to reconfigure the device, or delete the device there and add it
-again.
+Setup xxxxxx" with the password `ridenpsu` (see [First start](#first-start)).
+
+**Home Assistant** still has the old key and asks for an encryption key, which you can't know. Leave that
+empty. First set the dongle's new password; within 10 minutes of that, go to **Settings → Devices & services →
+ESPHome**, open the dongle's menu (⋮) and choose **Reload**. The prompt then says that encryption was removed:
+confirm it. Home Assistant sets a new key at once, and the device keeps its entities. If you were too late, allow
+pairing on the Dongle tab and reload again.
