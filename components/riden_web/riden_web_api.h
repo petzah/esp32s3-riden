@@ -32,6 +32,7 @@ struct Command {
     SET_INTERVAL,  // change the poll interval (`interval_ms`)
     SET_HA_REPORT,  // Home Assistant reporting interval (`report_s`, 0 = off)
     SET_RELEASED_CHECK,  // check interval while the keypad is released (`report_s`, 0 = off)
+    SET_LED_SWAP,  // `flag`: the status LED has red and green the other way round
     SET_WIFI,    // store new WiFi credentials and reconnect
     SET_AP_PASSWORD,  // store the own hotspot password (`password`, "" = back to the public one) and restart
     SET_REMOTE,  // `flag`: true = remote control (keypad locked), false = paused (keypad usable)
@@ -213,6 +214,8 @@ struct DongleInfo {
   uint32_t heap_largest_block{0};  // much smaller than heap_free: fragmented
   const char *board{""};           // the board this firmware is built for, "" if not set
   const HardwareInfo *hardware{nullptr};
+  const char *led{nullptr};  // what the status LED shows, e.g. "green"; nullptr: no colour LED
+  bool led_swapped{false};   // it has red and green the other way round
 };
 
 // "board" of the dongle: null when the build doesn't name it.
@@ -468,6 +471,17 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
     j.null();
   }
   write_memory(j, dongle);
+  j.key("led");
+  if (dongle.led != nullptr) {
+    j.begin_object();
+    j.key("shows");
+    j.string(dongle.led);
+    j.key("swapped");
+    j.boolean(dongle.led_swapped);
+    j.end_object();
+  } else {
+    j.null();
+  }
   j.end_object();
 
   j.key("firmware");
@@ -671,7 +685,7 @@ inline bool parse_set(const ParamGetter &get, const Snapshot &s, std::vector<Com
   }
   if (get("sync_clock", text))
     cmds.push_back({Command::SYNC_CLOCK});
-  // Everything above talks to the PSU; HA reporting and pausing/resuming remote control do not.
+  // Everything above talks to the PSU; what follows does not.
   const bool needs_psu = !cmds.empty();
   if (get("ha_report", text)) {
     uint32_t v;
@@ -691,6 +705,16 @@ inline bool parse_set(const ParamGetter &get, const Snapshot &s, std::vector<Com
     }
     Command cmd{Command::SET_RELEASED_CHECK};
     cmd.report_s = v;
+    cmds.push_back(cmd);
+  }
+  if (get("led_swap", text)) {
+    bool b;
+    if (!parse_bool(text, b)) {
+      error = "led_swap must be 0 or 1";
+      return false;
+    }
+    Command cmd{Command::SET_LED_SWAP};
+    cmd.flag = b;
     cmds.push_back(cmd);
   }
   if (get("remote", text)) {

@@ -75,6 +75,9 @@ Mini has a single blue LED without colours, so it shows the same with patterns:
 - While the keypad is released, the dongle only notices a missing PSU with the
   [Released Check](usage.md#front-panel-keypad-lock) on. With it off, the LED stays green.
 - A hotspot with your own password counts as a network: the LED is then green or blue, not red.
+- **Red where it should be green?** Some boards, also of the same type, have an LED with red and green the
+  other way round (blue is right). Turn on **Dongle → Status LED → Swap red and green** on the web page,
+  which also says what the LED should show right now. It is stored on the dongle and kept by updates.
 - The LED doesn't show whether Home Assistant is connected. The dongle works without it.
 
 ## PSU settings

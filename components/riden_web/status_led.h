@@ -25,5 +25,22 @@ inline StatusLed status_led(bool wifi_connected, bool hotspot_active, bool own_h
   return not_responding ? StatusLed::NO_PSU : StatusLed::RELEASED;
 }
 
+// What a colour LED shows, in words (the web page tells it, so a wrong colour can be recognised).
+inline const char *status_led_name(StatusLed led) {
+  switch (led) {
+    case StatusLed::NO_NETWORK:
+      return "red";
+    case StatusLed::CONNECTING:
+      return "red, blinking";
+    case StatusLed::NO_PSU:
+      return "blue";
+    case StatusLed::RELEASED:
+      return "green";
+    case StatusLed::ACTIVE:
+      return "green, blinking";
+  }
+  return "";
+}
+
 }  // namespace riden_web
 }  // namespace esphome

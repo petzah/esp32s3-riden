@@ -31,6 +31,9 @@ esp32:
   flash_size: 4MB
 
 # riden.yaml's RGB status LED and its colour logic don't fit a single blue LED.
+riden_web:
+  rgb_led: false
+
 light:
   - id: !remove status_rgb
 interval:

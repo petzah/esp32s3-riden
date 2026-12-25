@@ -166,7 +166,7 @@ Two ways to start from scratch:
 
 Both erase everything stored on the dongle: the WiFi network, the Home Assistant key, your own
 hotspot password and all dongle settings (address, baud rate, poll interval, HA Reporting,
-Released Check). The PSU's own settings and presets stay, and so does the firmware version. The
+Released Check, Status LED). The PSU's own settings and presets stay, and so does the firmware version. The
 button doesn't change the PSU's output.
 
 The dongle then starts like a new one: it leaves your network and opens the hotspot "Riden PSU

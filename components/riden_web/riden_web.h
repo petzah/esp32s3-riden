@@ -64,6 +64,7 @@ struct HttpResponse {
 //                           aggregate=1: the coarse history of the last day
 //   POST <path>/api/set     voltage, current, ovp, ocp, output, buzzer, logo, boot_power,
 //                           take_ok, take_out, backlight, language, recall, sync_clock,
+//                           led_swap (1 = the status LED has red and green the other way round),
 //                           remote (0 = pause polling so the PSU keypad unlocks, 1 = resume)
 //   POST <path>/api/preset  n, v, i, ovp, ocp
 //   POST <path>/api/link    address, baud | reset=1
@@ -149,6 +150,10 @@ class RidenWeb : public Component,
   // An own hotspot password is stored (it unlocks PSU access over the hotspot).
   // For the status LED (from the main loop only).
   StatusLed get_status_led() const;
+  // The board has a colour LED, so the page offers to swap its red and green.
+  void set_rgb_led(bool rgb_led) { this->rgb_led_ = rgb_led; }
+  // This LED takes its colours in RGB order instead of GRB: send red as green and the other way round.
+  bool is_led_swapped() const { return this->led_swapped_; }
   bool hotspot_own_password() const { return this->hotspot_password_[0] != '\0'; }
 
   // True if `url` (path only) belongs to this UI; `sub` receives the part after the
@@ -192,6 +197,7 @@ class RidenWeb : public Component,
   void refresh_firmware_();
   void init_hardware_();
   void init_history_();
+  void load_led_();
   void record_history_();
   HistoryView history_view_() const;  // hold history_mutex_ while using it
 #ifdef USE_HOST
@@ -212,6 +218,9 @@ class RidenWeb : public Component,
   text_sensor::TextSensor *chip_text_sensor_{nullptr};
   text_sensor::TextSensor *flash_text_sensor_{nullptr};
 #endif
+  bool rgb_led_{false};
+  bool led_swapped_{false};
+  ESPPreferenceObject led_pref_;
   uint32_t boot_id_{0};  // random, picked in setup()
   McpConfig mcp_;
   char hotspot_password_[64]{};  // "" = the public setup password

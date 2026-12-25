@@ -77,6 +77,9 @@ void RidenWeb::dongle_info_(DongleInfo &info) {
   info.esphome_version = ESPHOME_VERSION;
   info.board = this->board_;
   info.hardware = &this->hardware_;
+  if (this->rgb_led_)
+    info.led = status_led_name(this->get_status_led());
+  info.led_swapped = this->led_swapped_;
 #ifdef ESPHOME_PROJECT_VERSION
   info.project_name = ESPHOME_PROJECT_NAME;
   info.project_version = ESPHOME_PROJECT_VERSION;
@@ -484,6 +487,12 @@ void RidenWeb::execute_(const Command &command) {
       }
 #endif
       break;
+    case Command::SET_LED_SWAP:
+      ESP_LOGI(TAG, "Status LED: red and green %s", command.flag ? "swapped" : "not swapped");
+      this->led_swapped_ = command.flag;
+      this->led_pref_.save(&command.flag);
+      global_preferences->sync();
+      break;
     case Command::SET_WIFI:
 #ifdef USE_WIFI
       ESP_LOGI(TAG, "Saving WiFi network '%s' and reconnecting", command.ssid.c_str());
@@ -643,6 +652,13 @@ StatusLed RidenWeb::get_status_led() const {
 #endif
   return status_led(connected, hotspot, this->hotspot_own_password(), this->parent_->is_remote_control(),
                     this->parent_->is_online(), this->parent_->is_not_responding());
+}
+
+void RidenWeb::load_led_() {
+  this->led_pref_ = global_preferences->make_preference<bool>(fnv1_hash("riden_led_swap_v1"));
+  bool swapped;
+  if (this->led_pref_.load(&swapped))
+    this->led_swapped_ = swapped;
 }
 
 void RidenWeb::init_hardware_() {
@@ -988,6 +1004,7 @@ class RidenWebHandler : public AsyncWebHandler {
 void RidenWeb::setup() {
   this->boot_id_ = random_uint32() & 0x7FFFFFFF;  // fits a JSON number on every client
   this->init_hardware_();
+  this->load_led_();
   this->init_history_();
 #ifdef USE_RIDEN_WEB_UPLOAD
   this->init_upload_();
@@ -1034,6 +1051,7 @@ void RidenWeb::setup() {
 void RidenWeb::setup() {
   this->boot_id_ = random_uint32() & 0x7FFFFFFF;  // fits a JSON number on every client
   this->init_hardware_();
+  this->load_led_();
   this->init_history_();
 #ifdef USE_RIDEN_WEB_UPLOAD
   this->init_upload_();

@@ -55,6 +55,7 @@ def _register_sockets(config):
 CONF_UPDATE_ID = "update_id"
 CONF_BOARD = "board"
 CONF_FIRMWARE_UPLOAD = "firmware_upload"
+CONF_RGB_LED = "rgb_led"
 CONF_MCP = "mcp"
 CONF_READ_ONLY = "read_only"
 CONF_MAX_VOLTAGE = "max_voltage"
@@ -142,6 +143,8 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_UPDATE_ID): cv.use_id(update.UpdateEntity),
             # Name of the board this build is for, shown in the Dongle tab and the API.
             cv.Optional(CONF_BOARD): cv.string_strict,
+            # The board has a colour status LED: the page offers to swap its red and green.
+            cv.Optional(CONF_RGB_LED, default=False): cv.boolean,
             # Installing a firmware file from the browser. Default: on if updates must be signed or
             # the page has a login (else anyone on the network could install any firmware).
             cv.Optional(CONF_FIRMWARE_UPLOAD): cv.boolean,
@@ -206,6 +209,7 @@ async def to_code(config):
             )
         )
         cg.add(var.set_board(cg.RawExpression(f"RIDEN_WEB_BOARD + {len(marker)}")))
+    cg.add(var.set_rgb_led(config[CONF_RGB_LED]))
     if _firmware_upload(config, CORE.config):
         cg.add_define("USE_RIDEN_WEB_UPLOAD")
     if CONF_USERNAME in config:

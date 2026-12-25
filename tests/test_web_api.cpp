@@ -414,13 +414,23 @@ int main(int argc, char **argv) {
     CHECK(js.find("\"latest\":null") != std::string::npos);
     CHECK(js.find("\"check_failed\":false,\"upload\":false}") != std::string::npos);
     CHECK(js.find("\"uptime\":3600,\"boot\":0,") != std::string::npos);
-    CHECK(js.find("\"memory\":null}") != std::string::npos);  // not known, as on the host build
+    CHECK(js.find("\"memory\":null,\"led\":null}") != std::string::npos);  // not known, as on the host build
     CHECK(json.find("\"board\":null") != std::string::npos);
     DongleInfo named = info;
     named.board = "XIAO ESP32C6";
     CHECK(render_state(s, named, FirmwareInfo{}).find("\"board\":\"XIAO ESP32C6\"") != std::string::npos);
     // Status LED: (wifi, hotspot, own hotspot password, remote control, PSU online, not responding)
     CHECK(status_led(true, false, false, true, true, false) == StatusLed::ACTIVE);
+    CHECK(render_state(s, named, FirmwareInfo{}).find("\"led\":null}") != std::string::npos);
+    named.led = status_led_name(StatusLed::ACTIVE);
+    named.led_swapped = true;
+    CHECK(render_state(s, named, FirmwareInfo{}).find("\"led\":{\"shows\":\"green, blinking\",\"swapped\":true}}") !=
+          std::string::npos);
+    std::vector<Command> lc;
+    std::string lerr;
+    CHECK(parse_set(params({{"led_swap", "1"}}), riden::Snapshot{}, lc, lerr));  // needs no PSU
+    CHECK(lc.size() == 1 && lc[0].type == Command::SET_LED_SWAP && lc[0].flag);
+    CHECK(!parse_set(params({{"led_swap", "2"}}), riden::Snapshot{}, lc, lerr));
     CHECK(status_led(true, false, false, true, false, false) == StatusLed::NO_PSU);
     CHECK(status_led(true, false, false, false, false, false) == StatusLed::RELEASED);  // not asked: not blamed
     CHECK(status_led(true, false, false, false, false, true) == StatusLed::NO_PSU);
@@ -472,7 +482,7 @@ int main(int argc, char **argv) {
     DongleInfo mem = info;
     mem.heap_total = 300000, mem.heap_free = 150000, mem.heap_min_free = 120000, mem.heap_largest_block = 90000;
     CHECK(render_state(s, mem).find("\"memory\":{\"total\":300000,\"free\":150000,\"min_free\":120000,"
-                                    "\"largest_block\":90000}}") != std::string::npos);
+                                    "\"largest_block\":90000},") != std::string::npos);
     CHECK(js.find("\"ha\":{\"encryption\":false,\"paired\":false}") != std::string::npos);
     // available, then installing with progress; paired
     fw.state = FirmwareInfo::AVAILABLE;

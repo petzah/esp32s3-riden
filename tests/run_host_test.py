@@ -751,12 +751,18 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     st = state()
     c.check(st["dongle"]["boot"] != boot, "...and restarted")
     c.check(st["paused"] and link_total() == 0, "keypad still released after the upload")
+    c.check(st["dongle"]["led"]["shows"] == "green", "status LED: steady green while released")
 
     http("POST", "/api/set?remote=1")
     c.check(not state()["paused"], "remote control on again before a plain restart")
 
     status, _, _ = http("POST", "/api/set?released_check=600")
     c.check(status == 200, "check every 10 min (to test it is stored)")
+    st = state()
+    shows = "green, blinking" if st["online"] else "blue"
+    c.check(st["dongle"]["led"] == {"shows": shows, "swapped": False}, f"status LED: {shows}, not swapped")
+    status, _, _ = http("POST", "/api/set?led_swap=1")
+    c.check(status == 200 and state()["dongle"]["led"]["swapped"], "status LED: red and green swapped")
     boot_before = state()["dongle"]["boot"]
     restart_device()
     await asyncio.sleep(1.5)
@@ -764,6 +770,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     c.check(st["dongle"]["boot"] != boot_before, "new boot id after a restart (the web page reloads on it)")
     c.check(st["paused"], "keypad released after a plain restart (the update's saved mode was used up)")
     c.check(st["link"]["released_check_s"] == 600, "released check persisted across restart")
+    c.check(st["dongle"]["led"]["swapped"], "swapped status LED persisted across restart")
     c.check(not st["online"], "PSU not found after the restart (address 2)")
     status, _, _ = http("POST", "/api/set?remote=1")
     c.check(status == 200 and not state()["paused"], "web: take over after restart")

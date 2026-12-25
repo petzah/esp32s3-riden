@@ -167,6 +167,8 @@ riden_web:
   # The web UI's one-click update.
   update_id: firmware_update
   board: ${board_name}
+  # The status LED below has colours (offers to swap red and green in the Dongle tab).
+  rgb_led: true
   # Measurement history kept in RAM only (never in flash) for the web UI's charts,
   # so they show what happened while no page was open. ~40 KB of RAM, and ~14 KB for the
   # aggregates (average, lowest, highest) behind the 6 h, 12 h and 24 h charts.
@@ -356,7 +358,7 @@ light:
     pin: ${status_led_pin}
     num_leds: 1
     chipset: WS2812
-    channel_colors: GRB
+    channel_colors: GRB  # some boards have an RGB one: swapped below if set in the web UI
     default_transition_length: 0s
     restore_mode: ALWAYS_OFF
 
@@ -373,7 +375,8 @@ interval:
           bool on = true;
           if (state == StatusLed::ACTIVE) on = tick % 8 < 4;           // 1 s on, 1 s off
           else if (state == StatusLed::CONNECTING) on = tick % 2 == 0;  // fast: twice a second
-          const int shown = on ? int(state) : 100;
+          const bool swap = id(web_ui).is_led_swapped();
+          const int shown = on ? int(state) + (swap ? 10 : 0) : 100;
           if (shown == last) return;
           last = shown;
           const bool red = state == StatusLed::NO_NETWORK || state == StatusLed::CONNECTING;
@@ -381,7 +384,8 @@ interval:
           auto call = id(status_rgb).make_call();
           call.set_state(on);
           if (on) {
-            call.set_rgb(red ? 1.0f : 0.0f, red || blue ? 0.0f : 1.0f, blue ? 1.0f : 0.0f);
+            const float r = red ? 1.0f : 0.0f, g = red || blue ? 0.0f : 1.0f;
+            call.set_rgb(swap ? g : r, swap ? r : g, blue ? 1.0f : 0.0f);
             call.set_brightness(red || blue ? 0.3f : 0.05f);
           }
           // Nothing listens to this light: no state updates or saving for every blink.

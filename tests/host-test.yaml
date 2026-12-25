@@ -112,6 +112,7 @@ switch:
 riden_web:
   port: 18080
   board: Test Board
+  rgb_led: true
   update_id: firmware_update
   # MCP for AI assistants, capped below the RD6030's rating.
   mcp:

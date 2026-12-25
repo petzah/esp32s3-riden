@@ -304,6 +304,13 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         up to date, readings stay paused. <span class="warn">Each check locks the PSU keypad for about 3 s.</span>
         Also available in Home Assistant as <b>Released Check</b>. Stored on the dongle.</p>
     </section>
+    <section class="card psuonly" id="ledcard">
+      <h2>Status LED</h2>
+      <dl style="margin-bottom:12px"><dt>Should show now</dt><dd id="ledshows">–</dd></dl>
+      <div class="toggle"><div>Swap red and green<small>If the LED shows red where it should be green</small></div><label class="sw"><input type="checkbox" id="ledswap" aria-label="Swap red and green"><span></span></label></div>
+      <p class="note">Green is good, red is bad, blue: the PSU doesn't answer. Some boards have an LED with red and
+        green the other way round. Stored on the dongle.</p>
+    </section>
     <section class="card psuonly">
       <h2>Dongle hardware</h2>
       <dl id="hw">
@@ -519,6 +526,9 @@ function render(s) {
   $("rtt").textContent = l.response_ms ? l.response_ms.toFixed(1) + " ms average" : "–";
   $("dname").textContent = s.dongle.name;
   $("dboard").textContent = s.dongle.board || "–";
+  const led = s.dongle.led;
+  $("ledcard").classList.toggle("hidden", !led);
+  if (led) { $("ledshows").textContent = led.shows; $("ledswap").checked = led.swapped; }
   if ($("hw").clientWidth) loadHardware();
   $("dmac").textContent = s.dongle.mac || "–";
   $("esphome").textContent = s.dongle.esphome;
@@ -1051,6 +1061,11 @@ $("fwfile").onchange = async () => {
   } catch (e) { fwError(String(e)); }
   upload = null;
   renderFirmware(S);
+};
+$("ledswap").onchange = async e => {
+  const el = e.target;
+  if (await post("set", {led_swap: el.checked ? 1 : 0})) toast("Status LED: red and green " + (el.checked ? "swapped" : "not swapped"), true);
+  else el.checked = !el.checked;
 };
 $("relcheck").onchange = async e => {
   const el = e.target;

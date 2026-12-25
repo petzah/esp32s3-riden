@@ -82,6 +82,7 @@ riden_web:
       interval: 5min     # average, lowest and highest reading per interval
       length: 24h        # at most 720 aggregates (length / interval)
   board: ESP32-S3 Super Mini  # optional: board name in the Dongle tab and the API; set from board_name
+  rgb_led: true          # the board has a colour status LED: offers to swap its red and green in the Dongle tab
   update_id: firmware_update  # optional: the update entity behind the Dongle tab's update button
   firmware_upload: true  # "Install from file" in the Dongle tab; default: see the note below
   # port: 8080           # host (Linux) test builds only; on ESP32 the page uses the web server (port 80)
