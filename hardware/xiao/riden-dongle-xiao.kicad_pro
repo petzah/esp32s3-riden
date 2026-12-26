@@ -267,7 +267,7 @@
     "pinned_symbol_libs": []
   },
   "meta": {
-    "filename": "riden-dongle-s3mini_finished.kicad_pro",
+    "filename": "riden-dongle-xiao.kicad_pro",
     "version": 3
   },
   "net_settings": {
@@ -278,8 +278,10 @@
         "pcb_color": "rgba(0, 0, 0, 0.000)",
         "priority": -1,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
-        "track_width": 0.25,
-        "tuning_profile": ""
+        "track_width": 0.3,
+        "tuning_profile": "",
+        "via_diameter": 0.6,
+        "via_drill": 0.3
       },
       {
         "clearance": 0.2,
@@ -287,8 +289,10 @@
         "pcb_color": "rgba(0, 0, 0, 0.000)",
         "priority": -1,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
-        "track_width": 0.5,
-        "tuning_profile": ""
+        "track_width": 0.6,
+        "tuning_profile": "",
+        "via_diameter": 0.6,
+        "via_drill": 0.3
       }
     ],
     "meta": {
@@ -296,52 +300,13 @@
     },
     "net_colors": {},
     "netclass_assignments": {
-      "/+3V3": [
+      "/VIN_PSU": [
         "Power"
       ],
-      "/CC1": [
-        "Default"
-      ],
-      "/CC2": [
-        "Default"
-      ],
-      "/EN": [
-        "Default"
-      ],
-      "/ESP_RX": [
-        "Default"
-      ],
-      "/ESP_TX": [
-        "Default"
+      "/+5V": [
+        "Power"
       ],
       "/GND": [
-        "Power"
-      ],
-      "/IO0": [
-        "Default"
-      ],
-      "/LED_DIN": [
-        "Default"
-      ],
-      "/PSU_5V": [
-        "Power"
-      ],
-      "/UART_RX": [
-        "Default"
-      ],
-      "/UART_TX": [
-        "Default"
-      ],
-      "/USB_DM": [
-        "Default"
-      ],
-      "/USB_DP": [
-        "Default"
-      ],
-      "/VBUS": [
-        "Power"
-      ],
-      "/VIN_5V": [
         "Power"
       ]
     },
@@ -364,8 +329,8 @@
     "legacy_lib_list": [],
     "top_level_sheets": [
       {
-        "filename": "riden-dongle-s3mini.kicad_sch",
-        "name": "riden-dongle-s3mini",
+        "filename": "riden-dongle-xiao.kicad_sch",
+        "name": "riden-dongle-xiao",
         "uuid": "00000000-0000-0000-0000-000000000000"
       }
     ]

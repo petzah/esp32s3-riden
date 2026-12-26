@@ -5,6 +5,7 @@ dist/
 # KiCad: per-user and generated files
 hardware/**/*.kicad_prl
 hardware/**/*-backups/
+hardware/**/.history/
 hardware/**/fp-info-cache
 hardware/**/*.lck
 hardware/**/fab/gerbers/

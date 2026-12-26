@@ -1,0 +1,44 @@
+(version 1)
+# JLCPCB rigid PCB limits, standard 2-layer 1 oz FR-4 (jlcpcb.com/capabilities/pcb-capabilities,
+# read 2026-12-10). Used by tools/jlc_check.py on a copy of a board: these minimums replace the
+# board's own (stricter) design rules for that run, so the DRC reports only what JLCPCB would reject.
+
+(rule "JLC track width"
+  (condition "A.Type == 'Track'")
+  (constraint track_width (min 0.1mm)))
+(rule "JLC copper spacing"
+  (constraint clearance (min 0.1mm)))
+(rule "JLC via size"
+  (condition "A.Type == 'Via'")
+  (constraint hole_size (min 0.15mm))
+  (constraint via_diameter (min 0.25mm))
+  (constraint annular_width (min 0.05mm)))
+(rule "JLC PTH annular ring"
+  (condition "A.Type == 'Pad' && A.Pad_Type == 'Through-hole'")
+  (constraint annular_width (min 0.18mm)))
+(rule "JLC drill size"
+  (constraint hole_size (min 0.15mm)))
+(rule "JLC NPTH size"
+  (condition "A.Type == 'Pad' && A.Pad_Type == 'NPTH, mechanical'")
+  (constraint hole_size (min 0.5mm)))
+(rule "JLC via hole to hole"
+  (condition "A.Type == 'Via' && B.Type == 'Via'")
+  (constraint hole_to_hole (min 0.2mm)))
+(rule "JLC pad hole to hole"
+  (condition "A.Type == 'Pad' && B.Type == 'Pad'")
+  (constraint hole_to_hole (min 0.45mm)))
+(rule "JLC via hole to track"
+  (condition "A.Type == 'Via' && B.Type == 'Track'")
+  (constraint hole_clearance (min 0.2mm)))
+(rule "JLC PTH to track"
+  (condition "A.Type == 'Pad' && A.Pad_Type == 'Through-hole' && B.Type == 'Track'")
+  (constraint hole_clearance (min 0.28mm)))
+(rule "JLC NPTH to track"
+  (condition "A.Type == 'Pad' && A.Pad_Type == 'NPTH, mechanical' && B.Type == 'Track'")
+  (constraint hole_clearance (min 0.2mm)))
+(rule "JLC copper to routed edge"
+  (constraint edge_clearance (min 0.2mm)))
+(rule "JLC silkscreen text"
+  (layer "?.Silkscreen")
+  (constraint text_height (min 1.0mm))
+  (constraint text_thickness (min 0.15mm)))

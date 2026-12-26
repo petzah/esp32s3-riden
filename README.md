@@ -194,7 +194,7 @@ Notes:
 [`hardware/`](hardware/) has two KiCad 10 boards that plug straight into the dongle socket, with
 JLCPCB files (Gerbers, BOM, placement):
 
-- **ESP32-S3-MINI-1 board:** a radio-certified module (or -1U for an external antenna), USB-C, BOOT/RESET, status LED.
+- **ESP32-S3-MINI-1U board:** 40 × 17 mm, for an external antenna, with USB-C, BOOT/RESET, status LED and a temperature sensor.
   Assembled by JLCPCB except the edge header.
 - **Super Mini carrier:** the cheapest option, 34.8 × 18.5 mm: you solder an ESP32-S3 Super Mini onto it (plus one 0805 PTC fuse, or let JLCPCB place it).
 

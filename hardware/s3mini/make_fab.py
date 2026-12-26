@@ -1,8 +1,8 @@
 """JLCPCB order files from the finished board: fab/gerbers.zip, fab/BOM-JLCPCB.csv, fab/CPL-JLCPCB.csv.
 First export the Gerbers and drill file to fab/gerbers (MCP tool export_gerbers), then in the KiCad container:
-python3 /work/s3mini_easyeda/make_fab.py"""
+python3 /work/s3mini/make_fab.py"""
 import csv, os, re, zipfile, collections, pcbnew
-D = "/work/s3mini_easyeda/"; F = D + "fab/"
+D = "/work/s3mini/"; F = D + "fab/"
 b = pcbnew.LoadBoard(D + "s3mini.kicad_pcb"); T = pcbnew.ToMM
 # The footprints come from EasyEDA, so their angles are JLCPCB's own; only the USB-C is KiCad's, which JLCPCB sees turned by 180.
 TURN = {"USB1": 180}
