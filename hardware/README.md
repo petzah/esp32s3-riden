@@ -63,6 +63,13 @@ types come from the EasyEDA import.
 
 ## Super Mini carrier
 
+This is a prototype/dev board for specialist/hobbyist use: you solder it and check your work.
+
+| Version | Status | Changes |
+|---|---|---|
+| 1.2 (the files here) | not made yet | F1 is a 1206 fuse (750 mA hold), easier to solder by hand; notice and default WiFi password on the back; JP1 1 mm further left |
+| [1.1](https://github.com/petzah/esp32s3-riden/tree/751e04d/hardware) | made by JLCPCB, works with an ESP32-S3 Super Mini | F1 is an 0805 fuse (500 mA hold) |
+
 - The ESP32-S3 Super Mini (18 × 23.5 mm, 2 × 9 pins, rows 15.24 mm apart) sits on two 1×9 pin
   headers. It can also be soldered flat by its castellations: keep its bottom pads clear.
 - The Super Mini lies along the header edge, its long side on the bottom (header) edge.
@@ -70,12 +77,11 @@ types come from the EasyEDA import.
   area under the antenna has no copper.
 - The board is the module's footprint plus the strip with the header, with 0.25 mm margins:
   34.8 × 18.5 mm.
-- The header's 5V, GND, TX and RX go straight to the Super Mini's 5V, GND, TX (GPIO43) and RX
-  (GPIO44). The space next to the Super Mini's USB-C end stays free for the cable.
-- **F1, resettable PTC fuse (0805)** in the 5 V line, next to the Super Mini's 5V pad: Brightking
-  SMD0805B050TF (LCSC C269104), 500 mA hold, 1 A trip, 100 ms, 6 V. Second source: Littelfuse
-  0805L050WR (C207022). It protects the PSU's 5 V rail from a short on the dongle. A copper
-  keep-out (4 × 2.5 mm, both layers) keeps the ground pours away from it: a PTC trips on its own
+- The header's 5V (through the fuse F1), GND, TX and RX go to the Super Mini's 5V, GND, TX (GPIO43)
+  and RX (GPIO44). The space next to the Super Mini's USB-C end stays free for the cable.
+- **F1, resettable PTC fuse (1206)** in the 5 V line, next to the Super Mini's 5V pad: Littelfuse
+  1206L075SLYR (LCSC C315894), 750 mA hold, 1.5 A trip, 300 ms, 6 V. It protects the PSU's 5 V rail from a short on the dongle. A copper
+  keep-out (4.8 × 2.5 mm, both layers) keeps the ground pours away from it: a PTC trips on its own
   heat, and copper nearby would make it trip later and less predictably.
 - **JP1 (EN-IO1), open by default,** next to F1 at the top-left: a solder jumper from the header's EN pin to the Super
   Mini's GPIO1 (an analog input as well), to experiment with what the PSU does on EN. The
@@ -99,7 +105,7 @@ types come from the EasyEDA import.
 ## Ordering from JLCPCB
 
 The `fab/` folders of the S3-MINI-1U board and the Super Mini carrier have the files below. On the Super Mini carrier JLCPCB only places
-F1 (or order the bare PCB and hand-solder the 0805).
+F1 (or order the bare PCB and hand-solder the 1206).
 
 | File | Use |
 |---|---|
@@ -111,13 +117,13 @@ F1 (or order the bare PCB and hand-solder the 0805).
 **S3-MINI-1U board: check in JLCPCB's placement preview before you pay** that USB1 (USB-C, opening
 over the board edge) and LED1 (pin 1) are turned the right way.
 
-**Super Mini carrier order (checked 2026-12-10):**
+**Super Mini carrier order:**
 - PCB: 2 layers, 34.76 × 18.5 mm, **1.6 mm**, HASL lead-free or ENIG, vias tented (the default).
   No castellations, gold fingers or NPTH holes. The edge header's pads end 0.55 mm from the edge.
 - Assembly (optional): **Economic PCBA**, top side, 1 part. It takes boards from 10 × 10 mm without
-  edge rails; Standard PCBA would need 70 × 70 mm (rails added at extra cost). F1 = C269104
-  (Brightking SMD0805B050TF: 0.5 A hold, 1 A trip, 100 ms, 6 V), an extended part with a loading
-  fee; hand-soldering the 0805 instead saves the assembly costs on a small order.
+  edge rails; Standard PCBA would need 70 × 70 mm (rails added at extra cost). F1 = C315894
+  (Littelfuse 1206L075SLYR). JLCPCB charges a loading fee for parts outside its basic range;
+  hand-soldering the 1206 instead saves the assembly costs on a small order.
 - Silkscreen meets JLCPCB's minimum (text ≥ 1.0 mm high, strokes ≥ 0.15 mm).
 - Hand-solder J1 (2×4 edge-straddle header), U1 (the Super Mini) and, only if you use it,
   bridge JP1.
@@ -132,7 +138,7 @@ The boards were made with KiCad 10.0.8 in Docker and the
 | `tools/Dockerfile` | the image: `kicad/kicad:10.0.8-full` plus mcp-server-kicad 0.21.1 and Java 25 (for Freerouting, the MCP server's autorouter) |
 | `tools/mcpc.py` | a minimal MCP client (`tools`, `schema`, `call`, `batch`) |
 | `s3mini/make_fab.py` | the S3-MINI-1U board's `gerbers.zip`, BOM and placement file, after exporting the Gerbers to `s3mini/fab/gerbers` |
-| `supermini/layout.py`, `route_uart.py`, `route_5v.py`, `route_en.py` | the Super Mini carrier's placement (MCP operations) and its hand-routed tracks (pcbnew) |
+| `supermini/layout.py`, `route_uart.py`, `route_5v.py`, `route_en.py`, `back_text.py` | the Super Mini carrier's placement (MCP operations), its hand-routed tracks and the texts on the back (pcbnew) |
 | `xiao/build_board.sh` | rebuilds the XIAO carrier from its schematic, with the scripts beside it |
 | `tools/jlc_check.py`, `tools/jlcpcb.kicad_dru` | check a board against JLCPCB's limits |
 | `tools/finish_board.py` | after routing (pcbnew): mirrors back-side text, removes off-board silkscreen, widens power neck-downs where clearance allows, adds GND stitching vias, refills |

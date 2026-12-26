@@ -2,13 +2,15 @@
 python3 /work/supermini/route_5v.py && python3 /work/tools/stitch_islands.py /work/supermini/riden-dongle-supermini.kicad_pcb
 
 Header 5V (J1.8, bottom pad) -> B.Cu straight up -> via -> F.Cu one 45-degree run, straight up
-into F1 pad 1 -> F1 (0805 PTC, next to the Super Mini's 5V pad, left of its outline) -> F.Cu ->
+into F1 pad 1 -> F1 (1206 PTC, next to the Super Mini's 5V pad, left of its outline) -> F.Cu ->
 Super Mini 5V (U1.18). A copper keep-out (F1_THERMAL, both layers) keeps the pours
 and stitching vias away from F1. Adds first, removes old items last, then saves (pcbnew 10).
 """
+import os
+
 import pcbnew
 
-PATH = "/work/supermini/riden-dongle-supermini.kicad_pcb"
+PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "riden-dongle-supermini.kicad_pcb")
 W = 0.6
 b = pcbnew.LoadBoard(PATH)
 mm = pcbnew.FromMM
@@ -31,11 +33,11 @@ def pad_xy(ref, num):
     return pcbnew.ToMM(p.x), pcbnew.ToMM(p.y)
 
 u5v = pad_xy("U1", "18")                    # (112.6, 101.63)
-F = (108.9, u5v[1])                         # courtyard right edge 110.6 = the module's courtyard
+F = (108.32, u5v[1])                        # courtyard right edge 110.6 = the module's courtyard
 f1 = fps["F1"]
 f1.SetPosition(pcbnew.VECTOR2I(mm(F[0]), mm(F[1]))); f1.SetOrientationDegrees(0)
 f1.Reference().SetLayer(pcbnew.F_Fab)
-f_in, f_out = (F[0] - 0.9375, F[1]), (F[0] + 0.9375, F[1])
+f_in, f_out = (F[0] - 1.4, F[1]), (F[0] + 1.4, F[1])
 
 vin, v5 = nets["/VIN_PSU"], nets["/+5V"]
 hx, hy = pad_xy("J1", "8")                  # (109.02, 116.5), bottom side
@@ -54,7 +56,7 @@ print(f"J1.8 ({hx}, {hy}) -B.Cu-> via ({via[0]}, {via[1]}) -F.Cu 45-> ({up[0]:.4
 
 # Keep the copper pours (and stitching vias) away from F1 on both layers: a PTC trips on its
 # own heat, and nearby copper would sink it (higher effective hold current, slower trip).
-KEEP = (F[0] - 2.0, F[1] - 1.25, F[0] + 2.0, F[1] + 1.25)   # 4.0 x 2.5 mm around F1
+KEEP = (F[0] - 2.4, F[1] - 1.25, F[0] + 2.4, F[1] + 1.25)   # 4.8 x 2.5 mm around F1
 old_keep = [z for z in b.Zones() if z.GetIsRuleArea() and z.GetZoneName() == "F1_THERMAL"]
 k = pcbnew.ZONE(b)
 k.SetIsRuleArea(True); k.SetZoneName("F1_THERMAL")

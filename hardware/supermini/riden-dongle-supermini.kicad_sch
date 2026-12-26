@@ -6,10 +6,10 @@
 	(paper "A4")
 	(title_block
 		(title "Riden RD60xx dongle - ESP32-S3 Super Mini carrier")
-		(date "2026-12-10")
-		(rev "1.1")
+		(date "2026-12-25")
+		(rev "1.2")
 		(company "github.com/petzah/esp32s3-riden")
-		(comment 1 "Header (component side): top NC 3V3 EN GND, beneath NC RX TX 5V. F1: 500 mA PTC in the 5 V line")
+		(comment 1 "Header (component side): top NC 3V3 EN GND, beneath NC RX TX 5V. F1: 750 mA PTC (1206) in the 5 V line")
 		(comment 2 "Super Mini 5V is USB VBUS: never power from USB while plugged into the PSU")
 		(comment 3 "JP1 open by default: bridge to read PSU EN on GPIO1 (measure EN first, max 3.3 V)")
 	)
@@ -1768,7 +1768,7 @@
 			)
 		)
 	)
-	(property "Value" "500mA/1A PTC"
+	(property "Value" "750mA/1.5A PTC"
 		(at 106.68 92.71 0)
 		(effects
 			(font
@@ -1776,7 +1776,7 @@
 			)
 		)
 	)
-	(property "Footprint" "Fuse:Fuse_0805_2012Metric"
+	(property "Footprint" "Fuse:Fuse_1206_3216Metric"
 		(at 106.68 88.9 0)
 		(effects
 			(font
@@ -1794,7 +1794,7 @@
 			(hide yes)
 		)
 	)
-	(property "LCSC" "C269104"
+	(property "LCSC" "C315894"
 	(id 0)
 	(at 106.68 88.9 0)
 	(effects
@@ -1804,7 +1804,7 @@
 		(hide yes)
 	)
 )
-	(property "MPN" "Brightking SMD0805B050TF"
+	(property "MPN" "Littelfuse 1206L075SLYR"
 	(id 1)
 	(at 106.68 88.9 0)
 	(effects
@@ -1814,7 +1814,7 @@
 		(hide yes)
 	)
 )
-	(property "Description" "Resettable PTC 0805: 500 mA hold, 1 A trip, 100 ms, 6 V (alt.: Littelfuse 0805L050WR, C207022)"
+	(property "Description" "Resettable PTC 1206: 750 mA hold, 1.5 A trip, 300 ms, 6 V"
 	(id 2)
 	(at 106.68 88.9 0)
 	(effects
@@ -1861,8 +1861,8 @@
 		(path "/f6dc0feb-cbda-47d1-990d-654e99e3caaf/91d070ef-da6c-498c-8ff2-a8f9074b6611"
 			(reference "F1")
 			(unit 1)
-			(value "500mA/1A PTC")
-			(footprint "Fuse:Fuse_0805_2012Metric")
+			(value "750mA/1.5A PTC")
+			(footprint "Fuse:Fuse_1206_3216Metric")
 		)
 )
 	(wire

@@ -1,5 +1,5 @@
 "Refs","Value","Footprint","Qty","DNP"
-"F1","500mA/1A PTC","Fuse:Fuse_0805_2012Metric","1",""
+"F1","750mA/1.5A PTC","Fuse:Fuse_1206_3216Metric","1",""
 "J1","Riden dongle header","riden_dongle:Riden_Header_2x04_P2.54mm_EdgeStraddle","1",""
 "JP1","EN_SENSE","Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm","1",""
 "U1","ESP32-S3 SuperMini","riden_dongle:ESP32-S3_SuperMini_THT","1",""

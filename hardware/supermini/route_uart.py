@@ -7,9 +7,11 @@ F.Cu: TX horizontal then one 45-degree run into the Super Mini's TX pad; RX a 45
 (RX_STEP, over the TX via), horizontal, then one 45-degree run into the RX pad. RX's run is
 1.2 mm above the TX via, so the GND fill passes there and fills the band between RX and TX.
 """
+import os
+
 import pcbnew
 
-PATH = "/work/supermini/riden-dongle-supermini.kicad_pcb"
+PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "riden-dongle-supermini.kicad_pcb")
 VIA_Y = 111.0
 RX_STEP = 1.6
 

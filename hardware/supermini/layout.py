@@ -28,10 +28,7 @@ for i, (t, b) in enumerate([("NC", "NC"), ("3V3", "RX"), ("EN", "TX"), ("GND", "
     x = HDR_X + i * 2.54
     op("add_pcb_text", text=t, x=x, y=Y1 - 5.6, layer="F.SilkS", rotation=90)
     op("add_pcb_text", text=b, x=x, y=Y1 - 5.6, layer="B.SilkS", rotation=90)
-cx = U1X + 8.4
-op("add_pcb_text", text="Riden RD60xx dongle", x=cx, y=106.2, layer="B.SilkS")
-op("add_pcb_text", text="SuperMini carrier v1.1", x=cx, y=108.2, layer="B.SilkS")
-op("add_pcb_text", text="petzah/esp32s3-riden", x=cx, y=110.2, layer="B.SilkS")
+# the texts between the pin rows on the back: back_text.py
 op("add_pcb_text", text="ANTENNA", x=X1 - 3.0, y=(Y0 + Y1) / 2, layer="B.SilkS", rotation=90)
 # no copper under the Super Mini's chip antenna (its far end, between the pin rows)
 op("add_keepout_zone", corners=[{"x": U1X + 16.0, "y": U1Y - 14.3}, {"x": X1, "y": U1Y - 14.3},
