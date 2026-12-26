@@ -12,6 +12,7 @@ src, out = sys.argv[1], sys.argv[2]
 pitch = float(sys.argv[3]) if len(sys.argv) > 3 else 4.0
 b = pcbnew.LoadBoard(src)
 mm = pcbnew.FromMM
+T = pcbnew.ToMM
 
 # 1) Back-side texts must be mirrored to read correctly from below.
 for d in b.GetDrawings():
@@ -42,21 +43,79 @@ for t in b.GetTracks():
         t.SetWidth(pcbnew.F_Cu, mm(0.6))
 # Footprint silkscreen that hangs off the board (an antenna outline, a connector front)
 # would be clipped by the fab anyway: drop it, the fab layers keep the outline.
-bedge = b.GetBoardEdgesBoundingBox()
-bedge.Inflate(-mm(0.15))
+outline = pcbnew.SHAPE_POLY_SET()
+b.GetBoardPolygonOutlines(outline, False)
+
+def on_board(x, y, margin):
+    """True if (x, y) and the points `margin` around it lie inside the board outline (a stepped edge too)."""
+    return all(outline.Contains(pcbnew.VECTOR2I(int(x + dx), int(y + dy)))
+               for dx in (-margin, 0, margin) for dy in (-margin, 0, margin))
+
 off_board = []
 for fp in b.GetFootprints():
     for item in fp.GraphicalItems():
         if item.GetLayer() in (pcbnew.F_SilkS, pcbnew.B_SilkS) and not isinstance(item, pcbnew.PCB_TEXT):
             bb = item.GetBoundingBox()
-            if not (bedge.Contains(bb.GetOrigin()) and bedge.Contains(bb.GetEnd())):
+            if not all(on_board(x, y, mm(0.15)) for x in (bb.GetLeft(), bb.GetRight()) for y in (bb.GetTop(), bb.GetBottom())):
                 off_board.append((fp, item))
 for fp, item in off_board:  # removed after the walk, not during it
     fp.Remove(item)
 print("off-board silkscreen items removed:", len(off_board))
-# Footprint reference texts go to the fab layer (silkscreen space is tight on these boards).
-for fp in b.GetFootprints():
-    fp.Reference().SetLayer(pcbnew.B_Fab if fp.IsFlipped() else pcbnew.F_Fab)
+# Optional (SILK_MIN=<mm>, e.g. 0.15 for JLCPCB): footprint silkscreen lines at least that wide,
+# and kept that far from pads: a line that comes closer is cut back (the fab would clip it).
+if os.environ.get("SILK_MIN"):
+    smin = mm(float(os.environ["SILK_MIN"]))
+    pads_by_side = {pcbnew.F_SilkS: [], pcbnew.B_SilkS: []}
+    for fp in b.GetFootprints():
+        for pd in fp.Pads():
+            for silk_l, cu_l in ((pcbnew.F_SilkS, pcbnew.F_Cu), (pcbnew.B_SilkS, pcbnew.B_Cu)):
+                if pd.IsOnLayer(cu_l):
+                    pads_by_side[silk_l].append(pd)
+    cut = removed = 0
+    for fp in b.GetFootprints():
+        for g in list(fp.GraphicalItems()):
+            if g.GetLayer() not in pads_by_side or isinstance(g, pcbnew.PCB_TEXT):
+                continue
+            if g.GetWidth() < smin:
+                g.SetWidth(smin)
+            if not isinstance(g, pcbnew.PCB_SHAPE) or g.GetShape() != pcbnew.SHAPE_T_SEGMENT:
+                continue
+            near = [pd for pd in pads_by_side[g.GetLayer()] if g.GetEffectiveShape(g.GetLayer()).Collide(
+                pd.GetEffectiveShape(pcbnew.F_Mask if g.GetLayer() == pcbnew.F_SilkS else pcbnew.B_Mask), smin)]
+            if not near:
+                continue
+            a, e = g.GetStart(), g.GetEnd()
+            n = 200
+            def clear(t):
+                p = pcbnew.VECTOR2I(int(a.x + (e.x - a.x) * t), int(a.y + (e.y - a.y) * t))
+                return not any(pd.GetEffectiveShape(pcbnew.F_Mask if g.GetLayer() == pcbnew.F_SilkS else pcbnew.B_Mask)
+                               .Collide(p, smin + int(g.GetWidth() / 2)) for pd in near)
+            ok = [clear(i / n) for i in range(n + 1)]
+            runs, start = [], None
+            for i, v in enumerate(ok + [False]):
+                if v and start is None:
+                    start = i
+                if not v and start is not None:
+                    if i - 1 > start:
+                        runs.append((start / n, (i - 1) / n))
+                    start = None
+            fp.Remove(g)
+            for t0, t1 in runs:
+                if (t1 - t0) * (e - a).EuclideanNorm() < smin:
+                    continue
+                s2 = pcbnew.PCB_SHAPE(fp)
+                s2.SetShape(pcbnew.SHAPE_T_SEGMENT); s2.SetLayer(g.GetLayer()); s2.SetWidth(g.GetWidth())
+                s2.SetStart(pcbnew.VECTOR2I(int(a.x + (e.x - a.x) * t0), int(a.y + (e.y - a.y) * t0)))
+                s2.SetEnd(pcbnew.VECTOR2I(int(a.x + (e.x - a.x) * t1), int(a.y + (e.y - a.y) * t1)))
+                fp.Add(s2)
+            cut += 1
+    print(f"silkscreen lines >= {T(smin)} mm; {cut} cut back from pads", flush=True)
+
+# Footprint reference texts go to the fab layer (silkscreen space is tight on these boards), unless
+# REFS_SILK is set: tools/place_refs.py then places them on the silkscreen.
+if not os.environ.get("REFS_SILK"):
+    for fp in b.GetFootprints():
+        fp.Reference().SetLayer(pcbnew.B_Fab if fp.IsFlipped() else pcbnew.F_Fab)
 # Autorouter neck-downs at pads go to 0.187 mm: allow 0.15 mm (JLCPCB: 0.127 mm).
 b.GetDesignSettings().m_TrackMinWidth = mm(0.15)
 
@@ -68,8 +127,14 @@ for t in b.GetTracks():
 # 3) GND stitching vias on a grid, only where nothing else is near.
 gnd = b.FindNet("/GND")
 edge = b.GetBoardEdgesBoundingBox()
-keepouts = [z for z in b.Zones() if z.GetIsRuleArea()]
+# board rule areas and the ones inside footprints (a module's antenna keep-out)
+keepouts = [z for z in b.Zones() if z.GetIsRuleArea()] + [z for fp in b.GetFootprints() for z in fp.Zones() if z.GetIsRuleArea()]
 need = mm(0.7)  # via radius 0.3 + clearance
+# board silkscreen texts (titles, labels): a via hole would cut through the lettering
+texts = []
+for d in b.GetDrawings():
+    if isinstance(d, pcbnew.PCB_TEXT) and d.GetLayer() in (pcbnew.F_SilkS, pcbnew.B_SilkS):
+        bb = d.GetBoundingBox(); bb.Inflate(mm(0.4)); texts.append(bb)
 
 def far_from_others(p):
     for t in b.GetTracks():
@@ -95,6 +160,10 @@ def far_from_others(p):
                 return False
             if bb.Contains(p) and pad.GetAttribute() == pcbnew.PAD_ATTRIB_SMD:
                 return False
+            if pad.HasHole() and (pad.GetPosition() - p).EuclideanNorm() < pad.GetDrillSizeX() / 2 + mm(0.15 + 0.25):
+                return False  # hole to hole, also for GND pins
+    if any(bb.Contains(p) for bb in texts):
+        return False
     for z in keepouts:
         bb = z.GetBoundingBox()
         bb.Inflate(need)
@@ -108,7 +177,7 @@ while x < edge.GetRight() - mm(1.2):
     y = edge.GetTop() + mm(1.5)
     while y < edge.GetBottom() - mm(4.5):  # stay clear of the header edge
         p = pcbnew.VECTOR2I(int(x), int(y))
-        if far_from_others(p):
+        if on_board(x, y, mm(1.0)) and far_from_others(p):
             v = pcbnew.PCB_VIA(b)
             v.SetPosition(p)
             v.SetDrill(mm(0.3))

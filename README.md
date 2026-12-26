@@ -90,7 +90,7 @@ the debug log.
 ## Quick start
 
 1. **Wire it** to the PSU's dongle connector. How to identify the pins, and the other boards:
-   [Hardware](docs/hardware.md). Or use the [Super Mini carrier](hardware/README.md), a small PCB that
+   [Hardware](docs/hardware.md). Or use the [Super Mini carrier](hardware/README.md#super-mini-carrier), a small PCB that
    plugs into the connector.
 
    | PSU dongle connector | ESP32-S3 Super Mini |
@@ -151,7 +151,7 @@ expose the dongle to the internet: use a VPN for remote access.
 | Document | What's in it |
 |---|---|
 | [Hardware](docs/hardware.md) | Parts, wiring and how to identify the pins, PSU menu settings, status LED |
-| [Super Mini carrier](hardware/README.md) | A small PCB that turns an ESP32-S3 Super Mini into a plug-in dongle, with KiCad and JLCPCB files |
+| [Dongle PCBs](hardware/README.md) | KiCad boards that plug into the PSU: the Super Mini carrier (made and working), an ESP32-S3-MINI-1U board and a XIAO carrier |
 | [Setup](docs/setup.md) | Release files for each board, first start, WiFi, updates, factory reset |
 | [Using the dongle](docs/usage.md) | Home Assistant entities, front-panel keypad lock, poll rate and HA reporting, web interface, chart history, debug log, reboot and factory reset |
 | [Configuration](docs/configuration.md) | Building your own image, your own signing keys, YAML reference for `riden` and `riden_web` |

@@ -1,17 +1,17 @@
-# Super Mini carrier
+# Dongle PCBs
 
-A small board that turns an ESP32-S3 Super Mini into a plug-in WiFi dongle for the Riden RD60xx: solder the
-Super Mini and the edge header onto it, and flash this repository's firmware. 34.8 × 18.5 mm, 2 layers,
-**1.6 mm thick** (the edge header straddles the board), KiCad 10.
+Boards that replace the Riden RD60xx WiFi dongle and run the firmware in this repository.
 
-This is a prototype/dev board for specialist/hobbyist use: you solder it and check your work; see the
-[disclaimer](../README.md#disclaimer).
+| Board | Folder | For | Size | Assembled by JLCPCB | Hand-soldered |
+|---|---|---|---|---|---|
+| ESP32-S3-MINI-1U | [`s3mini/`](s3mini/) | all on one board: module for an external antenna, USB-C, BOOT/RESET, status LED, temperature sensor | 40 × 17 mm | 19 parts, all on top | the edge header |
+| Super Mini carrier | [`supermini/`](supermini/) | the cheapest option | 34.8 × 18.5 mm | F1 (PTC fuse), or hand-solder it | the edge header and the Super Mini |
+| XIAO carrier | [`xiao/`](xiao/) | a Seeed XIAO ESP32-S3 instead of the Super Mini; no order files yet | | F1 and the LED D1 | the edge header and the XIAO |
 
-| Version | Status | Changes |
-|---|---|---|
-| 1.2 (the files here) | not made yet | F1 is a 1206 fuse (750 mA hold), easier to solder by hand; notice and default WiFi password on the back; JP1 1 mm further left |
-| [1.1](https://github.com/petzah/esp32s3-riden/tree/751e04d/hardware) | made by JLCPCB, works with an ESP32-S3 Super Mini | F1 is an 0805 fuse (500 mA hold) |
+All are 2 layers, **1.6 mm thick** (the edge header straddles the board), with a ground pour on
+both sides.
 
+![ESP32-S3-MINI-1U board, top](s3mini/render/s3mini-3d-top.png)
 ![Super Mini carrier, top](supermini/render/riden-dongle-supermini-3d-top.png)
 ![Super Mini carrier, bottom](supermini/render/riden-dongle-supermini-3d-bottom.png)
 
@@ -23,7 +23,7 @@ header at the bottom:
 
 | | Pin 1/2 | Pin 3/4 | Pin 5/6 | Pin 7/8 |
 |---|---|---|---|---|
-| Top row (component side) | NC | 3V3 (not connected) | EN (not used, see JP1) | **GND** |
+| Top row (component side) | NC | 3V3 (not connected) | EN (not used; optional on the carrier, see JP1) | **GND** |
 | Bottom row (beneath) | NC | **RX** (PSU → dongle) | **TX** (dongle → PSU) | **5V** |
 
 - Each bottom pin sits directly beneath the top pin of the same column (5V under GND).
@@ -38,7 +38,39 @@ Use a standard straight 2×4 male header (0.64 mm square pins): its rows are 2.5
 which leaves 1.9 mm between them, enough for the 1.6 mm board. Push the board between the two
 rows, flush with the edge, and solder both sides.
 
-## The board
+## ESP32-S3-MINI-1U board
+
+Drawn in EasyEDA Pro and finished in KiCad. **The tracks were edited by hand: open the board in
+KiCad to change it, there is no script that builds it.** It hasn't been made yet.
+
+- **Power:** the PSU's 5 V and USB-C VBUS are the same net. It goes through F1 (PTC fuse,
+  0805L100/12AR) to the AMS1117-3.3 regulator. **Never plug in USB while the board is in the PSU:**
+  USB would feed the PSU's 5 V rail, and the PSU would feed the USB host.
+- **Module:** the ESP32-S3-MINI-1U has no antenna of its own. Connect an external one to its U.FL
+  socket.
+- **USB-C:** native USB of the ESP32-S3 (USB-Serial/JTAG), with 5.1 kΩ on CC1/CC2.
+- **Buttons:** R is RESET (EN), B is BOOT (IO0).
+- **UART:** GPIO43 (TX) and GPIO44 (RX), straight to the header.
+- **Status LED:** a WS2812B-2020-V6 on GPIO48.
+- **Temperature sensor:** a TMP1075 (U3, address 0x48) on I2C, SDA GPIO6 and SCL GPIO7, with 10 kΩ
+  pull-ups. The firmware doesn't read it yet.
+
+**First flash** (out of the PSU): plug in USB-C, hold **B**, tap **R**, release B, then flash the
+factory image with ESPHome Web or esptool. After that it updates itself.
+
+**Checks:** JLCPCB's limits are met (`tools/jlc_check.py`) and DRC has no errors and no open
+connections. The remaining DRC warnings (footprints, silkscreen) and the ERC messages about pin
+types come from the EasyEDA import.
+
+## Super Mini carrier
+
+This is a prototype/dev board for specialist/hobbyist use: you solder it and check your work; see the
+[disclaimer](../README.md#disclaimer).
+
+| Version | Status | Changes |
+|---|---|---|
+| 1.2 (the files here) | not made yet | F1 is a 1206 fuse (750 mA hold), easier to solder by hand; notice and default WiFi password on the back; JP1 1 mm further left |
+| [1.1](https://github.com/petzah/esp32s3-riden/tree/751e04d/hardware) | made by JLCPCB, works with an ESP32-S3 Super Mini | F1 is an 0805 fuse (500 mA hold) |
 
 - The ESP32-S3 Super Mini (18 × 23.5 mm, 2 × 9 pins, rows 15.24 mm apart) sits on two 1×9 pin
   headers. It can also be soldered flat by its castellations: keep its bottom pads clear.
@@ -74,13 +106,20 @@ rows, flush with the edge, and solder both sides.
 
 ## Ordering from JLCPCB
 
-| File in [`supermini/fab/`](supermini/fab/) | Use |
+The `fab/` folders of the S3-MINI-1U board and the Super Mini carrier have the files below. On the Super Mini carrier JLCPCB only places
+F1 (or order the bare PCB and hand-solder the 1206).
+
+| File | Use |
 |---|---|
 | `gerbers.zip` | PCB order: 2 layers, **1.6 mm**, any colour, HASL lead-free or ENIG |
-| `BOM-JLCPCB.csv` | PCB assembly, top side: the bill of materials (only F1) |
-| `CPL-JLCPCB.csv` | PCB assembly: the placement file |
-| `riden-dongle-supermini.pdf` | schematic |
+| `BOM-JLCPCB.csv` | PCB Assembly, top side: the bill of materials (LCSC part numbers) |
+| `CPL-JLCPCB.csv` | PCB Assembly: the placement file |
+| `*.pdf` | schematic |
 
+**S3-MINI-1U board: check in JLCPCB's placement preview before you pay** that USB1 (USB-C, opening
+over the board edge) and LED1 (pin 1) are turned the right way.
+
+**Super Mini carrier order:**
 - PCB: 2 layers, 34.76 × 18.5 mm, **1.6 mm**, HASL lead-free or ENIG, vias tented (the default).
   No castellations, gold fingers or NPTH holes. The edge header's pads end 0.55 mm from the edge.
 - Assembly (optional): **Economic PCBA**, top side, 1 part. It takes boards from 10 × 10 mm without
@@ -93,14 +132,31 @@ rows, flush with the edge, and solder both sides.
 
 ## Tools
 
-Made with KiCad 10.0.8 in Docker and the
-[mcp-server-kicad](https://github.com/ProductOfAmerica/mcp-server-kicad) MCP server. Not needed to order or
-change the board: it opens in a normal KiCad 10.
+The boards were made with KiCad 10.0.8 in Docker and the
+[mcp-server-kicad](https://github.com/ProductOfAmerica/mcp-server-kicad) MCP server.
 
 | File | What it does |
 |---|---|
-| `tools/Dockerfile` | the image: `kicad/kicad:10.0.8-full` plus mcp-server-kicad and Java |
+| `tools/Dockerfile` | the image: `kicad/kicad:10.0.8-full` plus mcp-server-kicad 0.21.1 and Java 25 (for Freerouting, the MCP server's autorouter) |
 | `tools/mcpc.py` | a minimal MCP client (`tools`, `schema`, `call`, `batch`) |
-| `supermini/layout.py`, `supermini/route_*.py`, `supermini/back_text.py` | the placement, the hand-routed tracks and the texts on the back |
-| `tools/finish_board.py`, `tools/stitch_islands.py` | back-side texts, GND vias, zone fill |
-| `tools/set_title_block.py`, `tools/make_jlcpcb.py` | title block; Gerber ZIP, BOM and placement file |
+| `s3mini/make_fab.py` | the S3-MINI-1U board's `gerbers.zip`, BOM and placement file, after exporting the Gerbers to `s3mini/fab/gerbers` |
+| `supermini/layout.py`, `route_uart.py`, `route_5v.py`, `route_en.py`, `back_text.py` | the Super Mini carrier's placement (MCP operations), its hand-routed tracks and the texts on the back (pcbnew) |
+| `xiao/build_board.sh` | rebuilds the XIAO carrier from its schematic, with the scripts beside it |
+| `tools/jlc_check.py`, `tools/jlcpcb.kicad_dru` | check a board against JLCPCB's limits |
+| `tools/finish_board.py` | after routing (pcbnew): mirrors back-side text, removes off-board silkscreen, widens power neck-downs where clearance allows, adds GND stitching vias, refills |
+| `tools/stitch_islands.py` | gives ground-pour islands their own via |
+| `tools/place_refs.py`, `tools/set_title_block.py` | place the part names on the silkscreen; fill in the board's title block |
+| `tools/make_jlcpcb.py` | turns the Super Mini carrier's KiCad exports into `gerbers.zip`, `BOM-JLCPCB.csv` and `CPL-JLCPCB.csv` |
+| `lib/riden_dongle.pretty` | the edge-straddle header, Super Mini and XIAO footprints |
+
+Container used here:
+
+```bash
+docker build -t kicad-mcp:10.0.8 tools/
+docker run -d --name kicad-mcp --user $(id -u):$(id -g) -e HOME=/home/mcp \
+  -v $HOME/kicad-mcp/home:/home/mcp -v $PWD:/work kicad-mcp:10.0.8 sleep infinity
+claude mcp add kicad -- docker exec -i -w /work kicad-mcp mcp-server-kicad
+```
+
+KiCad needs its global library tables once: copy `/usr/share/kicad/template/{sym,fp}-lib-table`
+to `~/.config/kicad/10.0/` inside the container.

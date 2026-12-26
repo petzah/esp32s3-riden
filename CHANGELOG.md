@@ -2,6 +2,11 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- Hardware: two more boards in [`hardware/`](hardware/README.md), a dongle with an ESP32-S3-MINI-1U module (not made
+  yet) and a carrier for the Seeed XIAO ESP32-S3. No change to the firmware.
+
 ## 2.6.0 – 2026-12-25
 
 - **A password of your own.** One password, chosen on the web page (Dongle tab), is now the login for the page, the
