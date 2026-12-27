@@ -59,6 +59,18 @@ Other notes:
   the antenna as close to the dongle slot opening as you can, and keep it clear
   of the metal case.
 
+### WiFi transmit power
+
+The Super Mini images (S3, C3, C6) send with 15 dBm instead of the chip's maximum of about 20 dBm. Some of these
+boards receive well but can't connect at full power: the log then repeats `Disconnected … reason='Auth Expired'`
+for every access point. One ESP32-S3 Super Mini, measured on USB power, failed 3 to 37 times in a row at full
+power, and connected at the first attempt in every start with 15 or 11 dBm. The reach is a little shorter. If your
+board works at full power and needs it, change `output_power` under `wifi:` in its
+`riden-supermini-….yaml` (up to 20.5 dB) and [build it yourself](configuration.md#building-your-own-image).
+
+A dongle that can't connect can't update itself over WiFi either: flash the new version over USB. That keeps its
+settings, as long as the flash isn't erased.
+
 ## Status LED
 
 The on-board WS2812 RGB LED (GPIO48; on the C6 Super Mini GPIO8; on the XIAO carrier, the
