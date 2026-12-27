@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.6.2 – 2026-12-27
 
 - **Super Mini boards (S3, C3, C6) now connect to WiFi more reliably.** They send with 15 dBm instead of full power,
   with which some of them couldn't join a network at all (`Auth Expired` in the log), even close to the access point. A
