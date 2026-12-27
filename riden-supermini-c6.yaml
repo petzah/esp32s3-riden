@@ -20,6 +20,11 @@ esphome:
   # Own build folder, so the board files don't overwrite each other's builds.
   build_path: build/riden-supermini-c6
 
+wifi:
+  # Less than the chip's maximum (about 20 dBm): some Super Mini boards can't join WiFi at full power
+  # ("Auth Expired" in the log). See docs/hardware.md, "WiFi transmit power".
+  output_power: 15dB
+
 esp32:
   board: esp32-c6-devkitc-1
   variant: esp32c6

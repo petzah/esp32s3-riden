@@ -2,6 +2,13 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- **Super Mini boards (S3, C3, C6) now connect to WiFi more reliably.** They send with 15 dBm instead of full power,
+  with which some of them couldn't join a network at all (`Auth Expired` in the log), even close to the access point. A
+  dongle that is offline because of this needs the new version over USB
+  ([WiFi transmit power](docs/hardware.md#wifi-transmit-power)). The other boards are unchanged.
+
 ## 2.6.1 – 2026-12-27
 
 - A preset recalled on the PSU's keypad is now shown when the dongle takes over again. The PSU doesn't report it (it
