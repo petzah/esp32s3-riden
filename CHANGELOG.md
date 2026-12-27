@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.6.1 – 2026-12-27
 
 - A preset recalled on the PSU's keypad is now shown when the dongle takes over again. The PSU doesn't report it (it
   goes on naming the last preset recalled over WiFi, or M0), so the dongle compares the live voltage and current with
