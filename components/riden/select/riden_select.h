@@ -1,6 +1,8 @@
 #pragma once
 
 #include "esphome/components/select/select.h"
+#include "esphome/core/controller_registry.h"
+#include "esphome/core/defines.h"
 #include "../riden.h"
 
 namespace esphome {
@@ -11,6 +13,12 @@ namespace riden {
 class RidenPresetSelect : public select::Select, public RidenListener, public Parented<Riden> {
  public:
   void on_riden_update() override {
+    if (this->parent_->is_preset_unknown() && this->has_state()) {
+      this->set_has_state(false);  // Home Assistant shows "unknown"
+#if defined(USE_SELECT) && defined(USE_CONTROLLER_REGISTRY)
+      ControllerRegistry::notify_select_update(this);
+#endif
+    }
     if (!this->parent_->has_register(reg::PRESET))
       return;
     uint16_t preset = this->parent_->get_register(reg::PRESET);

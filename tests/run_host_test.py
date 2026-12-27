@@ -979,6 +979,73 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     def toggle_setup():
         sc.button_command(s_by["Test Setup Mode"].key)
 
+    print("Presets recalled on the PSU's keypad (register 19 doesn't follow):")
+
+    async def preset_shown(want):
+        # (page, REST API, Home Assistant), once they agree with `want`; HA None = "unknown"
+        got = None
+        for _ in range(40):
+            await asyncio.sleep(0.2)
+            s = s_states.get(s_by["Preset"].key)
+            got = (state()["output"]["preset"], api("GET", "status")[1]["preset"],
+                   None if s is None or s.missing_state else s.state)
+            if got == (want, want, None if want is None else f"M{want}"):
+                return True, got
+        return False, got
+
+    async def on_keypad(*actions):
+        api("POST", "remote", {"enabled": False})
+        await asyncio.sleep(0.5)
+        for sig in actions:
+            sim.send_signal(signal.SIGRTMIN + sig)
+            await asyncio.sleep(0.2)
+        released = state()["output"]["preset"]
+        api("POST", "remote", {"enabled": True})
+        return released
+
+    def regs_written(text):
+        return text in sim_log.read_text()
+
+    api("POST", "presets/6", {"voltage": 5, "current": 2, "ovp": 8, "ocp": 3})
+    api("POST", "presets/4", {"voltage": 5, "current": 0.1, "ovp": 7, "ocp": 1})
+    await asyncio.sleep(1)
+    api("POST", "presets/4/recall")
+    ok, got = await preset_shown(4)
+    c.check(ok, f"M4 recalled by the dongle {got}")
+    c.check(await on_keypad() is None, "preset not claimed while the keypad is released")
+    ok, got = await preset_shown(4)
+    c.check(ok, f"keypad not used: still M4 {got}")
+    await on_keypad(6)
+    ok, got = await preset_shown(6)
+    c.check(ok, f"M6 on the keypad, register 19 says 4: M6 {got}")
+    c.check(state()["output"]["ovp"] == 8.0, "the limits shown are M6's")
+    api("POST", "output", {"ovp": 9})
+    await asyncio.sleep(1)
+    c.check(regs_written("write reg 82 = 900") and regs_written("write reg 106 = 900")
+            and not regs_written("write reg 98 = 900"), "a new OVP limit goes to M6, not to M4")
+    api("POST", "output", {"voltage": 6})
+    await asyncio.sleep(1.5)
+    ok, got = await preset_shown(6)
+    c.check(ok, f"voltage changed over WiFi: still M6 {got}")
+    await on_keypad(4)
+    ok, got = await preset_shown(4)
+    c.check(ok, f"M4 on the keypad {got}")
+    await on_keypad(6, 10)
+    ok, got = await preset_shown(0)
+    c.check(ok, f"M6, then 5.10 V by hand: M0, the manual setting {got}")
+    api("POST", "presets/4/recall")
+    ok, got = await preset_shown(4)
+    c.check(ok, f"recalled by the dongle again {got}")
+    api("POST", "presets/0/recall")
+    ok, got = await preset_shown(0)
+    c.check(ok, f"back to M0 {got}")
+    await on_keypad(7)  # as M2, M3, M5 and M8: factory values
+    ok, got = await preset_shown(None)
+    c.check(ok, f"several presets with these values: unknown {got}")
+    api("POST", "presets/4/recall")
+    ok, got = await preset_shown(4)
+    c.check(ok, f"known again after a recall {got}")
+
     st = state()
     c.check(not st["paused"] and st["online"] and st["setup_mode"] is False, "starts under remote control, not in setup mode")
     toggle_setup()

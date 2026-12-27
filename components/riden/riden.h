@@ -166,6 +166,8 @@ class Riden : public PollingComponent,
   // While the keypad is released, read the PSU once per interval to see whether it answers
   // (seconds, one of RELEASED_CHECK_SECONDS; 0 = off; stored across reboots).
   void set_released_check(uint32_t seconds);
+  // The active preset can't be told (register 19 then reads as not valid; see infer_preset).
+  bool is_preset_unknown() const { return this->preset_check_ == 0 && this->preset_ == PRESET_UNKNOWN; }
   uint32_t get_released_check() const { return this->released_check_s_; }
 
  protected:
@@ -256,6 +258,18 @@ class Riden : public PollingComponent,
   uint32_t last_setup_poll_{0};
   const char *paused_status_() const { return this->setup_mode_ ? "Setup mode" : "Front panel"; }
   bool clock_sync_pending_{false};
+  // The keypad could have been used: the active preset is worked out again once these blocks have
+  // been read (a bit for each RequestKind; 0 = done). Until then register 19 counts as not read.
+  static constexpr uint8_t kind_bit(RequestKind kind) { return uint8_t(1u << uint8_t(kind)); }
+  static constexpr uint8_t PRESET_CHECK_ALL =
+      1u << uint8_t(RequestKind::STATUS) | 1u << uint8_t(RequestKind::CONFIG) |
+      1u << uint8_t(RequestKind::PRESET_A) | 1u << uint8_t(RequestKind::PRESET_B);
+  uint8_t preset_check_{PRESET_CHECK_ALL};
+  uint8_t preset_{0};         // the result, valid as long as
+  uint16_t preset_said_{0};   // register 19 still says this
+  void start_preset_check_();
+  void apply_preset_(const Request &done);
+  void poll_preset_check_();
   ModelInfo model_{model_from_id(0)};
   uint16_t regs_[REGISTER_CACHE_SIZE]{};
   bool valid_[REGISTER_CACHE_SIZE]{};

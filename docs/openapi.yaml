@@ -75,7 +75,7 @@ components:
           properties:
             mode: {type: [boolean, "null"]}
             voltage: {$ref: "#/components/schemas/Volts"}
-        preset: {type: [integer, "null"], description: "Active preset, 0 = M0"}
+        preset: {type: [integer, "null"], description: "Active preset, 0 = M0; null if it is not known (keypad released, or several presets match)"}
         keypad_locked: {type: [boolean, "null"]}
     Limits:
       type: object
