@@ -183,6 +183,7 @@ void Riden::update() {
       this->enqueue_poll_(RequestKind::PRESET_B);
   }
   this->update_count_++;
+  this->poll_preset_check_();
 
   if (this->clock_sync_pending_)
     this->sync_clock();
@@ -467,6 +468,7 @@ void Riden::finish_success_(const std::vector<uint16_t> &values) {
         this->valid_[reg] = true;
       }
     }
+    this->apply_preset_(done);
   }
 
   if (done.kind == RequestKind::WRITE) {
@@ -498,6 +500,53 @@ void Riden::finish_success_(const std::vector<uint16_t> &values) {
       break;
   }
   this->notify_listeners_();
+}
+
+// Call with state_mutex_ held.
+void Riden::start_preset_check_() {
+  this->preset_check_ = PRESET_CHECK_ALL;
+  this->valid_[reg::PRESET] = false;
+}
+
+void Riden::poll_preset_check_() {
+  for (RequestKind kind : {RequestKind::STATUS, RequestKind::CONFIG, RequestKind::PRESET_A, RequestKind::PRESET_B}) {
+    if (this->preset_check_ & kind_bit(kind))
+      this->enqueue_poll_(kind);
+  }
+}
+
+// After an answer has been stored (state_mutex_ held): replaces what register 19 says by the preset
+// that is really active.
+void Riden::apply_preset_(const Request &done) {
+  if (done.kind == RequestKind::WRITE) {
+    if (done.start == reg::PRESET) {  // recalled by the dongle: that's certain
+      this->preset_check_ = 0;
+      this->preset_ = uint8_t(this->regs_[reg::PRESET]);
+      this->preset_said_ = this->regs_[reg::PRESET];
+    }
+    return;
+  }
+  const bool status = done.kind == RequestKind::STATUS;
+  const uint16_t said = this->regs_[reg::PRESET];
+  if (this->preset_check_ != 0) {
+    this->preset_check_ &= ~kind_bit(done.kind);
+    if (status)
+      this->preset_said_ = said;
+    if (this->preset_check_ != 0) {
+      this->valid_[reg::PRESET] = false;
+      return;
+    }
+    this->regs_[reg::PRESET] = this->preset_said_;
+    this->preset_ = infer_preset(this->regs_, this->valid_);
+  } else if (!status) {
+    return;
+  } else if (said != this->preset_said_) {  // e.g. the PSU was off for a moment
+    this->preset_said_ = said;
+    this->preset_ = said <= NUM_PRESETS ? uint8_t(said) : PRESET_UNKNOWN;
+  }
+  this->valid_[reg::PRESET] = this->preset_ != PRESET_UNKNOWN;
+  if (this->valid_[reg::PRESET])
+    this->regs_[reg::PRESET] = this->preset_;
 }
 
 void Riden::finish_failure_(const char *reason) {
@@ -552,6 +601,7 @@ void Riden::set_online_(bool online) {
       this->model_detected_ = false;
       for (bool &v : this->valid_)
         v = false;
+      this->start_preset_check_();
     }
     this->queue_.clear();
     this->publish_unavailable_(this->paused_ ? this->paused_status_() : "Disconnected");
@@ -601,6 +651,7 @@ void Riden::set_remote_control(bool enabled) {
   {
     LockGuard guard(this->state_mutex_);
     this->paused_ = !enabled;
+    this->start_preset_check_();  // whoever uses the keypad may recall a preset
   }
   if (!enabled) {
     ESP_LOGI(TAG, "Remote control paused: the PSU releases its keypad lock in a few seconds");
@@ -614,8 +665,10 @@ void Riden::set_remote_control(bool enabled) {
     this->consecutive_failures_ = 0;
     this->outage_reported_ = false;  // Status then goes from "Front panel" to "Disconnected"
     this->enqueue_poll_(this->model_detected_ ? RequestKind::STATUS : RequestKind::INFO);
-    if (this->model_detected_)
+    if (this->model_detected_) {
       this->enqueue_poll_(RequestKind::BATTERY);
+      this->poll_preset_check_();
+    }
   }
   this->notify_listeners_();
 }

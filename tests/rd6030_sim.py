@@ -99,6 +99,19 @@ class Psu:
         elif r[16] == 1 and self.active_ovp >= r[8]:
             r[16] = 0
 
+    def panel(self, preset=None, volts=None):
+        # The front panel, measured on fw 1.47: a recall loads the preset (output off) but leaves
+        # register 19 as it was; a value set by hand copies the live V and I into M0.
+        r = self.r
+        if preset is not None:
+            base = 80 + 4 * preset
+            r[8], r[9], r[18] = r[base], r[base + 1], 0
+            self.active_ovp, self.active_ocp = r[base + 2], r[base + 3]
+        else:
+            r[8] = volts
+            r[80], r[81] = r[8], r[9]
+        print(f"[sim] panel: preset={preset} volts={volts} (register 19: {r[19]})", flush=True)
+
     def handle(self, req: bytes):
         if len(req) < 8 or crc16(req) != 0 or req[0] != 1:
             return None
@@ -188,6 +201,10 @@ def main():
         print("[sim] power cycle", flush=True)
 
     signal.signal(signal.SIGHUP, power_cycle)
+    # Front panel: SIGRTMIN+n recalls preset Mn (1..9), SIGRTMIN+10 sets 5.10 V by hand.
+    for n in range(1, 10):
+        signal.signal(signal.SIGRTMIN + n, lambda *_, n=n: psu.panel(preset=n))
+    signal.signal(signal.SIGRTMIN + 10, lambda *_: psu.panel(volts=510))
     print(f"[sim] RD6030 simulator on {os.ttyname(slave)} -> {args.link}", flush=True)
 
     buf = b""

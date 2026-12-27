@@ -95,6 +95,37 @@ int main() {
   CHECK(!write_order_matters(reg::V_SET, 1, reg::I_SET, 1));
   CHECK(!write_order_matters(reg::OVP, 1, 86, 1));  // M0 and the active preset's limit
 
+  // The preset recalled on the keypad, which register 19 doesn't tell (values as measured)
+  {
+    uint16_t r[REGISTER_CACHE_SIZE]{};
+    bool ok[REGISTER_CACHE_SIZE];
+    for (bool &b : ok)
+      b = true;
+    const uint16_t vi[10][2] = {{1500, 500}, {330, 10}, {330, 50}, {330, 100}, {500, 10},
+                                {500, 50}, {500, 100}, {1200, 10}, {1200, 50}, {1200, 100}};
+    for (int n = 0; n < 10; n++) {
+      r[preset_register(n)] = vi[n][0];
+      r[preset_register(n) + 1] = vi[n][1];
+    }
+    auto infer = [&](uint16_t said, uint16_t v, uint16_t i) {
+      r[reg::PRESET] = said, r[reg::V_SET] = v, r[reg::I_SET] = i;
+      return infer_preset(r, ok);
+    };
+    CHECK(infer(0, 500, 100) == 6);   // M6 on the keypad after power-on
+    CHECK(infer(4, 500, 100) == 6);   // M4 over Modbus, then M6 on the keypad
+    CHECK(infer(4, 500, 10) == 4 && infer(0, 1500, 500) == 0);  // nobody touched the keypad
+    CHECK(infer(4, 1500, 500) == 0);
+    CHECK(infer(4, 720, 10) == 4 && infer(0, 720, 10) == 0);    // setpoints over Modbus since then
+    r[reg::M0_V] = 510, r[reg::M0_I] = 100;
+    CHECK(infer(0, 510, 100) == 0 && infer(4, 510, 100) == 0);  // M6, then 5.10 V by hand
+    r[preset_register(9)] = 500;                                // M9 = M6
+    CHECK(infer(0, 500, 100) == PRESET_UNKNOWN);
+    CHECK(infer(9, 500, 100) == 9);
+    ok[preset_register(9)] = false;
+    CHECK(infer(0, 500, 100) == 6);
+    CHECK(infer(77, 500, 10) == 4);
+  }
+
   if (failures == 0)
     std::printf("All protocol tests passed\n");
   return failures == 0 ? 0 : 1;

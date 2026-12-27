@@ -4,6 +4,10 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
 
 ## Unreleased
 
+- A preset recalled on the PSU's keypad is now shown when the dongle takes over again. The PSU doesn't report it (it
+  goes on naming the last preset recalled over WiFi, or M0), so the dongle compares the live voltage and current with
+  the stored presets. If several presets have the same values, the preset is shown as unknown. The OVP and OCP limits
+  shown are then the right ones too, and changes to them go to the right preset.
 - Hardware: two more boards in [`hardware/`](hardware/README.md), a dongle with an ESP32-S3-MINI-1U module (not made
   yet) and a carrier for the Seeed XIAO ESP32-S3. No change to the firmware.
 

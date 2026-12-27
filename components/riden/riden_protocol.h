@@ -100,6 +100,35 @@ inline uint16_t active_protection_register(const uint16_t *regs, const bool *val
   return valid[r] ? r : fallback;
 }
 
+// The preset that is really active after the front panel could have been used. Register 19 only
+// follows recalls over Modbus: a recall on the keypad leaves it as it was (0 after power-on, or the
+// last one recalled over Modbus), and no other register up to 255 changes (measured on an RD6030 with
+// firmware 1.47). What does tell them apart: a value set by hand on the panel copies the live V and I
+// into M0 (the screen may go on showing the last preset), a recall doesn't.
+// Returns 0..9, or PRESET_UNKNOWN if several presets have the live values. A guess in one case:
+// setpoints written over Modbus that happen to be those of another preset.
+static const uint8_t PRESET_UNKNOWN = 0xFF;
+inline uint8_t infer_preset(const uint16_t *regs, const bool *valid) {
+  auto live = [&](uint8_t n) {
+    const uint16_t r = preset_register(n);
+    return valid[r] && valid[r + 1] && regs[r] == regs[reg::V_SET] && regs[r + 1] == regs[reg::I_SET];
+  };
+  const uint8_t said = regs[reg::PRESET] <= NUM_PRESETS ? uint8_t(regs[reg::PRESET]) : 0;
+  if (live(said))
+    return said;
+  if (live(0))
+    return 0;
+  uint8_t match = PRESET_UNKNOWN;
+  for (uint8_t n = 1; n <= NUM_PRESETS; n++) {
+    if (!live(n))
+      continue;
+    if (match != PRESET_UNKNOWN)
+      return PRESET_UNKNOWN;
+    match = n;
+  }
+  return match != PRESET_UNKNOWN ? match : said;  // none: setpoints written over Modbus since the recall
+}
+
 // The writes that recall preset n. For M1..M9 the PSU does the rest. M0 is the manual setting, which
 // the PSU starts with: writing 0 to register 19 only changes the number shown, the setpoints stay
 // those of the last preset (verified on an RD6030 with firmware 1.47), so M0's values are written

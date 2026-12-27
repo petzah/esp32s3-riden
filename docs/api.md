@@ -110,6 +110,9 @@ enforces its own limits on top.
   doesn't talk to the PSU, so the values are the last ones read. This is what happens after boot by default (`remote_control_on_boot`).
 - `output.mode`: `OFF`, `CV`, `CC`, or `OVP`/`OCP` when a protection tripped (the output is then off).
 - `protection.ovp`/`ocp`: the limits in force, which are the recalled preset's own if one is active.
+- `preset`: the active preset, 0 = M0. The PSU doesn't report one recalled on its keypad, so when the dongle
+  takes over it compares the live voltage and current with the stored presets. `null` while the keypad is
+  released, and if several presets match.
 - `temperature.probe`: `null` without the external probe.
 
 ### Examples
