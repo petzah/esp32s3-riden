@@ -172,7 +172,7 @@
 			(start -1.4 0.3)
 			(end -1.4 -0.3)
 			(stroke
-				(width 0.12)
+				(width 0.15)
 				(type solid)
 			)
 			(layer "F.SilkS")
@@ -182,7 +182,7 @@
 			(start -0.7 -1)
 			(end 0.7 -1)
 			(stroke
-				(width 0.12)
+				(width 0.15)
 				(type solid)
 			)
 			(layer "F.SilkS")
@@ -192,7 +192,7 @@
 			(start 0.7 1)
 			(end -0.7 1)
 			(stroke
-				(width 0.12)
+				(width 0.15)
 				(type solid)
 			)
 			(layer "F.SilkS")
@@ -202,7 +202,7 @@
 			(start 1.4 -0.3)
 			(end 1.4 0.3)
 			(stroke
-				(width 0.12)
+				(width 0.15)
 				(type solid)
 			)
 			(layer "F.SilkS")
@@ -213,7 +213,7 @@
 			(mid -1.194975 -0.794975)
 			(end -0.7 -1)
 			(stroke
-				(width 0.12)
+				(width 0.15)
 				(type solid)
 			)
 			(layer "F.SilkS")
@@ -224,7 +224,7 @@
 			(mid -1.194975 0.794975)
 			(end -1.4 0.3)
 			(stroke
-				(width 0.12)
+				(width 0.15)
 				(type solid)
 			)
 			(layer "F.SilkS")
@@ -235,7 +235,7 @@
 			(mid 1.194975 -0.794975)
 			(end 1.4 -0.3)
 			(stroke
-				(width 0.12)
+				(width 0.15)
 				(type solid)
 			)
 			(layer "F.SilkS")
@@ -246,7 +246,7 @@
 			(mid 1.194975 0.794975)
 			(end 0.7 1)
 			(stroke
-				(width 0.12)
+				(width 0.15)
 				(type solid)
 			)
 			(layer "F.SilkS")
@@ -461,20 +461,20 @@
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
-			(start -0.602064 -0.91)
-			(end 0.602064 -0.91)
+			(start -0.522064 -0.91)
+			(end 0.522064 -0.91)
 			(stroke
-				(width 0.12)
+				(width 0.15)
 				(type solid)
 			)
 			(layer "F.SilkS")
 			(uuid "3961b3ce-602a-4e1f-9506-b44204ddab7d")
 		)
 		(fp_line
-			(start -0.602064 0.91)
-			(end 0.602064 0.91)
+			(start -0.522064 0.91)
+			(end 0.522064 0.91)
 			(stroke
-				(width 0.12)
+				(width 0.15)
 				(type solid)
 			)
 			(layer "F.SilkS")
@@ -1142,9 +1142,9 @@
 		)
 	)
 	(gr_text "Riden RD60xx dongle"
-		(at 121 103.5 0)
+		(at 121 105.2 0)
 		(layer "B.SilkS")
-		(uuid "86742ddd-defb-4a6a-901a-bbbe63d81770")
+		(uuid "b807140c-4510-4e74-bed3-af0ea38a3960")
 		(effects
 			(font
 				(size 1 1)
@@ -1154,9 +1154,9 @@
 		)
 	)
 	(gr_text "SuperMini carrier v1.2"
-		(at 121 105.02 0)
+		(at 121 106.72 0)
 		(layer "B.SilkS")
-		(uuid "3fb9245c-602e-476e-aeb1-3e51616faeaf")
+		(uuid "5039573c-95d9-4255-85d6-7799a66285c3")
 		(effects
 			(font
 				(size 1 1)
@@ -1166,9 +1166,9 @@
 		)
 	)
 	(gr_text "petzah/esp32s3-riden"
-		(at 121 106.54 0)
+		(at 121 108.24 0)
 		(layer "B.SilkS")
-		(uuid "e6d483e6-4e7d-40ae-8803-fa92673f4c46")
+		(uuid "55ebd004-2c9d-4ebe-aa37-5cdf9b80aae3")
 		(effects
 			(font
 				(size 1 1)
@@ -1178,9 +1178,9 @@
 		)
 	)
 	(gr_text "This is a prototype/dev"
-		(at 121 108.44 0)
+		(at 121 110.14 0)
 		(layer "B.SilkS")
-		(uuid "63d458fe-2811-45ff-8b03-029d539c4ebe")
+		(uuid "158bc784-3723-4806-b4fc-95b918e9986e")
 		(effects
 			(font
 				(size 1 1)
@@ -1190,9 +1190,9 @@
 		)
 	)
 	(gr_text "board for specialist/"
-		(at 121 109.96 0)
+		(at 121 111.66 0)
 		(layer "B.SilkS")
-		(uuid "51b1d0b7-0dfa-4fe7-8c2d-e34c4abd39ae")
+		(uuid "86dda277-99ea-4975-814a-abff9d21eb88")
 		(effects
 			(font
 				(size 1 1)
@@ -1202,33 +1202,9 @@
 		)
 	)
 	(gr_text "hobbyist use."
-		(at 121 111.479999 0)
+		(at 121 113.18 0)
 		(layer "B.SilkS")
-		(uuid "f5882771-ca9e-4955-b45a-b725205e849c")
-		(effects
-			(font
-				(size 1 1)
-				(thickness 0.15)
-			)
-			(justify mirror)
-		)
-	)
-	(gr_text "Default WiFi password:"
-		(at 121 113.38 0)
-		(layer "B.SilkS")
-		(uuid "496f713c-02cc-4076-9cc7-d07f2853072c")
-		(effects
-			(font
-				(size 1 1)
-				(thickness 0.15)
-			)
-			(justify mirror)
-		)
-	)
-	(gr_text "ridenpsu"
-		(at 121 114.9 0)
-		(layer "B.SilkS")
-		(uuid "c0756c91-13d2-4038-909d-25ead5018b02")
+		(uuid "054fe84d-ada8-4a2f-92a3-41430c46ae7a")
 		(effects
 			(font
 				(size 1 1)

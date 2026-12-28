@@ -69,7 +69,7 @@ This is a prototype/dev board for specialist/hobbyist use: you solder it and che
 
 | Version | Status | Changes |
 |---|---|---|
-| 1.2 (the files here) | not made yet | F1 is a 1206 fuse (750 mA hold), easier to solder by hand; notice and default WiFi password on the back; JP1 1 mm further left |
+| 1.2 (the files here) | not made yet | F1 is a 1206 fuse (750 mA hold), easier to solder by hand; prototype notice on the back; JP1 1 mm further left |
 | [1.1](https://github.com/petzah/esp32s3-riden/tree/751e04d/hardware) | made by JLCPCB, works with an ESP32-S3 Super Mini | F1 is an 0805 fuse (500 mA hold) |
 
 - The ESP32-S3 Super Mini (18 × 23.5 mm, 2 × 9 pins, rows 15.24 mm apart) sits on two 1×9 pin
@@ -178,7 +178,7 @@ The boards were made with KiCad 10.0.8 in Docker and the
 | `tools/Dockerfile` | the image: `kicad/kicad:10.0.8-full` plus mcp-server-kicad 0.21.1 and Java 25 (for Freerouting, the MCP server's autorouter) |
 | `tools/mcpc.py` | a minimal MCP client (`tools`, `schema`, `call`, `batch`) |
 | `s3mini/make_fab.py` | the S3-MINI-1U board's `gerbers.zip`, BOM and placement file, after exporting the Gerbers to `s3mini/fab/gerbers` |
-| `supermini/layout.py`, `route_uart.py`, `route_5v.py`, `route_en.py`, `back_text.py` | the Super Mini carrier's placement (MCP operations), its hand-routed tracks and the texts on the back (pcbnew) |
+| `supermini/layout.py`, `route_uart.py`, `route_5v.py`, `route_en.py`, `back_text.py`, `silk_lines.py` | the Super Mini carrier's placement (MCP operations), its hand-routed tracks, the texts on the back and the line width on the front (pcbnew) |
 | `xiao/build_schematic.py`, `xiao/build_nets.py` | the XIAO carrier's schematic (MCP operations) |
 | `xiao/build_board.sh` | rebuilds the XIAO carrier from its schematic, with the scripts beside it |
 | `tools/jlc_check.py`, `tools/jlcpcb.kicad_dru` | check a board against JLCPCB's limits |

@@ -8,10 +8,9 @@ import os
 import pcbnew
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "riden-dongle-supermini.kicad_pcb")
-X, Y0, STEP, GAP = 121.0, 103.5, 1.52, 0.38  # GAP: extra space before each group
+X, Y0, STEP, GAP = 121.0, 105.2, 1.52, 0.38  # GAP: extra space before each group
 GROUPS = [["Riden RD60xx dongle", "SuperMini carrier v1.2", "petzah/esp32s3-riden"],
-          ["This is a prototype/dev", "board for specialist/", "hobbyist use."],
-          ["Default WiFi password:", "ridenpsu"]]
+          ["This is a prototype/dev", "board for specialist/", "hobbyist use."]]
 
 b = pcbnew.LoadBoard(PATH)
 mm = pcbnew.FromMM
