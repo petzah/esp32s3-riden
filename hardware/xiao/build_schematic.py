@@ -32,7 +32,7 @@ place("Connector_Generic_MountingPin:Conn_01x04_MountingPin", "J2", "STEMMA QT",
 for ref, y in (("R1", 127.0), ("R2", 139.7)):
     place("Device:R", ref, "10k", 203.2, y, rot=90, footprint="Resistor_SMD:R_0805_2012Metric", lcsc="C17414",
           desc="I2C pull-up to 3V3 (R1 SDA, R2 SCL)")
-place("Device:C", "C1", "100nF", 203.2, 152.4, rot=90, footprint="Capacitor_SMD:C_0805_2012Metric", lcsc="C1711",
+place("Device:C", "C1", "100nF", 203.2, 152.4, rot=90, footprint="Capacitor_SMD:C_0805_2012Metric", lcsc="C49678",
       desc="decoupling of the TMP1075, X7R 50 V")
 place("Device:C", "C2", "47uF", 203.2, 165.1, rot=90, footprint="Capacitor_SMD:C_0805_2012Metric", lcsc="C16780",
       desc="3V3 buffer for the LED and the TMP1075, X5R 6.3 V, as on the S3-MINI board")
