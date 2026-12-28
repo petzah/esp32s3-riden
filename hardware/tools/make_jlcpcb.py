@@ -1,19 +1,27 @@
 #!/usr/bin/env python3
 """Package a board for JLCPCB: gerbers.zip, BOM-JLCPCB.csv, CPL-JLCPCB.csv.
 
-python3 tools/make_jlcpcb.py <project dir>     (run on the host after the KiCad exports)
+python3 tools/make_jlcpcb.py <project dir> [--skip D1] [--turn U2=270]
+(run on the host after the KiCad exports)
 Reads <dir>/fab/gerbers/*, <dir>/fab/*-pos.csv and the LCSC fields of <dir>/*.kicad_sch.
 Parts without an LCSC number (hand-soldered: the edge header, a plug-in module) are left
-out of the BOM and the placement file.
+out of the BOM and the placement file, and so are the --skip parts. --turn adds degrees to a part whose
+KiCad footprint is turned differently from JLCPCB's own (EasyEDA) footprint.
 """
+import argparse
 import csv
 import re
-import sys
 import zipfile
 from collections import OrderedDict
 from pathlib import Path
 
-d = Path(sys.argv[1])
+ap = argparse.ArgumentParser()
+ap.add_argument("dir", type=Path)
+ap.add_argument("--skip", nargs="*", default=[])
+ap.add_argument("--turn", nargs="*", default=[])
+args = ap.parse_args()
+d = args.dir
+turn = {ref: float(deg) for ref, deg in (t.split("=") for t in args.turn)}
 fab = d / "fab"
 sch = next(d.glob("*.kicad_sch")).read_text()
 
@@ -24,7 +32,9 @@ for blk in re.findall(r'\(symbol\s+\(lib_id "[^"]+"\).*?\n\t\(instances', sch, r
     ref = props.get("Reference", "")
     if ref and not ref.startswith("#"):
         parts[ref] = props
-assembled = {r: p for r, p in parts.items() if p.get("LCSC")}
+if unknown := (set(args.skip) | set(turn)) - set(parts):
+    raise SystemExit(f"not in the schematic: {', '.join(sorted(unknown))}")
+assembled = {r: p for r, p in parts.items() if p.get("LCSC") and r not in args.skip}
 
 if not assembled:  # nothing for JLCPCB to assemble: a bare PCB order
     for f in ("BOM-JLCPCB.csv", "CPL-JLCPCB.csv"):
@@ -50,7 +60,7 @@ with open(pos) as f, (open(fab / "CPL-JLCPCB.csv", "w", newline="") if assembled
     for row in csv.DictReader(f):
         if row["Ref"] in assembled:
             w.writerow([row["Ref"], f'{float(row["PosX"]):.4f}mm', f'{float(row["PosY"]):.4f}mm',
-                        "Top" if row["Side"] == "top" else "Bottom", f'{float(row["Rot"]) % 360:.0f}'])
+                        "Top" if row["Side"] == "top" else "Bottom", f'{(float(row["Rot"]) + turn.get(row["Ref"], 0)) % 360:.0f}'])
 
 # Gerbers: only what the fab needs
 keep = ("F_Cu", "B_Cu", "F_Mask", "B_Mask", "F_Paste", "B_Paste", "F_Silkscreen", "B_Silkscreen", "Edge_Cuts")

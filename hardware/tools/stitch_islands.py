@@ -57,7 +57,7 @@ def islands():
                 out += [(lay, ps, i) for i in range(ps.OutlineCount())]
     return out
 
-def groups(isl):
+def groups(isl, with_tracks=False):
     """Union-find over islands, joined by GND vias and plated GND holes."""
     parent = list(range(len(isl)))
     def find(a):
@@ -75,6 +75,13 @@ def groups(isl):
         hit = sorted({n for n, (lay, ps, i) in enumerate(isl) for pos in pts if ps.Contains(pos, i)})
         for n in hit[1:]:
             parent[find(n)] = find(hit[0])
+    if with_tracks:            # islands joined by a GND track (one segment from island to island)
+        for t in b.GetTracks():
+            if t.GetClass() == "PCB_TRACK" and t.GetNetCode() == code:
+                hit = [n for n, (lay, ps, i) in enumerate(isl) if t.IsOnLayer(lay)
+                       and (ps.Contains(t.GetStart(), i) or ps.Contains(t.GetEnd(), i))]
+                for n in hit[1:]:
+                    parent[find(n)] = find(hit[0])
     g = {}
     for n in range(len(isl)):
         g.setdefault(find(n), []).append(n)
@@ -118,6 +125,6 @@ for _ in range(40):
               f"x {pcbnew.ToMM(bb.GetLeft()):.1f}..{pcbnew.ToMM(bb.GetRight()):.1f} y {pcbnew.ToMM(bb.GetTop()):.1f}..{pcbnew.ToMM(bb.GetBottom()):.1f}")
 
 pcbnew.ZONE_FILLER(b).Fill(b.Zones())
-gs = groups(islands())
+gs = groups(islands(), with_tracks=True)
 print("GND is one connected group" if len(gs) == 1 else f"GND still in {len(gs)} groups")
 b.Save(path)

@@ -1,10 +1,11 @@
 """MCP operations that place the XIAO ESP32S3 carrier (run with tools/mcpc.py batch).
 
-The XIAO lies along the header edge, right of the header strip, with its USB-C toward the header
-(left), over the strip. Its D0-D6 row is at the bottom (header) edge, the 5V-D7 row at the top.
-The board is the XIAO's outline plus the header strip, with 0.25 mm margins. F1 and the LED D1
-sit in the strip's top band, above where a USB-C plug goes; JP1 is on the back (route.py places
-them).
+From the left: the header strip, the XIAO, the parts column.
+- The header J1 is at the bottom edge, the STEMMA QT socket J2 above it at the top edge (cable out of
+  the top edge). The 5 V diode D2 is right of it. The rest of the strip stays free, for the XIAO's USB cable.
+- The XIAO is as close to the header as its courtyard allows, USB-C toward the header (left). Its D0-D6
+  row is at the bottom (header) edge, the 5V-D7 row at the top.
+- Behind the XIAO, from the top: LED D1, C2, C1, TMP1075 U2, R1, R2 (route.py places them).
 """
 import json
 
@@ -12,12 +13,13 @@ PCB = "/work/xiao/riden-dongle-xiao.kicad_pcb"
 M = 0.25                       # margin around the XIAO body
 X0, Y0 = 100.0, 100.0          # board top-left
 HDR_X = 101.4                  # header pin 1, as on the Super Mini carrier
-BODY_L = 111.0                 # XIAO body left edge (clear of the header's courtyard)
+BODY_L = 110.9                 # XIAO body left edge, right behind the header
 U1X = BODY_L + 2.88            # origin = pin 1 (D0); rotation 90: body x = U1X-2.88 .. U1X+18.12
 U1Y = Y0 + M + 16.51           # body y = U1Y-16.51 .. U1Y+1.27
-X1 = U1X + 18.12 + M           # right edge
+COL_X = U1X + 18.12 + 2.05       # middle of the parts column
+X1 = COL_X + 1.95              # right edge: 0.5 mm from the 0805 pads
 Y1 = U1Y + 1.27 + M            # bottom (header) edge
-LBL_Y = 111.0                  # header pin labels (rotated), between the vias and F1
+LBL_Y = 113.0                  # header pin labels (rotated), just above the pads
 ops = []
 
 def op(_tool, **kw):
@@ -33,10 +35,11 @@ if __name__ == "__main__":
         x = HDR_X + i * 2.54
         op("add_pcb_text", text=t, x=x, y=LBL_Y, layer="F.SilkS", rotation=90)
         op("add_pcb_text", text=b, x=x, y=LBL_Y, layer="B.SilkS", rotation=90)
-    cx = 118.0
+    cx = 120.5
     op("add_pcb_text", text="Riden RD60xx dongle", x=cx, y=103.4, layer="B.SilkS")
-    op("add_pcb_text", text="XIAO-S3 carrier v1.1", x=cx, y=105.4, layer="B.SilkS")
+    op("add_pcb_text", text="XIAO-S3 carrier v1.2", x=cx, y=105.4, layer="B.SilkS")
     op("add_pcb_text", text="petzah/esp32s3-riden", x=cx, y=107.4, layer="B.SilkS")
+    op("add_pcb_text", text="I2C", x=101.35, y=106.9, layer="F.SilkS")
     corners = [{"x": X0, "y": Y0}, {"x": X1, "y": Y0}, {"x": X1, "y": Y1}, {"x": X0, "y": Y1}]
     op("add_copper_zone", net_name="/GND", layer="F.Cu", corners=corners, clearance=0.25)
     op("add_copper_zone", net_name="/GND", layer="B.Cu", corners=corners, clearance=0.25)
