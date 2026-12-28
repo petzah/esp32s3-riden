@@ -36,9 +36,13 @@ if __name__ == "__main__":
         op("add_pcb_text", text=t, x=x, y=LBL_Y, layer="F.SilkS", rotation=90)
         op("add_pcb_text", text=b, x=x, y=LBL_Y, layer="B.SilkS", rotation=90)
     cx = 120.5
-    op("add_pcb_text", text="Riden RD60xx dongle", x=cx, y=103.4, layer="B.SilkS")
-    op("add_pcb_text", text="XIAO-S3 carrier v1.2", x=cx, y=105.4, layer="B.SilkS")
-    op("add_pcb_text", text="petzah/esp32s3-riden", x=cx, y=107.4, layer="B.SilkS")
+    y = 105.7                                # two blocks, centred between the pin rows
+    for block in (["Riden RD60xx dongle", "XIAO carrier v1.2", "petzah/esp32s3-riden"],
+                  ["Prototype/dev board for", "specialist/hobbyist use."]):
+        for text in block:
+            op("add_pcb_text", text=text, x=cx, y=y, layer="B.SilkS")
+            y = round(y + 1.55, 2)
+        y = round(y + 0.7, 2)
     op("add_pcb_text", text="I2C", x=101.35, y=106.9, layer="F.SilkS")
     corners = [{"x": X0, "y": Y0}, {"x": X1, "y": Y0}, {"x": X1, "y": Y1}, {"x": X0, "y": Y1}]
     op("add_copper_zone", net_name="/GND", layer="F.Cu", corners=corners, clearance=0.25)
