@@ -22,6 +22,8 @@ ESPHome **external component** (`components/riden`) that:
 - notices when the PSU stops answering (sensors go *unavailable*, Status shows
   `Disconnected`) and detects the model again when it comes back
 - **syncs the PSU clock** from Home Assistant on connect and at every time sync
+- **shows the preset recalled on the PSU's keypad** when it takes over, although the PSU doesn't report it: it
+  compares the live voltage and current with the stored presets
 - never re-applies a remembered switch state on ESP reboot, so **rebooting the
   dongle never turns the output on or off**
 - includes its own **web interface** (`components/riden_web`) for controlling
@@ -69,7 +71,7 @@ Assistant number ranges and steps.
 
 ## Screenshots
 
-The web interface (v2.5.2) running on a real RD6030, driving a small load at 5 V (0.08–0.09 A)
+The web interface (v2.6.0; the page hasn't changed since) running on a real RD6030, driving a small load at 5 V (0.08–0.09 A)
 and polling every 250 ms. The charts show the last 5 minutes: the coarser part on the left comes from the
 dongle's own history, recorded while no page was open.
 Serial number, WiFi network, IP and MAC addresses and the dongle's name are masked, also in
@@ -108,7 +110,8 @@ the debug log.
 3. **Flash** `riden-dongle-vX.Y.Z-<board>-factory.bin` (ESP32-S3 Super Mini: `supermini-s3`) from the
    [latest release](https://github.com/petzah/esp32s3-riden/releases) over USB, with the board out of
    the PSU ([ESPHome Web](https://web.esphome.io/) works). Each board has its own files:
-   [Setup](docs/setup.md).
+   [Setup](docs/setup.md). For a Super Mini, use 2.6.2 or newer: with older versions, some of these boards
+   can't connect to WiFi ([why](docs/hardware.md#wifi-transmit-power)).
 4. **WiFi:** ESPHome Web offers it right after flashing; otherwise join the **"Riden PSU Setup xxxxxx"**
    hotspot with the password **`ridenpsu`**, which is only for this first setup.
 5. **Open** `http://riden-xxxxxx.local/` and **choose a password**. The PSU can't be used before that.
@@ -151,7 +154,7 @@ expose the dongle to the internet: use a VPN for remote access.
 
 | Document | What's in it |
 |---|---|
-| [Hardware](docs/hardware.md) | Parts, wiring and how to identify the pins, PSU menu settings, status LED |
+| [Hardware](docs/hardware.md) | Parts, wiring and how to identify the pins, WiFi transmit power, status LED, PSU menu settings |
 | [Dongle PCBs](hardware/README.md) | KiCad boards that plug into the PSU: the Super Mini carrier (made and working), an ESP32-S3-MINI-1U board and a XIAO carrier. The bare Super Mini carrier is [sold on Lectronz](https://lectronz.com/products/esp32-s3-super-mini-carrier-for-riden-rd60xx-psus) |
 | [Setup](docs/setup.md) | Release files for each board, first start, WiFi, updates, factory reset |
 | [Using the dongle](docs/usage.md) | Home Assistant entities, front-panel keypad lock, poll rate and HA reporting, web interface, chart history, debug log, reboot and factory reset |
