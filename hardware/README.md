@@ -6,7 +6,7 @@ Boards that replace the Riden RD60xx WiFi dongle and run the firmware in this re
 |---|---|---|---|---|---|
 | ESP32-S3-MINI-1U | [`s3mini/`](s3mini/) | all on one board: module for an external antenna, USB-C, BOOT/RESET, status LED, temperature sensor | 40 × 17 mm | 19 parts, all on top | the edge header |
 | Super Mini carrier | [`supermini/`](supermini/) | the cheapest option | 34.8 × 18.5 mm | F1 (PTC fuse), or hand-solder it | the edge header and the Super Mini |
-| XIAO carrier | [`xiao/`](xiao/) | a Seeed XIAO ESP32-S3 instead of the Super Mini; no order files yet | | F1 and the LED D1 | the edge header and the XIAO |
+| XIAO carrier | [`xiao/`](xiao/) | a Seeed XIAO ESP32-S3 instead of the Super Mini, with a temperature sensor and a STEMMA QT / Qwiic socket; not made yet, no order files yet | 35.9 × 18.3 mm | 8 parts, all on top | the edge header and the XIAO |
 
 All are 2 layers, **1.6 mm thick** (the edge header straddles the board), with a ground pour on
 both sides.
@@ -104,6 +104,32 @@ This is a prototype/dev board for specialist/hobbyist use: you solder it and che
   Clones differ between sellers, so compare your board with
   `lib/riden_dongle.pretty/ESP32-S3_SuperMini_THT.kicad_mod` before soldering.
 
+## XIAO carrier
+
+Version 1.2, not made yet. Changed from 1.1: no PTC fuse and no EN jumper; 5 V diode, temperature sensor and I2C
+socket added.
+
+![XIAO carrier, top](xiao/render/riden-dongle-xiao-3d-top.png)
+
+- **I2C** on the XIAO's D4 (SDA) and D5 (SCL), its default I2C pins, with 10 kΩ pull-ups (R1, R2) to 3.3 V. **The
+  firmware doesn't use I2C yet.**
+- **J2, STEMMA QT / Qwiic socket** (JST SM04B-SRSS-TB, 1.0 mm), with the cable leaving at the top edge. Pin order as on
+  Adafruit's boards: 1 GND, 2 3.3 V, 3 SDA, 4 SCL. The 3.3 V comes from the XIAO's regulator.
+- **U2, TMP1075DGKR** (LCSC C2864807) at address 0x48: a sensor on J2 needs another address. It sits next to the XIAO, so
+  it reads the temperature of the dongle, not of the room.
+- **Status LED:** D1, a WS2812B-2020-V6 on D10, in the top right corner. There is no ground area under it, so that it
+  heats up quickly on a hot plate. C2 (47 µF, C16780, as on the S3-MINI board) buffers its 3.3 V.
+- **D2, Schottky diode** (B5819W, C8598) between the PSU's 5 V and the XIAO's 5V pin, as Seeed asks for: USB can't feed
+  the PSU's 5 V rail. It drops up to about 0.5 V.
+- **No fuse:** a short on the dongle loads the PSU's 5 V rail.
+- **USB cable:** the XIAO's USB-C faces J2 and the header; apart from these two and D2 at the top edge, the strip in front of it is free. J2's
+  housing (3 mm high) begins about 4 mm above the middle of the socket, so a plug wider than about 8 mm can touch it:
+  flash the XIAO before you solder it on. **Never plug in USB while the carrier is in the PSU:** the 5V pin is the
+  XIAO's USB VBUS, so the PSU could still feed your computer's USB port through D2.
+- **External antenna only:** the ground area covers the whole board, also under the end where a XIAO ESP32-C6 has its
+  built-in antenna. On a C6, connect an antenna to the U.FL socket and set `rf_antenna_external` in `riden-xiao-c6.yaml`
+  to `ALWAYS_ON`: the ready-made firmware uses the built-in one.
+
 ## Ordering from JLCPCB
 
 The `fab/` folders of the S3-MINI-1U board and the Super Mini carrier have the files below. On the Super Mini carrier JLCPCB only places
@@ -141,6 +167,7 @@ The boards were made with KiCad 10.0.8 in Docker and the
 | `tools/mcpc.py` | a minimal MCP client (`tools`, `schema`, `call`, `batch`) |
 | `s3mini/make_fab.py` | the S3-MINI-1U board's `gerbers.zip`, BOM and placement file, after exporting the Gerbers to `s3mini/fab/gerbers` |
 | `supermini/layout.py`, `route_uart.py`, `route_5v.py`, `route_en.py`, `back_text.py` | the Super Mini carrier's placement (MCP operations), its hand-routed tracks and the texts on the back (pcbnew) |
+| `xiao/build_schematic.py`, `xiao/build_nets.py` | the XIAO carrier's schematic (MCP operations) |
 | `xiao/build_board.sh` | rebuilds the XIAO carrier from its schematic, with the scripts beside it |
 | `tools/jlc_check.py`, `tools/jlcpcb.kicad_dru` | check a board against JLCPCB's limits |
 | `tools/finish_board.py` | after routing (pcbnew): mirrors back-side text, removes off-board silkscreen, widens power neck-downs where clearance allows, adds GND stitching vias, refills |
