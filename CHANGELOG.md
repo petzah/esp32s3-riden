@@ -13,6 +13,9 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
 - **Temperature sensor on the dongle's board.** The boards with a TMP1075 (ESP32-S3-MINI board, XIAO carrier v1.2) show its
   temperature on the Dongle tab, in Home Assistant (**Dongle Temperature**) and in the REST API (`dongle.temperature` in
   `api/v1/info`). A XIAO on an older carrier, without the sensor, shows nothing. Super Mini boards are unchanged.
+- **The dongle's name** (`riden-xxxxxx`) is at the top of the page and in the browser tab, which now also shows the
+  current: `RD6030 riden-xxxxxx 5.10V 0.09A`. The serial number at the top reads `PSU S/N 0x…` (hex only; the Dongle tab
+  still has both forms).
 
 ## 2.6.2 – 2026-12-27
 

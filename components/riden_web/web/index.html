@@ -111,7 +111,8 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
 <header>
   <span class="dot" id="dot"></span>
   <h1 id="title">Riden PSU</h1>
-  <span id="hserial" class="ver" title="Serial Number"></span>
+  <span id="hname" class="ver" title="Dongle's name"></span>
+  <span id="hserial" class="ver" title="The PSU's serial number in hex; also in decimal on the Dongle tab"></span>
   <span id="conn">connecting…</span>
   <span id="ver" class="ver"></span>
   <nav id="tabs">
@@ -499,7 +500,10 @@ function render(s) {
   $("conn").textContent = s.online ? "connected"
     : s.paused && !s.link.released_check_s ? "not checked (keypad released)" : "PSU not responding";
   $("title").textContent = info.model ? "Riden " + info.model : "Riden PSU";
-  document.title = (info.model || "Riden PSU") + (o.voltage !== null && s.online ? " · " + o.voltage.toFixed(vd) + " V" : "");
+  $("hname").textContent = s.dongle.name;
+  // "RD6030 riden-xxxxxx 5.10V 0.09A": tells the tabs of several PSUs apart.
+  document.title = (info.model || "Riden PSU") + " " + s.dongle.name +
+    (o.voltage !== null && s.online ? " " + o.voltage.toFixed(vd) + "V " + o.current.toFixed(id) + "A" : "");
 
   const paused = !!s.paused;
   $("localbanner").classList.toggle("hidden", !paused);
@@ -569,9 +573,9 @@ function render(s) {
   $("model").textContent = info.model ? info.model + (info.model_id !== null ? " (" + info.model_id + ")" : "") : "–";
   $("fw").textContent = info.firmware || "–";
   // Serial number as the PSU shows it, plus hex: "00012345 (0x3039)".
-  const sn = info.serial ? info.serial + " (0x" + parseInt(info.serial, 10).toString(16) + ")" : "";
-  $("serial").textContent = sn || "–";
-  $("hserial").textContent = sn ? "S/N " + sn : "";
+  const hex = info.serial ? "0x" + parseInt(info.serial, 10).toString(16) : "";
+  $("serial").textContent = hex ? info.serial + " (" + hex + ")" : "–";
+  $("hserial").textContent = hex ? "PSU S/N " + hex : "";
   $("reqs").textContent = l.ok + " ok · " + l.failed + " failed";
   $("interval").textContent = l.interval_ms + " ms";
   $("rtt").textContent = l.response_ms ? l.response_ms.toFixed(1) + " ms average" : "–";
