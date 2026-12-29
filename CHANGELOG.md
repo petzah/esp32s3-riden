@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.7.0 – 2026-12-29
 
 - **HTTPS.** The page, the REST API and MCP also answer at `https://riden-xxxxxx.local/`, so nobody on your network can
   read the password. Each dongle makes its own certificate authority (valid for 10 years) on its first start with a
@@ -10,6 +10,8 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
   or computer, and the browser's warning goes away. The authority can only vouch for that one dongle.
 - **HTTP can be turned off** on the Dongle tab (**Allow HTTP**). It stays on after this update, and always on the
   dongle's own hotspot. See [HTTPS](docs/setup.md#https).
+- HTTPS takes about 30 KB of the dongle's memory with several clients connected. It was tried on an ESP32-S3 Super Mini
+  in an RD6030; on the C3, C5 and C6 boards it is built and not yet tried on real hardware.
 - **Temperature sensor on the dongle's board.** The boards with a TMP1075 (ESP32-S3-MINI board, XIAO carrier v1.2) show its
   temperature on the Dongle tab, in Home Assistant (**Dongle Temperature**) and in the REST API (`dongle.temperature` in
   `api/v1/info`). A XIAO on an older carrier, without the sensor, shows nothing. Super Mini boards are unchanged.
