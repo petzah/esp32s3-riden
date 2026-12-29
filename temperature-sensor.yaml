@@ -1,0 +1,23 @@
+# TMP1075 temperature sensor on the dongle's board, included by the board files whose board has one
+# (hardware/README.md). It measures the air inside the PSU's case next to the dongle, warmed a little by the
+# dongle itself. Without the sensor (an older carrier), the dongle shows no temperature.
+#
+# For another board with a TMP1075 wired to it, include this file in the same way and set the two pins.
+
+i2c:
+  sda: ${i2c_sda_pin}
+  scl: ${i2c_scl_pin}
+  scan: false
+
+sensor:
+  - platform: tmp1075
+    id: dongle_temperature
+    name: Dongle Temperature
+    address: 0x48
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 30s
+
+riden_web:
+  # Also on the web page and in the REST API; hides the sensor if it isn't there.
+  temperature_id: dongle_temperature

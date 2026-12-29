@@ -71,6 +71,12 @@ sensor:
     battery_voltage: {name: Battery Voltage}
     charge: {name: Charge}
     energy: {name: Energy}
+  # In place of the TMP1075 on the dongle's board.
+  - platform: template
+    id: dongle_temperature
+    name: Dongle Temperature
+    lambda: return 31.26;
+    update_interval: 1s
 
 binary_sensor:
   - platform: riden
@@ -115,6 +121,7 @@ riden_web:
   # The test starts it as a dongle already in use (RIDEN_TEST_IN_USE) and, for the login, as a new one.
   require_password: true
   board: Test Board
+  temperature_id: dongle_temperature
   rgb_led: true
   update_id: firmware_update
   # MCP for AI assistants, capped below the RD6030's rating.

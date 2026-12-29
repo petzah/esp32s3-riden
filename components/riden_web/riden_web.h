@@ -12,6 +12,9 @@
 #ifdef USE_UPDATE
 #include "esphome/components/update/update_entity.h"
 #endif
+#ifdef USE_RIDEN_WEB_TEMPERATURE
+#include "esphome/components/sensor/sensor.h"
+#endif
 #ifdef USE_OTA_STATE_LISTENER
 #include "esphome/components/ota/ota_backend.h"
 #endif
@@ -21,6 +24,7 @@
 #endif
 #include "firmware_upload.h"
 #include "history.h"
+#include "https_server.h"
 #include "log_buffer.h"
 #include "riden_api_v1.h"
 #include "riden_llms.h"
@@ -44,6 +48,8 @@ struct HttpRequest {
   std::function<std::string(const char *name)> header;
   std::string body;  // a JSON (or other non-form) body
   bool body_too_large{false};
+  bool secure{false};               // it came over HTTPS
+  const void *connection{nullptr};  // which server it came from (for firmware uploads)
 };
 
 struct HttpResponse {
@@ -55,6 +61,7 @@ struct HttpResponse {
   std::string location;  // set for redirects
   const char *allow{nullptr};  // Allow header (405 responses)
   std::string link;            // Link header
+  std::string disposition;     // Content-Disposition header
 };
 
 // Web UI for a Riden PSU: serves the page and a small JSON API.
@@ -65,6 +72,7 @@ struct HttpResponse {
 //   POST <path>/api/set     voltage, current, ovp, ocp, output, buzzer, logo, boot_power,
 //                           take_ok, take_out, backlight, language, recall, sync_clock,
 //                           led_swap (1 = the status LED has red and green the other way round),
+//                           http (0 = HTTPS only, asked for over HTTPS; the hotspot keeps HTTP),
 //                           remote (0 = pause polling so the PSU keypad unlocks, 1 = resume)
 //   POST <path>/api/preset  n, v, i, ovp, ocp
 //   POST <path>/api/link    address, baud | reset=1
@@ -112,6 +120,10 @@ class RidenWeb : public Component,
     this->index_size_ = size;
   }
   void set_port(uint16_t port) { this->port_ = port; }
+#ifdef USE_RIDEN_WEB_HTTPS
+  // PEM of the authority that may endorse this dongle's own one (tools/dongle_ca.py).
+  void set_vendor_authority(const char *pem) { this->vendor_authority_ = pem; }
+#endif
   // MCP endpoint at <path>/mcp: read-only, and caps on the voltage/current it may set (0 = none).
   void set_mcp(bool read_only, float max_voltage, float max_current) {
     this->mcp_.enabled = true;
@@ -125,6 +137,13 @@ class RidenWeb : public Component,
   void set_board_text_sensor(text_sensor::TextSensor *sensor) { this->board_text_sensor_ = sensor; }
   void set_chip_text_sensor(text_sensor::TextSensor *sensor) { this->chip_text_sensor_ = sensor; }
   void set_flash_text_sensor(text_sensor::TextSensor *sensor) { this->flash_text_sensor_ = sensor; }
+#endif
+#ifdef USE_RIDEN_WEB_TEMPERATURE
+  // Temperature sensor on the dongle's board. `component` is the same object: its flags tell whether it answers.
+  void set_temperature(sensor::Sensor *sensor, Component *component) {
+    this->temperature_ = sensor;
+    this->temperature_component_ = component;
+  }
 #endif
   // RAM history: one averaged sample every `interval_ms`, `samples` kept (0 = off).
   void set_history(uint32_t interval_ms, size_t samples) {
@@ -169,8 +188,9 @@ class RidenWeb : public Component,
   // True for a request that sends a firmware file; its body goes to upload_data() part by part, then
   // handle() installs it. upload_abandon(): another request came in, so the upload's connection is gone.
   static bool is_upload(const std::string &sub) { return sub == "/api/firmware/upload"; }
-  void upload_data(uint8_t *data, size_t len, size_t index, size_t total);
-  void upload_abandon() { this->upload_.abandon(); }
+  // `connection`: the server it came from. The other one's requests neither end nor disturb an upload.
+  void upload_data(const void *connection, uint8_t *data, size_t len, size_t index, size_t total);
+  void upload_abandon(const void *connection);
 #endif
 #ifdef USE_ESP32
   // handle() on the worker task (bigger stack); returns when it is done.
@@ -183,6 +203,7 @@ class RidenWeb : public Component,
   // Kept out of line: see handle().
   __attribute__((noinline)) void handle_page_(const HttpRequest &request, HttpResponse &response);
   __attribute__((noinline)) void handle_api_v1_(const HttpRequest &request, HttpResponse &response);
+  __attribute__((noinline)) void handle_certificate_(const HttpRequest &request, HttpResponse &response);
   __attribute__((noinline)) void handle_mcp_(const HttpRequest &request, HttpResponse &response);
   // False for a browser request (it has an Origin) that did not address the dongle by its own
   // name or IP address: blocks DNS rebinding against the API and MCP endpoints.
@@ -203,11 +224,16 @@ class RidenWeb : public Component,
   void dongle_info_(DongleInfo &info);
   void execute_(const Command &command);
 #ifdef USE_RIDEN_WEB_UPLOAD
-  __attribute__((noinline)) void handle_upload_(HttpResponse &response);
+  __attribute__((noinline)) void handle_upload_(const HttpRequest &request, HttpResponse &response);
   void init_upload_();
 #endif
   void refresh_firmware_();
   void init_hardware_();
+  void init_temperature_();
+  void load_http_();
+#ifdef USE_ESP32
+  void update_http_(uint32_t now);  // starts and stops the HTTP server
+#endif
   void init_history_();
   void load_led_();
   void record_history_();
@@ -231,6 +257,10 @@ class RidenWeb : public Component,
   text_sensor::TextSensor *chip_text_sensor_{nullptr};
   text_sensor::TextSensor *flash_text_sensor_{nullptr};
 #endif
+#ifdef USE_RIDEN_WEB_TEMPERATURE
+  sensor::Sensor *temperature_{nullptr};  // nullptr after setup(): not on this board
+  Component *temperature_component_{nullptr};
+#endif
   bool rgb_led_{false};
   bool led_swapped_{false};
   ESPPreferenceObject led_pref_;
@@ -250,6 +280,15 @@ class RidenWeb : public Component,
 #ifdef USE_ESP32
   void *worker_{nullptr};               // TaskHandle_t of the request worker
   void *volatile worker_job_{nullptr};  // the WorkerJob being handled
+  Mutex worker_mutex_;                  // the HTTP and the HTTPS server share the worker
+  bool http_listening_{false};
+  uint32_t http_not_needed_ms_{0};  // when HTTPS (or no network) last made HTTP dispensable
+#endif
+  bool http_on_{true};  // false: HTTPS only
+  ESPPreferenceObject http_pref_;
+#ifdef USE_RIDEN_WEB_HTTPS
+  HttpsServer https_;
+  const char *vendor_authority_{nullptr};
 #endif
 
   // Firmware/pairing info for the HTTP task, refreshed on the main loop.
@@ -258,6 +297,8 @@ class RidenWeb : public Component,
   uint32_t last_firmware_refresh_{0};
 #ifdef USE_RIDEN_WEB_UPLOAD
   FirmwareUpload upload_;
+  Mutex upload_mutex_;
+  const void *upload_connection_{nullptr};  // whose upload it is
 #endif
   bool ota_active_{false};      // a firmware upload is running (guarded by firmware_mutex_)
   bool install_failed_{false};  // the last upload failed: the update's error flag is about that

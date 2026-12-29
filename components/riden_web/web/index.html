@@ -43,8 +43,9 @@ background:var(--bg);color:var(--fg);cursor:pointer;min-width:150px}
 .field label{color:var(--muted)}
 input[type=number],select{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);width:100%;min-width:0}
 input[type=number]{font-variant-numeric:tabular-nums}
-button.b{font:inherit;padding:7px 14px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
-button.b.ghost{background:none;color:var(--accent)}
+a.b{text-decoration:none;display:inline-block}
+button.b,a.b{font:inherit;padding:7px 14px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
+button.b.ghost,a.b.ghost{background:none;color:var(--accent)}
 button.b.danger{background:var(--bad);border-color:var(--bad)}
 .pbar{height:8px;border-radius:4px;background:var(--line,#ddd);overflow:hidden;margin:10px 0 4px}
 .pbar>div{height:100%;width:0;background:var(--accent);transition:width .4s}
@@ -252,6 +253,7 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         <dt>ESPHome</dt><dd id="esphome">–</dd>
         <dt>Uptime</dt><dd id="uptime">–</dd>
         <dt>WiFi signal</dt><dd id="rssi">–</dd>
+        <dt class="dtemp hidden">Temperature</dt><dd class="dtemp hidden" id="dtemp" title="Measured by the sensor on the dongle's board, inside the PSU">–</dd>
         <dt>Memory</dt><dd id="mem" title="The dongle's internal RAM: free now, lowest since the start, largest free block">–</dd>
       </dl>
     </section>
@@ -332,6 +334,19 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
       <div class="toggle"><div>Swap red and green<small>If the LED shows red where it should be green</small></div><label class="sw"><input type="checkbox" id="ledswap" aria-label="Swap red and green"><span></span></label></div>
       <p class="note">Green is good, red is bad, blue: the PSU doesn't answer. Some boards have an LED with red and
         green the other way round. Stored on the dongle.</p>
+    </section>
+    <section class="card psuonly hidden" id="httpscard">
+      <h2>Secure connection</h2>
+      <dl style="margin-bottom:12px">
+        <dt>This page</dt><dd id="tlsnow">–</dd>
+        <dt>Certificate</dt><dd id="tlscert">–</dd>
+      </dl>
+      <div class="toggle"><div>Allow HTTP<small id="httphint">Off: only https:// works, except on the dongle's own hotspot</small></div><label class="sw"><input type="checkbox" id="httpon" aria-label="Allow HTTP"><span></span></label></div>
+      <div class="row" style="margin-top:12px"><a class="b" id="tlsopen" href="#">Open over HTTPS</a><a class="b ghost" id="tlsdownload" href="api/v1/certificate">Download certificate</a></div>
+      <p class="note">Over HTTPS nobody on your network can read the password or change what you send. The dongle makes
+        its own certificate, so a browser warns about it until you install the downloaded file as a trusted
+        <b>certificate authority</b>. It can only vouch for this dongle. Compare its SHA-256 fingerprint with the one here:</p>
+      <p class="note"><code id="tlsprint" style="word-break:break-all">–</code></p>
     </section>
     <section class="card psuonly">
       <h2>Dongle hardware</h2>
@@ -565,6 +580,20 @@ function render(s) {
   const led = s.dongle.led;
   $("ledcard").classList.toggle("hidden", !led);
   if (led) { $("ledshows").textContent = led.shows; $("ledswap").checked = led.swapped; }
+  const tls = s.dongle.https, secure = location.protocol === "https:";
+  $("httpscard").classList.toggle("hidden", !tls);
+  if (tls) {
+    $("tlsnow").textContent = secure ? "HTTPS, encrypted" : "HTTP, not encrypted";
+    $("tlscert").textContent = !tls.ca_sha256 ? "being made…" : tls.endorsed ? "the dongle's own, endorsed by its maker" : "the dongle's own";
+    $("tlsprint").textContent = tls.ca_sha256 || "–";
+    $("tlsopen").classList.toggle("hidden", secure || !tls.running);
+    $("tlsopen").href = "https://" + location.hostname + location.pathname;
+    $("tlsdownload").classList.toggle("hidden", !tls.ca_sha256);
+    $("httpon").checked = tls.http_enabled;
+    $("httpon").disabled = tls.http_enabled && !secure;
+    $("httphint").textContent = tls.http_enabled && !secure ? "To turn it off, open this page over HTTPS first"
+      : "Off: only https:// works, except on the dongle's own hotspot";
+  }
   if ($("hw").clientWidth) loadHardware();
   $("dmac").textContent = s.dongle.mac || "–";
   $("esphome").textContent = s.dongle.esphome;
@@ -574,6 +603,9 @@ function render(s) {
   $("dversion").textContent = ver ? ver + (s.dongle.project ? " (" + s.dongle.project + ")" : "") : "–";
   $("uptime").textContent = duration(s.dongle.uptime);
   renderFirmware(s);
+  const temp = s.dongle.temperature;
+  document.querySelectorAll(".dtemp").forEach(el => el.classList.toggle("hidden", temp == null));
+  if (temp != null) $("dtemp").textContent = temp.toFixed(1) + " °C";
   const m = s.dongle.memory, kb = b => Math.round(b / 1024);
   $("mem").textContent = m ? kb(m.free) + " of " + kb(m.total) + " KB free · lowest " + kb(m.min_free) +
     " KB · largest block " + kb(m.largest_block) + " KB" : "–";
@@ -1121,6 +1153,12 @@ $("fwfile").onchange = async () => {
 $("ledswap").onchange = async e => {
   const el = e.target;
   if (await post("set", {led_swap: el.checked ? 1 : 0})) toast("Status LED: red and green " + (el.checked ? "swapped" : "not swapped"), true);
+  else el.checked = !el.checked;
+};
+$("httpon").onchange = async e => {
+  const el = e.target;
+  if ((el.checked || confirm("Turn HTTP off? The page and the API then only answer at https://" + location.hostname + ". The dongle's own hotspot keeps HTTP.")) &&
+      await post("set", {http: el.checked ? 1 : 0})) toast("HTTP turned " + (el.checked ? "on" : "off"), true);
   else el.checked = !el.checked;
 };
 $("relcheck").onchange = async e => {

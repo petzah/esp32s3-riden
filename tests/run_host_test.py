@@ -784,6 +784,9 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     st = state()
     shows = "green, blinking" if st["online"] else "blue"
     c.check(st["dongle"]["led"] == {"shows": shows, "swapped": False}, f"status LED: {shows}, not swapped")
+    c.check(st["dongle"]["https"] is None, "https: null on the host build")
+    status, _, _ = http("POST", "/api/set?http=0")
+    c.check(status == 409, "HTTP can't be turned off over HTTP")
     status, _, _ = http("POST", "/api/set?led_swap=1")
     c.check(status == 200 and state()["dongle"]["led"]["swapped"], "status LED: red and green swapped")
     boot_before = state()["dongle"]["boot"]
@@ -824,6 +827,10 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     c.check(info["dongle"]["board"] == state()["dongle"]["board"] == "Test Board", "board name in info and state")
     await expect("Dongle Board", eq("Test Board"), "board name in Home Assistant")
     c.check(all(info["dongle"][k] is None for k in ("chip", "flash", "psram")), "chip, flash and PSRAM: null on the host build")
+    c.check(info["dongle"]["temperature"] == state()["dongle"]["temperature"] == 31.3, "dongle temperature in info and state")
+    await expect("Dongle Temperature", approx(31.26), "dongle temperature in Home Assistant")
+    status, r = api("GET", "certificate")
+    c.check(status == 404 and not r["ok"], "GET certificate: 404 without HTTPS")
     c.check(info["dongle"]["memory"] is None and state()["dongle"]["memory"] is None, "memory: null on the host build")
     c.check(info["mcp"] == {"enabled": True, "read_only": False, "max_voltage": 24.0, "max_current": 5.0},
             f"GET info: MCP on, capped at 24 V / 5 A ({info['mcp']})")

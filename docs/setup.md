@@ -82,9 +82,38 @@ doesn't change. Scripts and AI assistants then need the login as well: see
   before stays valid for the hotspot, but isn't a login until you set the password again.
 - **Forgotten?** Switch the PSU off and on 5 times ([Factory reset](#factory-reset)). It can't be read
   out or removed any other way.
-- The dongle speaks plain HTTP. The password keeps other people on your network out, but someone who can
-  record your network traffic could read it. Don't use one you use elsewhere, and don't
+- Over plain HTTP the password keeps other people on your network out, but someone who can
+  record your network traffic could read it. Use [HTTPS](#https) to prevent that. Either way, don't
   forward the dongle to the internet.
+
+## HTTPS
+
+The dongle also answers at `https://riden-xxxxxx.local/`, encrypted. It makes the certificate for that itself, on its
+first start with a network, so a browser warns that it doesn't know who issued it. To get rid of the warning:
+
+1. On the page, open **Dongle → Secure connection** and press **Download certificate** (`riden-xxxxxx.crt`).
+2. Install it as a trusted certificate authority:
+
+| Where | How |
+|---|---|
+| Windows (Edge, Chrome) | open the file → **Install Certificate** → **Place all certificates in the following store** → **Trusted Root Certification Authorities** |
+| macOS (Safari, Chrome) | open the file in **Keychain Access**, then set it to **Always Trust** |
+| Linux (Chrome) | `chrome://certificate-manager` → **Custom** → **Installed by you** → import under **Trusted Certificates** |
+| Firefox | **Settings → Privacy & Security → View Certificates → Authorities → Import**, trust it for websites |
+| Android | **Settings → Security → Encryption & credentials → Install a certificate → CA certificate** (names differ per phone) |
+| iPhone, iPad | open the file, install the profile in **Settings**, then switch it on in **General → About → Certificate Trust Settings** |
+
+3. Compare the SHA-256 fingerprint your system shows with the one on the page. A download over HTTP could have been
+   changed on the way.
+
+Installing it is safe: the certificate is limited to this dongle's name and to private network addresses, so
+nobody can use it to imitate another website, even with a stolen dongle. It is valid for 10 years. The dongle renews the
+web server's own certificate by itself, also when its IP address changes; you don't have to install anything again.
+A factory reset makes a new authority.
+
+**Turning HTTP off:** open the page over HTTPS and switch off **Allow HTTP**. The page, the REST API and MCP then only answer over HTTPS. HTTP
+stays on in two cases, so you can't lock yourself out: on the dongle's own [hotspot](#hotspot), and when HTTPS can't
+run. Home Assistant doesn't use either; its connection has its own encryption.
 
 ## WiFi setup
 
@@ -190,7 +219,7 @@ Two ways to start from scratch:
 
 Both erase everything stored on the dongle: the WiFi network, the Home Assistant key, your
 password and all dongle settings (address, baud rate, poll interval, HA Reporting,
-Released Check, Status LED). The PSU's own settings and presets stay, and so does the firmware version. The
+Released Check, Status LED, HTTPS certificates and Allow HTTP). The PSU's own settings and presets stay, and so does the firmware version. The
 button doesn't change the PSU's output.
 
 The dongle then starts like a new one: it leaves your network and opens the hotspot "Riden PSU

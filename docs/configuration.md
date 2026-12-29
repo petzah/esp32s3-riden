@@ -87,6 +87,7 @@ riden_web:
   update_id: firmware_update  # optional: the update entity behind the Dongle tab's update button
   firmware_upload: true  # "Install from file" in the Dongle tab; default: see the note below
   # port: 8080           # host (Linux) test builds only; on ESP32 the page uses the web server (port 80)
+  https: true            # default; also serve port 443. false saves RAM and about 65 KB of flash
   mcp:                   # MCP server at <path>/mcp; leave out to switch it off
     read_only: false     # true: only the reading tools
     max_voltage: 24V     # optional caps for AI control
@@ -98,6 +99,8 @@ Notes:
   Remove the line for a build without a login, or use `username`/`password` for one fixed in the firmware; the build
   refuses both together, and `require_password` with `web_server: auth:`. Without it, the password on the page is only the
   hotspot's, and Home Assistant can pair at any time.
+- `https`: the dongle makes its own certificate ([HTTPS](setup.md#https)). At most three connections are open at once; each
+  takes some of the dongle's RAM. Only this page is served over HTTPS, not ESPHome's `web_server`.
 - The page replaces ESPHome's generic `web_server` page. If you want both, add
   `web_server:` and set `riden_web: path: /psu`; the build refuses a config where
   both claim `/`. With `web_server` present, set the login under
@@ -132,3 +135,6 @@ wifi:
 With your own password (in the YAML, or set later in the Dongle tab), the PSU is usable over
 both the network and the hotspot. Keep it private: anyone within range who knows it can use
 the PSU. With `ridenpsu` such a build would be in setup mode all the time.
+
+HTTP can't be turned off in such a build ([HTTPS](setup.md#https)): it is needed on the hotspot, and then answers on your
+network too.

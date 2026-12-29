@@ -30,12 +30,15 @@ Integrations should use v1. Its names and units stay the same within version 1.
   dongle's [password](setup.md#password) (`curl -u admin:secret …`, `Authorization: Basic …`); without
   it they answer 401. A dongle updated from version 2.5.3 or older has no login until you set a password:
   until then **anyone on your network can control the PSU**. The examples below leave the login out.
+- **HTTPS:** all of this also works at `https://riden-xxxxxx.local/`. The dongle makes its own certificate:
+  download its authority once and check it ([HTTPS](setup.md#https)), then for example
+  `curl --cacert riden-xxxxxx.crt -u admin:secret https://riden-xxxxxx.local/api/v1/status`. If HTTP was turned off on the page, only HTTPS works.
 - **Browsers:** a web page from another site can't use the API or MCP. ESPHome refuses
   cross-site requests. The dongle also refuses browser requests that don't address it by its own
   name (`riden-xxxxxx`, `riden-xxxxxx.local`) or IP address. That blocks DNS rebinding. Clients
   that aren't browsers (curl, scripts, MCP clients) send no `Origin` header and aren't affected.
-- **Remote access:** don't forward the dongle's port to the internet. Plain HTTP and Basic auth
-  aren't meant for that. Reach your network over a VPN (WireGuard, Tailscale, …), or go through
+- **Remote access:** don't forward the dongle's port to the internet. Basic auth and a small
+  web server aren't meant for that. Reach your network over a VPN (WireGuard, Tailscale, …), or go through
   Home Assistant.
 - **AI assistants:** the MCP server can be read-only, or capped below the PSU's rating. See
   [MCP settings](#settings).
@@ -53,6 +56,7 @@ read from the PSU yet is `null`.
 | GET | `api/v1/presets` | | presets M1–M9, then M0 (the manual setting) as `slot` 0 |
 | GET | `api/v1/settings` | | PSU menu settings |
 | GET | `api/v1/history` | | RAM history, paged: `?after=<seq>&limit=<n>`; `aggregate=1`: 5 min averages with lowest and highest, last 24 h |
+| GET | `api/v1/certificate` | | the dongle's certificate authority for [HTTPS](setup.md#https), as a PEM file |
 | POST | `api/v1/output` | `voltage`, `current`, `ovp`, `ocp`, `enabled` (any) | setpoints, protection limits, output on/off |
 | POST | `api/v1/settings` | `buzzer`, `backlight` (0–5), `language` (0–15), `boot_logo`, `output_on_power_up`, `confirm_preset_recall`, `keep_output_on_recall` (any) | PSU menu settings |
 | POST | `api/v1/presets/<n>` | `voltage`, `current`, `ovp`, `ocp` (all) | store preset n (1–9) |

@@ -442,11 +442,26 @@ int main(int argc, char **argv) {
     CHECK(js.find("\"latest\":null") != std::string::npos);
     CHECK(js.find("\"check_failed\":false,\"upload\":false}") != std::string::npos);
     CHECK(js.find("\"uptime\":3600,\"boot\":0,") != std::string::npos);
+    CHECK(js.find("\"temperature\":null,") != std::string::npos);  // no sensor on this board
     CHECK(js.find("\"memory\":null,\"led\":null}") != std::string::npos);  // not known, as on the host build
     CHECK(json.find("\"board\":null") != std::string::npos);
     DongleInfo named = info;
     named.board = "XIAO ESP32C6";
+    named.temperature = -4.04f;
+    CHECK(render_state(s, named, FirmwareInfo{}).find("\"temperature\":-4.0,") != std::string::npos);
     CHECK(render_state(s, named, FirmwareInfo{}).find("\"board\":\"XIAO ESP32C6\"") != std::string::npos);
+    // HTTPS: null without it (as on the host build); no fingerprint until the authority is made
+    CHECK(js.find("\"https\":null,") != std::string::npos);
+    named.https_available = true;
+    CHECK(render_state(s, named, FirmwareInfo{}).find(
+              "\"https\":{\"running\":false,\"http_enabled\":true,\"ca_sha256\":null,\"endorsed\":false},") !=
+          std::string::npos);
+    named.https_running = named.https_endorsed = true;
+    named.http = false;
+    named.https_fingerprint = "AB:CD";
+    CHECK(render_state(s, named, FirmwareInfo{}).find(
+              "\"https\":{\"running\":true,\"http_enabled\":false,\"ca_sha256\":\"AB:CD\",\"endorsed\":true},") !=
+          std::string::npos);
     // Status LED: (wifi, hotspot, own hotspot password, remote control, PSU online, not responding)
     CHECK(status_led(true, false, false, true, true, false) == StatusLed::ACTIVE);
     CHECK(render_state(s, named, FirmwareInfo{}).find("\"led\":null}") != std::string::npos);
