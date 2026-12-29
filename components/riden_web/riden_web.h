@@ -12,6 +12,9 @@
 #ifdef USE_UPDATE
 #include "esphome/components/update/update_entity.h"
 #endif
+#ifdef USE_RIDEN_WEB_TEMPERATURE
+#include "esphome/components/sensor/sensor.h"
+#endif
 #ifdef USE_OTA_STATE_LISTENER
 #include "esphome/components/ota/ota_backend.h"
 #endif
@@ -126,6 +129,13 @@ class RidenWeb : public Component,
   void set_chip_text_sensor(text_sensor::TextSensor *sensor) { this->chip_text_sensor_ = sensor; }
   void set_flash_text_sensor(text_sensor::TextSensor *sensor) { this->flash_text_sensor_ = sensor; }
 #endif
+#ifdef USE_RIDEN_WEB_TEMPERATURE
+  // Temperature sensor on the dongle's board. `component` is the same object: its flags tell whether it answers.
+  void set_temperature(sensor::Sensor *sensor, Component *component) {
+    this->temperature_ = sensor;
+    this->temperature_component_ = component;
+  }
+#endif
   // RAM history: one averaged sample every `interval_ms`, `samples` kept (0 = off).
   void set_history(uint32_t interval_ms, size_t samples) {
     this->history_interval_ms_ = interval_ms;
@@ -208,6 +218,7 @@ class RidenWeb : public Component,
 #endif
   void refresh_firmware_();
   void init_hardware_();
+  void init_temperature_();
   void init_history_();
   void load_led_();
   void record_history_();
@@ -230,6 +241,10 @@ class RidenWeb : public Component,
   text_sensor::TextSensor *board_text_sensor_{nullptr};
   text_sensor::TextSensor *chip_text_sensor_{nullptr};
   text_sensor::TextSensor *flash_text_sensor_{nullptr};
+#endif
+#ifdef USE_RIDEN_WEB_TEMPERATURE
+  sensor::Sensor *temperature_{nullptr};  // nullptr after setup(): not on this board
+  Component *temperature_component_{nullptr};
 #endif
   bool rgb_led_{false};
   bool led_swapped_{false};

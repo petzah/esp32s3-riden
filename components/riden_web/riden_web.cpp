@@ -107,6 +107,12 @@ void RidenWeb::dongle_info_(DongleInfo &info) {
   info.heap_min_free = heap.minimum_free_bytes;
   info.heap_largest_block = heap.largest_free_block;
 #endif
+#ifdef USE_RIDEN_WEB_TEMPERATURE
+  // No old value while the sensor doesn't answer.
+  if (this->temperature_ != nullptr && this->temperature_->has_state() &&
+      !this->temperature_component_->status_has_warning())
+    info.temperature = this->temperature_->state;
+#endif
 #ifdef USE_WIFI
   auto *wifi = wifi::global_wifi_component;
   if (wifi == nullptr)
@@ -700,6 +706,17 @@ void RidenWeb::load_led_() {
     this->led_swapped_ = swapped;
 }
 
+void RidenWeb::init_temperature_() {
+#ifdef USE_RIDEN_WEB_TEMPERATURE
+  // Sensors are set up before us, and Home Assistant can't have connected yet.
+  if (this->temperature_component_ == nullptr || !this->temperature_component_->is_failed())
+    return;
+  ESP_LOGI(TAG, "No temperature sensor on this board");
+  this->temperature_->set_internal(true);
+  this->temperature_ = nullptr;
+#endif
+}
+
 void RidenWeb::init_hardware_() {
   read_hardware_info(this->hardware_);
 #ifdef USE_TEXT_SENSOR
@@ -1171,6 +1188,7 @@ class RidenWebHandler : public AsyncWebHandler {
 void RidenWeb::setup() {
   this->boot_id_ = random_uint32() & 0x7FFFFFFF;  // fits a JSON number on every client
   this->init_hardware_();
+  this->init_temperature_();
   this->load_led_();
   this->init_history_();
 #ifdef USE_RIDEN_WEB_UPLOAD
@@ -1222,6 +1240,7 @@ void RidenWeb::setup() {
 void RidenWeb::setup() {
   this->boot_id_ = random_uint32() & 0x7FFFFFFF;  // fits a JSON number on every client
   this->init_hardware_();
+  this->init_temperature_();
   this->load_led_();
   this->init_history_();
 #ifdef USE_RIDEN_WEB_UPLOAD

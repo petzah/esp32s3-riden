@@ -53,7 +53,7 @@ KiCad to change it, there is no script that builds it.** It hasn't been made yet
 - **UART:** GPIO43 (TX) and GPIO44 (RX), straight to the header.
 - **Status LED:** a WS2812B-2020-V6 on GPIO48.
 - **Temperature sensor:** a TMP1075 (U3, address 0x48) on I2C, SDA GPIO6 and SCL GPIO7, with 10 kΩ
-  pull-ups. The firmware doesn't read it yet.
+  pull-ups. Shown as **Dongle Temperature** ([Using it](../docs/usage.md)).
 
 **First flash** (out of the PSU): plug in USB-C, hold **B**, tap **R**, release B, then flash the
 factory image with ESPHome Web or esptool. After that it updates itself.
@@ -111,8 +111,8 @@ socket added.
 
 ![XIAO carrier, top](xiao/render/riden-dongle-xiao-3d-top.png)
 
-- **I2C** on the XIAO's D4 (SDA) and D5 (SCL), its default I2C pins, with 10 kΩ pull-ups (R1, R2) to 3.3 V. **The
-  firmware doesn't use I2C yet.**
+- **I2C** on the XIAO's D4 (SDA) and D5 (SCL), its default I2C pins, with 10 kΩ pull-ups (R1, R2) to 3.3 V. The
+  firmware reads U2; for anything on J2, add it to your own build.
 - **J2, STEMMA QT / Qwiic socket** (JST SM04B-SRSS-TB, 1.0 mm), with the cable leaving at the top edge. Pin order as on
   Adafruit's boards: 1 GND, 2 3.3 V, 3 SDA, 4 SCL. The 3.3 V comes from the XIAO's regulator.
 - **U2, TMP1075DGKR** (LCSC C2864807) at address 0x48: a sensor on J2 needs another address. It sits next to the XIAO, so

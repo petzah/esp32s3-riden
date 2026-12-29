@@ -6,6 +6,7 @@
 # Wiring (XIAO carrier):
 #   PSU TX -> D7 = GPIO12 (RX)      PSU RX -> D6 = GPIO11 (TX)
 #   status LED (WS2812B on the carrier) -> D10 = GPIO10
+#   temperature sensor (TMP1075, carrier v1.2) -> D4 = GPIO23 (SDA), D5 = GPIO24 (SCL)
 #   PSU EN -> JP1 (open) -> D0 = GPIO1 (unused)
 
 substitutions:
@@ -13,10 +14,13 @@ substitutions:
   uart_tx_pin: GPIO11           # D6
   uart_rx_pin: GPIO12           # D7
   status_led_pin: GPIO10        # D10
+  i2c_sda_pin: GPIO23           # D4
+  i2c_scl_pin: GPIO24           # D5
   update_manifest: https://github.com/petzah/esp32s3-riden/releases/latest/download/manifest-xiao-c5.json
 
 packages:
   riden: !include riden.yaml
+  temperature: !include temperature-sensor.yaml
 
 esphome:
   # Own build folder, so the board files don't overwrite each other's builds.

@@ -137,6 +137,9 @@ components:
             uptime_s: {type: integer}
             rssi: {type: [integer, "null"]}
             ip: {type: [string, "null"]}
+            temperature:
+              type: [number, "null"]
+              description: From the sensor on the dongle's board, in °C; null on boards without one
             memory:
               type: [object, "null"]
               description: The dongle's internal RAM, in bytes

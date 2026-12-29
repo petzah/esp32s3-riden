@@ -216,6 +216,7 @@ struct DongleInfo {
   uint32_t heap_free{0};
   uint32_t heap_min_free{0};       // lowest since the start
   uint32_t heap_largest_block{0};  // much smaller than heap_free: fragmented
+  float temperature{NAN};          // of the sensor on the dongle's board, °C; NAN: none
   const char *board{""};           // the board this firmware is built for, "" if not set
   const HardwareInfo *hardware{nullptr};
   const char *led{nullptr};  // what the status LED shows, e.g. "green"; nullptr: no colour LED
@@ -229,6 +230,16 @@ inline void write_board(JsonWriter &j, const DongleInfo &d) {
     j.null();
   } else {
     j.string(d.board);
+  }
+}
+
+// "temperature" of the dongle in °C: null without a sensor.
+inline void write_temperature(JsonWriter &j, const DongleInfo &d) {
+  j.key("temperature");
+  if (std::isnan(d.temperature)) {
+    j.null();
+  } else {
+    j.number(d.temperature, 1);
   }
 }
 
@@ -485,6 +496,7 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
   } else {
     j.null();
   }
+  write_temperature(j, dongle);
   write_memory(j, dongle);
   j.key("led");
   if (dongle.led != nullptr) {

@@ -4,7 +4,7 @@ import gzip
 from pathlib import Path
 
 import esphome.codegen as cg
-from esphome.components import ota, update
+from esphome.components import ota, sensor, update
 import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_PASSWORD, CONF_PATH, CONF_PORT, CONF_USERNAME
 from esphome.core import CORE
@@ -54,6 +54,7 @@ def _register_sockets(config):
 
 CONF_UPDATE_ID = "update_id"
 CONF_BOARD = "board"
+CONF_TEMPERATURE_ID = "temperature_id"
 CONF_FIRMWARE_UPLOAD = "firmware_upload"
 CONF_RGB_LED = "rgb_led"
 CONF_REQUIRE_PASSWORD = "require_password"
@@ -147,6 +148,9 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_UPDATE_ID): cv.use_id(update.UpdateEntity),
             # Name of the board this build is for, shown in the Dongle tab and the API.
             cv.Optional(CONF_BOARD): cv.string_strict,
+            # A temperature sensor on the dongle's board, for the page and the API. Hidden (also in Home
+            # Assistant) if it doesn't answer at the start: not every carrier has one.
+            cv.Optional(CONF_TEMPERATURE_ID): cv.use_id(sensor.Sensor),
             # The board has a colour status LED: the page offers to swap its red and green.
             cv.Optional(CONF_RGB_LED, default=False): cv.boolean,
             # Installing a firmware file from the browser. Default: on if updates must be signed or
@@ -225,6 +229,10 @@ async def to_code(config):
             )
         )
         cg.add(var.set_board(cg.RawExpression(f"RIDEN_WEB_BOARD + {len(marker)}")))
+    if CONF_TEMPERATURE_ID in config:
+        cg.add_define("USE_RIDEN_WEB_TEMPERATURE")
+        temperature = await cg.get_variable(config[CONF_TEMPERATURE_ID])
+        cg.add(var.set_temperature(temperature, temperature))
     cg.add(var.set_rgb_led(config[CONF_RGB_LED]))
     if _firmware_upload(config, CORE.config):
         cg.add_define("USE_RIDEN_WEB_UPLOAD")

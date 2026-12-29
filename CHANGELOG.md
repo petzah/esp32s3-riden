@@ -2,6 +2,12 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- **Temperature sensor on the dongle's board.** The boards with a TMP1075 (ESP32-S3-MINI board, XIAO carrier v1.2) show its
+  temperature on the Dongle tab, in Home Assistant (**Dongle Temperature**) and in the REST API (`dongle.temperature` in
+  `api/v1/info`). A XIAO on an older carrier, without the sensor, shows nothing. Super Mini boards are unchanged.
+
 ## 2.6.2 – 2026-12-27
 
 - **Super Mini boards (S3, C3, C6) now connect to WiFi more reliably.** They send with 15 dBm instead of full power,

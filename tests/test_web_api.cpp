@@ -442,10 +442,13 @@ int main(int argc, char **argv) {
     CHECK(js.find("\"latest\":null") != std::string::npos);
     CHECK(js.find("\"check_failed\":false,\"upload\":false}") != std::string::npos);
     CHECK(js.find("\"uptime\":3600,\"boot\":0,") != std::string::npos);
+    CHECK(js.find("\"temperature\":null,") != std::string::npos);  // no sensor on this board
     CHECK(js.find("\"memory\":null,\"led\":null}") != std::string::npos);  // not known, as on the host build
     CHECK(json.find("\"board\":null") != std::string::npos);
     DongleInfo named = info;
     named.board = "XIAO ESP32C6";
+    named.temperature = -4.04f;
+    CHECK(render_state(s, named, FirmwareInfo{}).find("\"temperature\":-4.0,") != std::string::npos);
     CHECK(render_state(s, named, FirmwareInfo{}).find("\"board\":\"XIAO ESP32C6\"") != std::string::npos);
     // Status LED: (wifi, hotspot, own hotspot password, remote control, PSU online, not responding)
     CHECK(status_led(true, false, false, true, true, false) == StatusLed::ACTIVE);
