@@ -31,6 +31,10 @@ class FirmwareUpload {
   // The connection broke before the file was complete. Does nothing if no upload is running.
   void abandon();
   void abandon_if_stale(uint32_t now);
+  bool is_active() {
+    LockGuard guard(this->mutex_);
+    return this->active_;
+  }
 
  protected:
   void write_(uint8_t *data, size_t len);

@@ -9,6 +9,9 @@
 #include "esphome/core/log.h"
 #include "esphome/core/version.h"
 
+#ifdef USE_NETWORK
+#include "esphome/components/network/util.h"
+#endif
 #ifdef USE_WIFI
 #include "esphome/components/wifi/wifi_component.h"
 #endif
@@ -87,6 +90,13 @@ void RidenWeb::dongle_info_(DongleInfo &info) {
   if (this->rgb_led_)
     info.led = status_led_name(this->get_status_led());
   info.led_swapped = this->led_swapped_;
+  info.http = this->http_on_;
+#ifdef USE_RIDEN_WEB_HTTPS
+  info.https_available = true;
+  info.https_running = this->https_.running();
+  info.https_fingerprint = this->https_.fingerprint();
+  info.https_endorsed = this->https_.endorsed();
+#endif
 #ifdef ESPHOME_PROJECT_VERSION
   info.project_name = ESPHOME_PROJECT_NAME;
   info.project_version = ESPHOME_PROJECT_VERSION;
@@ -225,6 +235,40 @@ void RidenWeb::handle_api_v1_(const HttpRequest &request, HttpResponse &response
   this->queue_(commands);
 }
 
+// GET: the authority's certificate, to install it on a phone or computer. POST: the same certificate signed by
+// the vendor (tools/dongle_ca.py). Nothing else is accepted, so it needs no more protection than the rest.
+void RidenWeb::handle_certificate_(const HttpRequest &request, HttpResponse &response) {
+#ifdef USE_RIDEN_WEB_HTTPS
+  if (request.method == HttpRequest::OTHER) {
+    response.status = 405;
+    response.allow = "GET, POST";
+    response.body = v1::error_body("use GET or POST");
+    return;
+  }
+  if (request.method == HttpRequest::POST) {
+    if (this->https_.endorse(request.body)) {
+      ESP_LOGI(TAG, "This dongle's authority has been endorsed");
+      response.body = "{\"ok\":true}";
+    } else {
+      response.status = 400;
+      response.body = v1::error_body("not this dongle's certificate, signed by the vendor");
+    }
+    return;
+  }
+  response.body = this->https_.authority_pem();
+  if (response.body.empty()) {
+    response.status = 503;
+    response.body = v1::error_body("the certificate is being made, try again in a few seconds");
+    return;
+  }
+  response.content_type = "application/x-x509-ca-cert";
+  response.disposition = "attachment; filename=\"" + std::string(App.get_name().c_str()) + ".crt\"";
+#else
+  response.status = 404;
+  response.body = v1::error_body("this firmware has no HTTPS");
+#endif
+}
+
 void RidenWeb::handle_mcp_(const HttpRequest &request, HttpResponse &response) {
   if (request.method != HttpRequest::POST) {
     // No server-to-client stream (GET) and no sessions (DELETE).
@@ -295,6 +339,8 @@ void RidenWeb::handle(const HttpRequest &request, HttpResponse &response) {
     }
     if (mcp) {
       this->handle_mcp_(request, response);
+    } else if (sub == "/api/v1/certificate" || sub == "/api/v1/certificate/") {
+      this->handle_certificate_(request, response);
     } else {
       this->handle_api_v1_(request, response);
     }
@@ -418,7 +464,7 @@ void RidenWeb::handle_page_(const HttpRequest &request, HttpResponse &response) 
       response.body = "{\"ok\":false,\"error\":\"use POST\"}";
       return;
     }
-    this->handle_upload_(response);
+    this->handle_upload_(request, response);
     return;
   }
 #endif
@@ -453,6 +499,15 @@ void RidenWeb::handle_page_(const HttpRequest &request, HttpResponse &response) 
                                     : parser(params, snap, commands, error);
     status = valid ? 200 : 400;
   }
+  if (status == 200) {
+    // Whoever turns HTTP off has to be able to use HTTPS, else the page would be gone for them.
+    for (const auto &c : commands) {
+      if (c.type == Command::SET_HTTP && !c.flag && !request.secure) {
+        status = 409;
+        error = "open this page over https:// to turn HTTP off";
+      }
+    }
+  }
   if (status != 200) {
     response.status = status;
     JsonWriter j;
@@ -473,6 +528,14 @@ void RidenWeb::queue_(std::vector<Command> &commands) {
   LockGuard guard(this->pending_mutex_);
   for (auto &c : commands)
     this->pending_.push_back(std::move(c));
+}
+
+// Stored on the dongle (a factory reset turns HTTP on again).
+void RidenWeb::load_http_() {
+  this->http_pref_ = global_preferences->make_preference<bool>(fnv1_hash("riden_http_v1"));
+  bool on = true;
+  if (this->http_pref_.load(&on))
+    this->http_on_ = on;
 }
 
 void RidenWeb::execute_(const Command &command) {
@@ -526,6 +589,12 @@ void RidenWeb::execute_(const Command &command) {
       ESP_LOGI(TAG, "Status LED: red and green %s", command.flag ? "swapped" : "not swapped");
       this->led_swapped_ = command.flag;
       this->led_pref_.save(&command.flag);
+      global_preferences->sync();
+      break;
+    case Command::SET_HTTP:
+      ESP_LOGI(TAG, "HTTP: %s", command.flag ? "on" : "off (HTTPS only; the hotspot keeps HTTP)");
+      this->http_on_ = command.flag;
+      this->http_pref_.save(&command.flag);
       global_preferences->sync();
       break;
     case Command::SET_WIFI:
@@ -646,13 +715,24 @@ void RidenWeb::on_ota_global_state(ota::OTAState state, float progress, uint8_t 
 #endif
 
 #ifdef USE_RIDEN_WEB_UPLOAD
-void RidenWeb::upload_data(uint8_t *data, size_t len, size_t index, size_t total) {
+void RidenWeb::upload_data(const void *connection, uint8_t *data, size_t len, size_t index, size_t total) {
+  LockGuard guard(this->upload_mutex_);
   if (index == 0) {
     if (this->parent_->is_setup_mode())
       return;  // handle() refuses the request
+    if (this->upload_connection_ != connection && this->upload_.is_active())
+      return;  // handle_upload_() refuses it
+    this->upload_connection_ = connection;
     this->upload_.start(total);
   }
-  this->upload_.write(data, len);
+  if (this->upload_connection_ == connection)
+    this->upload_.write(data, len);
+}
+
+void RidenWeb::upload_abandon(const void *connection) {
+  LockGuard guard(this->upload_mutex_);
+  if (this->upload_connection_ == connection)
+    this->upload_.abandon();
 }
 
 void RidenWeb::init_upload_() {
@@ -667,9 +747,17 @@ void RidenWeb::init_upload_() {
   });
 }
 
-void RidenWeb::handle_upload_(HttpResponse &response) {
+void RidenWeb::handle_upload_(const HttpRequest &request, HttpResponse &response) {
   std::string error;
-  response.status = this->upload_.finish(error);
+  {
+    LockGuard guard(this->upload_mutex_);
+    if (this->upload_connection_ == request.connection) {
+      response.status = this->upload_.finish(error);
+    } else {
+      response.status = 409;
+      error = "no file received, or another upload is running";
+    }
+  }
   if (response.status == 200) {
     response.body = "{\"ok\":true}";
     // After the reply has gone out. The PSU keeps its output as it is.
@@ -813,6 +901,12 @@ void RidenWeb::loop() {
   this->update_pairing_();
   this->record_history_();
   const uint32_t now = millis();
+#ifdef USE_RIDEN_WEB_HTTPS
+  this->https_.loop(now, network::is_connected());
+#endif
+#ifdef USE_ESP32
+  this->update_http_(now);
+#endif
   if (this->last_firmware_refresh_ == 0 || now - this->last_firmware_refresh_ >= 1000) {
     this->last_firmware_refresh_ = now != 0 ? now : 1;
     this->refresh_firmware_();
@@ -1063,6 +1157,7 @@ void RidenWeb::handle_on_worker(const HttpRequest &request, HttpResponse &respon
     this->handle(request, response);
     return;
   }
+  LockGuard guard(this->worker_mutex_);
   WorkerJob job{&request, &response, xTaskGetCurrentTaskHandle()};
   this->worker_job_ = &job;
   xTaskNotifyGive(static_cast<TaskHandle_t>(this->worker_));
@@ -1072,7 +1167,7 @@ void RidenWeb::handle_on_worker(const HttpRequest &request, HttpResponse &respon
 
 class RidenWebHandler : public AsyncWebHandler {
  public:
-  explicit RidenWebHandler(RidenWeb *web) : web_(web) {}
+  RidenWebHandler(RidenWeb *web, bool secure) : web_(web), secure_(secure) {}
 
   bool canHandle(AsyncWebServerRequest *request) const override {
     char url_buf[AsyncWebServerRequest::URL_BUF_SIZE];
@@ -1103,7 +1198,7 @@ class RidenWebHandler : public AsyncWebHandler {
       this->upload_ = this->web_->match(url.c_str(), url.size(), sub, prefix) && RidenWeb::is_upload(sub);
     }
     if (this->upload_) {
-      this->web_->upload_data(data, len, index, total);
+      this->web_->upload_data(this, data, len, index, total);
       return;
     }
 #endif
@@ -1122,10 +1217,12 @@ class RidenWebHandler : public AsyncWebHandler {
     char url_buf[AsyncWebServerRequest::URL_BUF_SIZE];
     StringRef url = request->url_to(url_buf);
     HttpRequest req;
+    req.secure = this->secure_;
+    req.connection = this;
     this->web_->match(url.c_str(), url.size(), req.sub, req.prefix);
 #ifdef USE_RIDEN_WEB_UPLOAD
     if (!RidenWeb::is_upload(req.sub))
-      this->web_->upload_abandon();
+      this->web_->upload_abandon(this);
 #endif
     req.method = request->method() == HTTP_POST ? HttpRequest::POST
                  : request->method() == HTTP_GET ? HttpRequest::GET
@@ -1166,6 +1263,7 @@ class RidenWebHandler : public AsyncWebHandler {
     const char *status_line = resp.status == 202   ? "202 Accepted"
                               : resp.status == 405 ? "405 Method Not Allowed"
                               : resp.status == 413 ? "413 Content Too Large"
+                              : resp.status == 503 ? "503 Service Unavailable"
                                                    : nullptr;
     if (status_line != nullptr)
       httpd_resp_set_status(*request, status_line);
@@ -1173,11 +1271,14 @@ class RidenWebHandler : public AsyncWebHandler {
       out->addHeader("Allow", resp.allow);
     if (!resp.link.empty())
       out->addHeader("Link", resp.link.c_str());  // resp outlives send()
+    if (!resp.disposition.empty())
+      out->addHeader("Content-Disposition", resp.disposition.c_str());
     request->send(out);
   }
 
  protected:
   RidenWeb *web_;
+  bool secure_;  // for the HTTPS server
   std::string body_;
   bool body_too_large_{false};
 #ifdef USE_RIDEN_WEB_UPLOAD
@@ -1225,9 +1326,42 @@ void RidenWeb::setup() {
 #endif
   // add_handler() applies ESPHome's origin check (blocks cross-site POSTs) and web_server auth.
   // Registered now, ahead of the captive portal's handler; first match wins.
-  base->add_handler(new RidenWebHandler(this));  // NOLINT(cppcoreguidelines-owning-memory)
-  // Start listening once the network stack is up (WiFi sets up after us).
-  this->defer([base]() { base->init(); });
+  base->add_handler(new RidenWebHandler(this, false));  // NOLINT(cppcoreguidelines-owning-memory)
+#ifdef USE_RIDEN_WEB_HTTPS
+  // The same checks for HTTPS. A handler of its own: it keeps the request's body while that arrives.
+  this->https_.setup(new web_server_base::internal::GuardMiddlewareHandler(  // NOLINT(cppcoreguidelines-owning-memory)
+                         new RidenWebHandler(this, true)),                   // NOLINT(cppcoreguidelines-owning-memory)
+                     this->vendor_authority_);
+#endif
+  this->load_http_();
+}
+
+// Called from loop(): the network stack is up by then (WiFi sets up after us).
+// HTTP listens unless it was turned off. Even then it does on the dongle's hotspot, whose address no
+// certificate can prove to a new phone, and if HTTPS doesn't run for a minute, so nobody is locked out.
+void RidenWeb::update_http_(uint32_t now) {
+  bool wanted = this->http_on_;
+#ifdef USE_RIDEN_WEB_HTTPS
+  if (!wanted) {
+    if (this->https_.running() || !network::is_connected())
+      this->http_not_needed_ms_ = now;
+    wanted = now - this->http_not_needed_ms_ > 60000;
+#ifdef USE_WIFI
+    wanted = wanted || (wifi::global_wifi_component != nullptr && wifi::global_wifi_component->is_ap_active());
+#endif
+  }
+#else
+  wanted = true;
+#endif
+  if (wanted == this->http_listening_)
+    return;
+  this->http_listening_ = wanted;
+  // Counted: the captive portal keeps the server up for as long as it needs it.
+  if (wanted) {
+    web_server_base::global_web_server_base->init();
+  } else {
+    web_server_base::global_web_server_base->deinit();
+  }
 }
 
 #endif  // USE_ESP32
@@ -1368,7 +1502,7 @@ void RidenWeb::host_server_poll_() {
           break;
         data.assign(buf, n);
       }
-      this->upload_data(reinterpret_cast<uint8_t *>(&data[0]), data.size(), received, length);
+      this->upload_data(nullptr, reinterpret_cast<uint8_t *>(&data[0]), data.size(), received, length);
       received += data.size();
       data.clear();
     }
@@ -1421,7 +1555,7 @@ void RidenWeb::host_server_poll_() {
   if (this->match(path.c_str(), path.size(), request.sub, request.prefix)) {
 #ifdef USE_RIDEN_WEB_UPLOAD
     if (!is_upload(request.sub))
-      this->upload_abandon();
+      this->upload_abandon(nullptr);
 #endif
     this->handle(request, resp);
   } else {

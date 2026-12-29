@@ -146,7 +146,7 @@ Other software can control the PSU over the network without Home Assistant. See
 - **AI agents** find their way from the dongle's address alone: the page points them to
   `/llms.txt`, with instructions and safety rules.
 
-Both need the web page's login. A dongle updated from version 2.5.3 or older has none until you set a
+Both also work over HTTPS ([how](docs/setup.md#https)). Both need the web page's login. A dongle updated from version 2.5.3 or older has none until you set a
 password: until then anyone on the network can use them, as with the page. Both refuse web pages from other sites, also with DNS rebinding. Don't
 expose the dongle to the internet: use a VPN for remote access.
 

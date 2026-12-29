@@ -32,6 +32,11 @@ some firmware versions; 20 is the safe choice.)
 - `test_web_api.cpp`: unit tests for the web API's JSON and request validation
 - `test_integrations.cpp`: unit tests for the REST API v1, the MCP server (both protocol
   eras, header checks, tools, caps, read-only), `/llms.txt` and JSON request parsing
+- `cert.sh`: builds `test_dongle_cert.cpp` in Docker and checks the certificates the dongle makes for HTTPS
+  with OpenSSL: names, limits, renewal, and the endorsement by `tools/dongle_ca.py`
+- `qemu.sh`: builds the firmware for an emulated ESP32 (Espressif's QEMU, in Docker) and tests HTTPS from outside:
+  first start, certificate checks, login, several clients at once, memory, turning HTTP off, restarts. The
+  host build below has no HTTPS
 - `rd6030_sim.py`: an RD6030 simulator on a pseudo-terminal (10 Ω load, OVP
   behaviour, preset recall; `SIGUSR1` simulates unplugging, `SIGUSR2` swaps in
   another model, an RD6006 by default)
@@ -62,6 +67,20 @@ some firmware versions; 20 is the safe choice.)
 
 Tested with ESPHome 2026.11.2. The simulator follows the published register
 map; the firmware itself also runs on a real RD6030 (firmware 1.47).
+
+## HTTPS certificates
+
+`components/riden_web/dongle_cert.cpp` makes them with mbedTLS, `https_server.cpp` stores and serves them:
+
+- Every dongle has its own authority (EC P-256, 10 years). Its key is made on the dongle and never leaves it. It isn't
+  encrypted in flash: someone with the dongle in their hands can read it. That is why the authority is limited (name
+  constraints) to the dongle's name and private addresses.
+- The authority signs the web server's certificate (820 days, the most Apple accepts), which is made again when the IP address
+  changes or it gets old.
+- The firmware contains no private key. It would be public, and with it anybody could imitate every dongle.
+- `tools/dongle_ca.sh` manages a vendor's authority (`tools/dongle_ca.py` in Docker). It *endorses* a dongle: signs that dongle's own authority. Apps that
+  know the vendor's certificate (`components/riden_web/dongle_ca_cert.pem`, in the firmware too) then
+  trust such a dongle at once. Dongles that aren't endorsed work the same; an app remembers their authority on first use.
 
 ## Building
 

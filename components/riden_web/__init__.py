@@ -28,6 +28,10 @@ riden_web_ns = cg.esphome_ns.namespace("riden_web")
 RidenWeb = riden_web_ns.class_("RidenWeb", cg.Component)
 
 INDEX_HTML = Path(__file__).parent / "web" / "index.html"
+# Certificate (public) of the authority that endorses the project's own dongles: tools/dongle_ca.py.
+VENDOR_CA = Path(__file__).parent / "dongle_ca_cert.pem"
+# Connections HTTPS keeps open: MAX_CONNECTIONS in https_server.cpp.
+HTTPS_CLIENTS = 3
 
 
 def _validate_path(value):
@@ -49,6 +53,13 @@ def _register_sockets(config):
         if CONF_MCP in config:
             # An MCP client (AI assistant) keeps its own connection open.
             web_server_base.add_httpd_clients(1, "riden_web_mcp")
+        if config[CONF_HTTPS]:
+            from esphome.components import socket
+
+            socket.consume_sockets(HTTPS_CLIENTS, "riden_web_https")(config)
+            socket.consume_sockets(1, "riden_web_https", socket.SocketType.TCP_LISTEN)(config)
+            # The control sockets of its ESP-IDF server.
+            socket.consume_sockets(2, "riden_web_https", socket.SocketType.UDP)(config)
     return config
 
 
@@ -57,6 +68,7 @@ CONF_BOARD = "board"
 CONF_TEMPERATURE_ID = "temperature_id"
 CONF_FIRMWARE_UPLOAD = "firmware_upload"
 CONF_RGB_LED = "rgb_led"
+CONF_HTTPS = "https"
 CONF_REQUIRE_PASSWORD = "require_password"
 CONF_MCP = "mcp"
 CONF_READ_ONLY = "read_only"
@@ -153,6 +165,9 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_TEMPERATURE_ID): cv.use_id(sensor.Sensor),
             # The board has a colour status LED: the page offers to swap its red and green.
             cv.Optional(CONF_RGB_LED, default=False): cv.boolean,
+            # Serve the page over HTTPS as well (port 443), with a certificate the dongle makes itself.
+            # HTTP can be turned off on the page then. ESP32 only.
+            cv.Optional(CONF_HTTPS, default=True): cv.boolean,
             # Installing a firmware file from the browser. Default: on if updates must be signed or
             # the page has a login (else anyone on the network could install any firmware).
             cv.Optional(CONF_FIRMWARE_UPLOAD): cv.boolean,
@@ -213,6 +228,23 @@ def _final_validate(config):
 FINAL_VALIDATE_SCHEMA = _final_validate
 
 
+def _add_https(var):
+    from esphome.components import esp32
+
+    cg.add_define("USE_RIDEN_WEB_HTTPS")
+    esp32.include_builtin_idf_component("esp_https_server")
+    esp32.request_tls()
+    esp32.require_mbedtls_tls_server()
+    esp32.add_idf_sdkconfig_option("CONFIG_ESP_HTTPS_SERVER_ENABLE", True)
+    # TLS buffers only while a request needs them: about 5 instead of 40 KB of RAM per open connection.
+    esp32.add_idf_sdkconfig_option("CONFIG_MBEDTLS_DYNAMIC_BUFFER", True)
+    if VENDOR_CA.exists():
+        cg.add_global(
+            cg.RawStatement(f"static const char RIDEN_WEB_VENDOR_CA[] = {cpp_string_escape(VENDOR_CA.read_text())};")
+        )
+        cg.add(var.set_vendor_authority(cg.RawExpression("RIDEN_WEB_VENDOR_CA")))
+
+
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
@@ -246,6 +278,8 @@ async def to_code(config):
             cg.add_define("USE_WEBSERVER_AUTH")
     if CORE.is_host:
         cg.add(var.set_port(config[CONF_PORT]))
+    elif config[CONF_HTTPS]:
+        _add_https(var)
     history = config[CONF_HISTORY]
     cg.add(var.set_history(history[CONF_INTERVAL].total_milliseconds, _samples(history)))
     aggregate = history[CONF_AGGREGATE]

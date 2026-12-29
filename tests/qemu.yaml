@@ -1,0 +1,42 @@
+# The web server with HTTPS on an emulated ESP32 (Espressif's QEMU), which has Ethernet instead of WiFi.
+# See tests/qemu.sh. No PSU: this checks the servers and the certificates, not the PSU's part.
+esphome:
+  name: riden-a1b2c3
+  project:
+    name: "test.riden-qemu"
+    version: "0.0.0-test"
+
+esp32:
+  variant: esp32
+  board: esp32dev
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [riden, riden_web]
+
+ethernet:
+  type: OPENETH
+
+logger:
+  level: DEBUG
+
+api:
+
+uart:
+  id: uart_psu
+  tx_pin: GPIO17
+  rx_pin: GPIO16
+  baud_rate: 115200
+
+riden:
+  id: psu
+  uart_id: uart_psu
+
+riden_web:
+  require_password: true
+  board: "QEMU"

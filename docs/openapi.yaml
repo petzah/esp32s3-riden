@@ -11,6 +11,8 @@ info:
 servers:
   - url: http://riden-xxxxxx.local/api/v1
     description: The dongle (replace xxxxxx, or use its IP address)
+  - url: https://riden-xxxxxx.local/api/v1
+    description: The same, encrypted; see docs/setup.md#https for the certificate
 security:
   - {}
   - basic: []
@@ -137,6 +139,14 @@ components:
             uptime_s: {type: integer}
             rssi: {type: [integer, "null"]}
             ip: {type: [string, "null"]}
+            https:
+              type: [object, "null"]
+              description: null when this firmware has no HTTPS
+              properties:
+                running: {type: boolean}
+                http_enabled: {type: boolean, description: "false: only HTTPS, except on the dongle's hotspot"}
+                ca_sha256: {type: [string, "null"], description: "Fingerprint of the dongle's certificate authority, AB:CD:…"}
+                endorsed: {type: boolean, description: That authority is signed by the vendor's}
             temperature:
               type: [number, "null"]
               description: From the sensor on the dongle's board, in °C; null on boards without one
@@ -246,6 +256,27 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Info"}
+  /certificate:
+    get:
+      summary: The dongle's certificate authority for HTTPS, to install or pin
+      responses:
+        "200":
+          description: PEM file
+          content:
+            application/x-x509-ca-cert:
+              schema: {type: string}
+        "404": {description: This firmware has no HTTPS}
+        "503": {description: "Being made, a few seconds after the first start"}
+    post:
+      summary: Store the same certificate signed by the vendor (tools/dongle_ca.py)
+      requestBody:
+        required: true
+        content:
+          application/x-pem-file:
+            schema: {type: string}
+      responses:
+        "200": {description: Stored}
+        "400": {$ref: "#/components/responses/Invalid"}
   /presets:
     get:
       summary: Presets M1 to M9, then M0 (the manual setting) as slot 0

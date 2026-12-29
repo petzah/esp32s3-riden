@@ -26,8 +26,12 @@ static uint32_t efuse(const esp_efuse_desc_t *field[], size_t bits) {
 // Chip type with its package, features and embedded PSRAM: the meaning of the eFuse values
 // differs per chip (the tables are esptool's, esptool/targets/<chip>.py).
 static void read_package(HardwareInfo &info) {
+#ifdef CONFIG_IDF_TARGET_ESP32  // has neither eFuse; only the emulator in tests/qemu.sh uses it
+  const uint32_t package = 0, flash_cap = 0;
+#else
   const uint32_t package = efuse(ESP_EFUSE_PKG_VERSION, 3);
   const uint32_t flash_cap = efuse(ESP_EFUSE_FLASH_CAP, 3);
+#endif
   info.flash_embedded = flash_cap != 0;
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
   info.chip = package == 0 ? "ESP32-S3 (QFN56)" : package == 1 ? "ESP32-S3-PICO-1 (LGA56)" : "ESP32-S3";

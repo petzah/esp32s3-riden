@@ -33,6 +33,7 @@ struct Command {
     SET_HA_REPORT,  // Home Assistant reporting interval (`report_s`, 0 = off)
     SET_RELEASED_CHECK,  // check interval while the keypad is released (`report_s`, 0 = off)
     SET_LED_SWAP,  // `flag`: the status LED has red and green the other way round
+    SET_HTTP,      // `flag`: HTTP is on next to HTTPS
     SET_WIFI,    // store new WiFi credentials and reconnect
     SET_AP_PASSWORD,  // store the own password (`password`, "" = back to the public one) and restart
     OPEN_PAIRING,     // let Home Assistant pair for a while
@@ -221,7 +222,35 @@ struct DongleInfo {
   const HardwareInfo *hardware{nullptr};
   const char *led{nullptr};  // what the status LED shows, e.g. "green"; nullptr: no colour LED
   bool led_swapped{false};   // it has red and green the other way round
+  bool https_available{false};  // this firmware has HTTPS
+  bool https_running{false};    // false for the first seconds, while the certificate is made
+  bool http{true};              // HTTP is on as well (turned off, it still is on the hotspot)
+  std::string https_fingerprint{};  // SHA-256 of the dongle's own authority, "" until it is made
+  bool https_endorsed{false};       // that authority is signed by the vendor's
 };
+
+// "https" of the dongle: null when this firmware doesn't have it.
+inline void write_https(JsonWriter &j, const DongleInfo &d) {
+  j.key("https");
+  if (!d.https_available) {
+    j.null();
+    return;
+  }
+  j.begin_object();
+  j.key("running");
+  j.boolean(d.https_running);
+  j.key("http_enabled");
+  j.boolean(d.http);
+  j.key("ca_sha256");
+  if (d.https_fingerprint.empty()) {
+    j.null();
+  } else {
+    j.string(d.https_fingerprint.c_str());
+  }
+  j.key("endorsed");
+  j.boolean(d.https_endorsed);
+  j.end_object();
+}
 
 // "board" of the dongle: null when the build doesn't name it.
 inline void write_board(JsonWriter &j, const DongleInfo &d) {
@@ -496,6 +525,7 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
   } else {
     j.null();
   }
+  write_https(j, dongle);
   write_temperature(j, dongle);
   write_memory(j, dongle);
   j.key("led");
@@ -763,6 +793,16 @@ inline bool parse_set(const ParamGetter &get, const Snapshot &s, std::vector<Com
     }
     Command cmd{Command::SET_RELEASED_CHECK};
     cmd.report_s = v;
+    cmds.push_back(cmd);
+  }
+  if (get("http", text)) {
+    bool b;
+    if (!parse_bool(text, b)) {
+      error = "http must be 0 or 1";
+      return false;
+    }
+    Command cmd{Command::SET_HTTP};
+    cmd.flag = b;
     cmds.push_back(cmd);
   }
   if (get("led_swap", text)) {
