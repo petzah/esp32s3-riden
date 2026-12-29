@@ -74,6 +74,11 @@ class TlsWebServer : public AsyncWebServer {
     config.tls_handshake_timeout_ms = 5000;  // other clients wait meanwhile
     config.httpd.max_open_sockets = MAX_CONNECTIONS;
     config.httpd.lru_purge_enable = true;
+    // A client that vanished (WiFi lost, phone asleep) would keep its connection's memory: closed after 25 s.
+    config.httpd.keep_alive_enable = true;
+    config.httpd.keep_alive_idle = 10;
+    config.httpd.keep_alive_interval = 5;
+    config.httpd.keep_alive_count = 3;
     config.httpd.uri_match_fn = [](const char *, const char *, size_t) { return true; };
     const esp_err_t err = httpd_ssl_start(&this->server_, &config);
     if (err != ESP_OK) {
