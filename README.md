@@ -71,10 +71,10 @@ Assistant number ranges and steps.
 
 ## Screenshots
 
-The web interface (v2.6.0; the page hasn't changed since) running on a real RD6030, driving a small load at 5 V (0.08–0.09 A)
+The web interface (v2.7.0) running on a real RD6030, driving a small load at 5 V (0.08–0.09 A)
 and polling every 250 ms. The charts show the last 5 minutes: the coarser part on the left comes from the
 dongle's own history, recorded while no page was open.
-Serial number, WiFi network, IP and MAC addresses and the dongle's name are masked, also in
+Serial number, WiFi network, IP and MAC addresses, the dongle's name and its certificate's fingerprint are masked, also in
 the debug log.
 
 ![Control tab: live readouts, setpoints, measurements, and voltage/current, power, input voltage, energy, charge and temperature charts](docs/screenshots/control.png)
@@ -85,7 +85,7 @@ the debug log.
 
 | Dongle | Phone, dark mode |
 |---|---|
-| ![Dongle tab: PSU link, status with MAC address and memory, WiFi, password, firmware update and install from file, Home Assistant reporting, released check, status LED and dongle hardware](docs/screenshots/dongle.png) | <img src="docs/screenshots/phone-dark.png" alt="Control tab on a phone in dark mode" width="300"> |
+| ![Dongle tab: PSU link, status with MAC address and memory, WiFi, password, firmware update and install from file, Home Assistant reporting, released check, status LED, secure connection (HTTPS) and dongle hardware](docs/screenshots/dongle.png) | <img src="docs/screenshots/phone-dark.png" alt="Control tab on a phone in dark mode" width="300"> |
 
 ![Debug tab: the dongle's live log, with Pause, Clear, Reboot dongle and Factory reset](docs/screenshots/debug.png)
 
