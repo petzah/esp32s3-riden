@@ -3,7 +3,7 @@
 Replaces the stock WiFi dongle of a Riden RD60xx bench power supply with a small ESP32
 board running ESPHome (an ESP32-S3, -C3 or -C6 Super Mini, an ESP32-S3-MINI board or a
 Seeed XIAO), so you can control it from Home Assistant, the dongle's own web
-page, a REST API or an AI assistant (MCP).
+page, an [Android app](#android-app), a REST API or an AI assistant (MCP).
 
 Unlike a plain `modbus_controller` YAML config, this project ships a small
 ESPHome **external component** (`components/riden`) that:
@@ -121,6 +121,13 @@ the debug log.
    password, or allow pairing again on the Dongle tab.
 
 Later updates come from GitHub releases with one click, or from a file ([Updates](docs/setup.md#updates)).
+
+## Android app
+
+[Riden PSU](https://github.com/petzah/riden-android) controls the PSU from a phone or tablet (Android 8.0 or newer), through the
+dongle's REST API: live values, output, setpoints, presets, charts and PSU settings. It finds dongles on your network by
+itself, and uses HTTPS with firmware 2.7.0 or newer. Download the APK from its
+[releases](https://github.com/petzah/riden-android/releases). Like the dongle, it needs no account and no cloud.
 
 ## Integrations: REST API and MCP
 
