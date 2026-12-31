@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.8.0 – 2026-12-31
 
 - **The automatic update check can be turned off:** Dongle → Firmware → **Look for updates automatically**. The dongle then
   never looks by itself; **Check now** still works.
