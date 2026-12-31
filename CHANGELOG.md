@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.7.1 – 2026-12-31
 
 - **Home Assistant shows when the dongle can't look for new releases**, for example because its network has no internet
   access: the new diagnostic sensor **Update Check** says *Problem*. Before, the Firmware entity just looked up to date.
