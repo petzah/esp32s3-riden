@@ -8,10 +8,12 @@
 #include <cstdlib>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../riden/riden_protocol.h"
 #include "hardware_info.h"
+#include "ip_settings.h"
 
 namespace esphome {
 namespace riden_web {
@@ -36,6 +38,12 @@ struct Command {
     SET_HTTP,      // `flag`: HTTP is on next to HTTPS
     SET_AUTO_CHECK,  // `flag`: the dongle looks for new releases by itself
     SET_WIFI,    // store new WiFi credentials and reconnect
+    SET_IP,      // `flag`: the fixed address `ip`, on trial; else DHCP
+    SET_REST_API,       // `flag`: the REST API is on
+    SET_MCP,            // `flag`: the MCP server is on
+    SET_MCP_READ_ONLY,  // `flag`
+    SET_MCP_VOLTAGE,    // the highest voltage MCP may set (`limit`, 0 = no limit)
+    SET_MCP_CURRENT,    // the same for the current
     SET_AP_PASSWORD,  // store the own password (`password`, "" = back to the public one) and restart
     OPEN_PAIRING,     // let Home Assistant pair for a while
     SET_REMOTE,  // `flag`: true = remote control (keypad locked), false = paused (keypad usable)
@@ -54,6 +62,8 @@ struct Command {
   std::string ssid{};
   std::string password{};
   bool flag{false};
+  float limit{0};
+  IpSettings ip{};
 };
 
 // Looks up a request parameter; returns false if absent.
@@ -193,6 +203,33 @@ inline void temperature(JsonWriter &j, const Snapshot &s, const char *k, uint16_
 
 }  // namespace detail
 
+// The MCP server, and the limits it enforces. Defaults from the YAML, changed on the page.
+struct McpConfig {
+  bool enabled{false};
+  bool read_only{false};
+  float max_voltage{0};  // 0 = no limit beyond the PSU's own
+  float max_current{0};
+};
+
+inline void write_mcp(JsonWriter &j, const McpConfig &mcp) {
+  auto limit = [&j](const char *key, float value, int decimals) {
+    j.key(key);
+    if (value > 0) {
+      j.number(value, decimals);
+    } else {
+      j.null();
+    }
+  };
+  j.begin_object();
+  j.key("enabled");
+  j.boolean(mcp.enabled);
+  j.key("read_only");
+  j.boolean(mcp.read_only);
+  limit("max_voltage", mcp.max_voltage, 3);
+  limit("max_current", mcp.max_current, 4);
+  j.end_object();
+}
+
 struct DongleInfo {
   const char *name{""};
   const char *esphome_version{""};
@@ -207,6 +244,11 @@ struct DongleInfo {
   bool ap_active{false};
   std::string ssid{};
   std::string ip{};
+  IpSettings network{};       // the addresses in use, all 0 when not known
+  bool static_ip{false};      // chosen on the page, not from DHCP
+  uint32_t ip_trial_s{0};     // left to reach the dongle at a new fixed address, 0: no trial
+  bool rest_api{true};        // api/v1 is on
+  const McpConfig *mcp{nullptr};  // nullptr: not in this build
   uint32_t boot_id{0};  // random, new at every start: the page reloads when it changes
   bool hotspot_own_password{false};  // an own password is set (else the public setup one)
   bool password_managed{false};  // the password also is the login, and one is wanted (require_password)
@@ -625,10 +667,33 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
     j.string(dongle.ssid.c_str());
     j.key("ip");
     j.string(dongle.ip.c_str());
+    j.key("static");
+    j.boolean(dongle.static_ip);
+    j.key("trial_s");
+    j.integer(dongle.ip_trial_s);
+    const IpSettings &n = dongle.network;
+    const std::pair<const char *, uint32_t> addresses[] = {
+        {"netmask", n.netmask}, {"gateway", n.gateway}, {"dns1", n.dns1}, {"dns2", n.dns2}};
+    for (const auto &a : addresses) {
+      j.key(a.first);
+      j.string(a.second != 0 ? format_ipv4(a.second).c_str() : "");
+    }
     j.end_object();
   } else {
     j.null();
   }
+
+  j.key("services");
+  j.begin_object();
+  j.key("rest_api");
+  j.boolean(dongle.rest_api);
+  j.key("mcp");
+  if (dongle.mcp != nullptr) {
+    write_mcp(j, *dongle.mcp);
+  } else {
+    j.null();
+  }
+  j.end_object();
 
   j.end_object();
   return j.str();
@@ -799,14 +864,33 @@ inline bool parse_set(const ParamGetter &get, const Snapshot &s, std::vector<Com
     cmd.report_s = v;
     cmds.push_back(cmd);
   }
-  if (get("http", text)) {
+  const std::pair<const char *, Command::Type> switches[] = {{"http", Command::SET_HTTP},
+                                                             {"rest_api", Command::SET_REST_API},
+                                                             {"mcp", Command::SET_MCP},
+                                                             {"mcp_read_only", Command::SET_MCP_READ_ONLY}};
+  for (const auto &p : switches) {
+    if (!get(p.first, text))
+      continue;
     bool b;
     if (!parse_bool(text, b)) {
-      error = "http must be 0 or 1";
+      error = fmt("%s must be 0 or 1", p.first);
       return false;
     }
-    Command cmd{Command::SET_HTTP};
+    Command cmd{p.second};
     cmd.flag = b;
+    cmds.push_back(cmd);
+  }
+  // Empty: no limit. 0 is refused, so that nobody takes "no limit" for "nothing allowed".
+  const std::pair<const char *, Command::Type> limits[] = {{"mcp_max_voltage", Command::SET_MCP_VOLTAGE},
+                                                           {"mcp_max_current", Command::SET_MCP_CURRENT}};
+  for (const auto &p : limits) {
+    if (!get(p.first, text))
+      continue;
+    Command cmd{p.second};
+    if (!text.empty() && (!parse_float(text, cmd.limit) || cmd.limit < 0.01f || cmd.limit > 1000)) {
+      error = fmt("%s must be between 0.01 and 1000, or empty for no limit", p.first);
+      return false;
+    }
     cmds.push_back(cmd);
   }
   if (get("auto_check", text)) {
@@ -949,6 +1033,8 @@ inline bool parse_link(const ParamGetter &get, const Snapshot &s, std::vector<Co
 // Validates a POST to api/wifi:
 //   ssid (1-32 bytes) and password (empty for an open network, else 8-64 characters as WPA2 requires), or
 //   ap_password: the dongle's own password (8-63 printable characters, not the public one), or
+//   dhcp=1: get the IP address from the network, or
+//   ip, netmask, gateway, and optionally dns1 and dns2: a fixed address, on trial at first (ip_settings.h), or
 //   ap_password_reset=1: back to the public setup password; not if that password is the login too (`managed`).
 // The password can be stored on builds without WiFi too (the host test build).
 inline bool parse_wifi(const ParamGetter &get, bool wifi_available, bool managed, std::vector<Command> &out,
@@ -991,6 +1077,40 @@ inline bool parse_wifi(const ParamGetter &get, bool wifi_available, bool managed
   if (!wifi_available) {
     error = "WiFi is not available on this build";
     return false;
+  }
+  if (get("dhcp", text)) {
+    bool b;
+    if (!detail::parse_bool(text, b) || !b) {
+      error = "dhcp must be 1";
+      return false;
+    }
+    out.push_back({Command::SET_IP});
+    return true;
+  }
+  if (get("ip", text)) {
+    Command cmd{Command::SET_IP};
+    cmd.flag = true;
+    struct {
+      const char *name;
+      uint32_t *value;
+      bool required;
+    } const fields[] = {{"ip", &cmd.ip.ip, true},
+                        {"netmask", &cmd.ip.netmask, true},
+                        {"gateway", &cmd.ip.gateway, true},
+                        {"dns1", &cmd.ip.dns1, false},
+                        {"dns2", &cmd.ip.dns2, false}};
+    for (const auto &f : fields) {
+      const bool given = get(f.name, text) && !text.empty();
+      if (given ? !parse_ipv4(text, *f.value) : f.required) {
+        error = std::string(f.name) + " must be an IPv4 address like 192.168.1.50";
+        return false;
+      }
+    }
+    error = check_ip_settings(cmd.ip);
+    if (!error.empty())
+      return false;
+    out.push_back(cmd);
+    return true;
   }
   std::string ssid, password;
   if (!get("ssid", ssid) || ssid.empty() || ssid.size() > 32) {

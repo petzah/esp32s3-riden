@@ -269,7 +269,23 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
       <div class="field"><label for="psk">Password</label><input type="password" id="psk" maxlength="64" autocomplete="new-password"><span></span></div>
       <div class="row"><button class="b" id="wifisave">Save &amp; connect</button></div>
       <p class="note">The dongle stores the network and reconnects. If it can't connect, it opens its own
-        hotspot again after about a minute.</p>
+        hotspot again after about a minute and a half.</p>
+      <div id="ipbox" class="psuonly" style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
+        <div class="field"><label for="ipmode">IP address</label>
+          <select id="ipmode"><option value="0">Automatic (DHCP)</option><option value="1">Fixed</option></select><span></span></div>
+        <div id="ipfields">
+          <div class="field"><label for="ip4">Address</label><input type="text" id="ip4" class="ip" inputmode="decimal" maxlength="15" autocomplete="off"><span></span></div>
+          <div class="field"><label for="ipmask">Netmask</label><input type="text" id="ipmask" class="ip" inputmode="decimal" maxlength="15" autocomplete="off"><span></span></div>
+          <div class="field"><label for="ipgw">Gateway</label><input type="text" id="ipgw" class="ip" inputmode="decimal" maxlength="15" autocomplete="off"><span></span></div>
+          <div class="field"><label for="ipdns1">DNS server</label><input type="text" id="ipdns1" class="ip" inputmode="decimal" maxlength="15" autocomplete="off"><span></span></div>
+          <div class="field"><label for="ipdns2">Second DNS</label><input type="text" id="ipdns2" class="ip" inputmode="decimal" maxlength="15" autocomplete="off"><span></span></div>
+        </div>
+        <div class="row"><button class="b" id="ipsave">Apply</button></div>
+        <p class="note warn hidden" id="iptrial" role="alert"></p>
+        <p class="note">Choose a fixed address that no other device uses and your router doesn't hand out. The dongle
+          tries it for 3 minutes: open this page at the new address in that time, else it goes back to the settings
+          before. It belongs to this WiFi network; in another one the dongle uses DHCP.</p>
+      </div>
     </section>
     <section class="card" id="hotspotcard">
       <h2 id="pwtitle">Password</h2>
@@ -323,6 +339,20 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
         sent at once. Also available in Home Assistant as <b>HA Reporting</b>. Stored on the dongle.</p>
       <p class="note" id="hapair"></p>
       <div class="row hidden" id="hapairrow"><button class="b" id="hapairopen">Allow pairing for 10 minutes</button></div>
+    </section>
+    <section class="card psuonly" id="svccard">
+      <h2>REST API and MCP</h2>
+      <div class="toggle"><div>REST API<small>For scripts and the Android app, at <code>api/v1</code></small></div><label class="sw"><input type="checkbox" id="svcapi" aria-label="REST API"><span></span></label></div>
+      <div id="svcmcp">
+      <div class="toggle"><div>MCP server<small>For AI assistants, at <code>/mcp</code></small></div><label class="sw"><input type="checkbox" id="mcpon" aria-label="MCP server"><span></span></label></div>
+      <div class="toggle"><div>MCP may only read<small>Status, presets and history; no changes to the PSU</small></div><label class="sw"><input type="checkbox" id="mcpro" aria-label="MCP may only read"><span></span></label></div>
+        <div class="field" style="margin-top:12px"><label for="mcpv">Max. voltage</label><input type="number" id="mcpv" min="0.01" max="1000" step="any" placeholder="no limit"><span>V</span></div>
+        <div class="field"><label for="mcpi">Max. current</label><input type="number" id="mcpi" min="0.01" max="1000" step="any" placeholder="no limit"><span>A</span></div>
+        <div class="row"><button class="b" id="mcpsave">Set limits</button></div>
+        <p class="note">The highest voltage and current an AI assistant may set over MCP. Empty: only the PSU's own
+          limits. <b>The REST API has no such limits.</b></p>
+      </div>
+      <p class="note">This page and Home Assistant work without both. Stored on the dongle.</p>
     </section>
     <section class="card psuonly">
       <h2>Keypad released</h2>
@@ -645,7 +675,25 @@ function render(s) {
     $("wifistatus").textContent = w.connected ? "connected"
       : w.ap ? (s.hotspot && s.hotspot.own_password ? "own hotspot active" : "setup hotspot active") : "connecting…";
     $("wifissid").textContent = w.ssid || "–";
-    $("wifiip").textContent = w.ip || "–";
+    $("wifiip").textContent = w.ip ? w.ip + (w.static ? " (fixed)" : "") : "–";
+    if (!ipEdited) {
+      $("ipmode").value = w.static ? "1" : "0";
+      for (const [id, k] of IPS) $(id).value = w[k] || "";
+    }
+    $("ipfields").classList.toggle("hidden", $("ipmode").value === "0");
+    $("ipsave").disabled = !w.connected;
+    if (w.trial_s) ipNote("The dongle is being tried at " + w.ip + " (" + w.trial_s + " s left).");
+    else if (!ipMoving) ipNote("");
+  }
+  const svc = s.services || {}, mcp = svc.mcp;
+  $("svccard").classList.toggle("hidden", !s.services);
+  $("svcapi").checked = !!svc.rest_api;
+  $("svcmcp").classList.toggle("hidden", !mcp);
+  if (mcp) {
+    $("mcpon").checked = mcp.enabled;
+    $("mcpro").checked = mcp.read_only;
+    for (const [id, v] of [["mcpv", mcp.max_voltage], ["mcpi", mcp.max_current]])
+      if (!dirty.has($(id)) && document.activeElement !== $(id)) $(id).value = v === null ? "" : +v;
   }
 
   if (s.online && !paused && o.voltage !== null && o.current !== null) {
@@ -1001,7 +1049,7 @@ async function loadHardware() {
   if (hwLoaded || !S || S.setup_mode) return;
   hwLoaded = true;
   try {
-    const r = await fetchT("api/v1/info", {cache: "no-store"}, 10000);
+    const r = await fetchT("api/info", {cache: "no-store"}, 10000);
     if (!r.ok) throw r.status;
     const {chip: c, flash: f, psram: p} = (await r.json()).dongle, mb = b => b / 1048576 + " MB";
     chipName = c ? c.name : "";
@@ -1176,6 +1224,46 @@ $("httpon").onchange = async e => {
   if ((el.checked || confirm("Turn HTTP off? The page and the API then only answer at https://" + location.hostname + ". The dongle's own hotspot keeps HTTP.")) &&
       await post("set", {http: el.checked ? 1 : 0})) toast("HTTP turned " + (el.checked ? "on" : "off"), true);
   else el.checked = !el.checked;
+};
+const flip = (id, key, ask, done) => $(id).onchange = async e => {
+  const el = e.target, on = el.checked;
+  if ((on || !ask || confirm(ask)) && await post("set", {[key]: on ? 1 : 0})) toast(done + (on ? " on" : " off"), true);
+  else el.checked = !on;
+};
+flip("svcapi", "rest_api", "Turn the REST API off? Scripts and the Android app can't use the dongle then.", "REST API");
+flip("mcpon", "mcp", "", "MCP server");
+flip("mcpro", "mcp_read_only", "", "Read only for MCP:");
+$("mcpsave").onclick = async () => {
+  const v = $("mcpv"), i = $("mcpi");
+  if (!v.checkValidity() || !i.checkValidity()) { toast("Enter a number from 0.01, or leave it empty for no limit"); return; }
+  if (await post("set", {mcp_max_voltage: v.value, mcp_max_current: i.value})) {
+    dirty.delete(v); dirty.delete(i); blink(v); blink(i); toast("MCP limits set", true);
+  }
+};
+
+// Fixed IP address. The dongle is gone from this address then, so the page moves on to the new one: opening it
+// there is what ends the trial.
+const IPS = [["ip4", "ip"], ["ipmask", "netmask"], ["ipgw", "gateway"], ["ipdns1", "dns1"], ["ipdns2", "dns2"]];
+let ipEdited = false, ipMoving = false;
+function ipNote(text) { $("iptrial").textContent = text; $("iptrial").classList.toggle("hidden", !text); }
+$("ipbox").addEventListener("input", () => { ipEdited = true; $("ipfields").classList.toggle("hidden", $("ipmode").value === "0"); });
+$("ipsave").onclick = async () => {
+  const fixed = $("ipmode").value === "1", byIp = /^[0-9.]+$/.test(location.hostname);
+  if (!fixed) {
+    if (!confirm("Get the IP address from the network again? The dongle reconnects" + (byIp ? ", probably at another address: open http://" + S.dongle.name + ".local/ then." : "."))) return;
+    if (await post("wifi", {dhcp: 1})) { ipEdited = false; toast("Reconnecting…", true); }
+    return;
+  }
+  const p = {};
+  for (const [id, k] of IPS) p[k] = $(id).value.trim();
+  if (!confirm("Use the fixed address " + p.ip + "? The dongle reconnects. If this page isn't opened there within 3 minutes, it goes back.")) return;
+  if (!await post("wifi", p)) return;
+  ipEdited = false;
+  if (!byIp || p.ip === location.hostname) { toast("Reconnecting…", true); return; }  // the page finds it again by name
+  const url = location.protocol + "//" + p.ip + (location.port ? ":" + location.port : "") + location.pathname;
+  ipMoving = true;
+  ipNote("The dongle is moving to " + p.ip + ". This page follows in 10 s; if it doesn't open, go to " + url + " yourself.");
+  setTimeout(() => { location.href = url; }, 10000);
 };
 $("relcheck").onchange = async e => {
   const el = e.target;

@@ -293,7 +293,7 @@ static void test_mcp_protocol() {
   const std::string discover = std::string(R"({"jsonrpc":"2.0","id":"d","method":"server/discover","params":{)") + META + "}}";
   r = mcp_post(discover, McpHeaders{"2026-07-28", "server/discover", ""}, s, cmds, config);
   CHECK(r.status == 200 && has(r.body, R"("supportedVersions":["2026-07-28","2025-11-25","2025-06-18","2025-03-26"])"));
-  CHECK(has(r.body, R"("resultType":"complete","ttlMs":3600000,"cacheScope":"private")"));
+  CHECK(has(r.body, R"("resultType":"complete","ttlMs":60000,"cacheScope":"private")"));
   CHECK(has(r.body, R"("io.modelcontextprotocol/serverInfo":{"name":"riden-dongle")"));
   // Header checks.
   r = mcp_post(discover, McpHeaders{"", "server/discover", ""}, s, cmds, config);
@@ -490,6 +490,19 @@ static void test_llms_txt() {
 
   t = render_llms_txt(McpConfig{});  // MCP off
   CHECK(!has(t, "MCP server") && !has(t, "/mcp`") && has(t, "POST api/v1/output"));
+
+  // Switches on the page. The owner's limits also hold for the REST API while MCP is off.
+  config.enabled = false;
+  t = render_llms_txt(config);
+  CHECK(has(t, "read only") && !has(t, "POST api/") && !has(t, "/mcp`"));
+  McpConfig on;
+  on.enabled = true;
+  on.max_voltage = 24;
+  t = render_llms_txt(on, false);
+  CHECK(has(t, "`/mcp`") && has(t, "turned off the REST API") && !has(t, "api/v1/status") && !has(t, "with the REST API too") &&
+        has(t, "at most 24.00 V.") && has(t, "\n## "));
+  t = render_llms_txt(McpConfig{}, false);
+  CHECK(has(t, "turned off both") && !has(t, "/mcp`") && !has(t, "api/v1"));
 }
 
 int main() {

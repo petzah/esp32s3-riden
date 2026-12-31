@@ -6,6 +6,14 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
 
 - **The hotspot with your own password is now called `riden-xxxxxx`**, like the dongle itself, instead of "Riden PSU xxxxxx". A phone
   that knows the old name has to join the new one once. The setup hotspot keeps its name, "Riden PSU Setup xxxxxx".
+- Fixed: changing the WiFi network on the page while connected only stored it. The dongle stayed on the old network until it lost
+  it or restarted; now it changes within seconds.
+- **REST API and MCP can be turned off** on the page (Dongle → REST API and MCP). Both stay on by default. MCP's read-only mode and
+  its highest voltage and current are set there too, without a build.
+- **Fixed IP address** instead of DHCP (Dongle → WiFi). The dongle tries a new address for 3 minutes and goes back if nobody opens its
+  page there.
+- **Passwords no longer appear in the page's log.** The hotspot's password did when the hotspot opened, and the WiFi password when it
+  was entered on the setup page. The WiFi password is gone from the USB log as well.
 
 ## 2.8.1 – 2026-12-31
 

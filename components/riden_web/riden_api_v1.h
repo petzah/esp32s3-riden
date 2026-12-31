@@ -36,14 +36,6 @@ namespace riden_web {
 
 static const int API_VERSION = 1;
 
-// What the API reports about the MCP endpoint (and the MCP limits it enforces).
-struct McpConfig {
-  bool enabled{false};
-  bool read_only{false};
-  float max_voltage{0};  // 0 = no limit beyond the PSU's own
-  float max_current{0};
-};
-
 // Ranges accepted for the output, from the model (and the MCP caps, if given).
 struct OutputLimits {
   float voltage_max, current_max, ovp_max, ocp_max;
@@ -280,24 +272,7 @@ inline std::string render_info(const Snapshot &s, const DongleInfo &d, const Mcp
   write_hardware(j, d.hardware != nullptr ? *d.hardware : HardwareInfo{});
   j.end_object();
   j.key("mcp");
-  j.begin_object();
-  j.key("enabled");
-  j.boolean(mcp.enabled);
-  j.key("read_only");
-  j.boolean(mcp.read_only);
-  j.key("max_voltage");
-  if (mcp.max_voltage > 0) {
-    j.number(mcp.max_voltage, 3);
-  } else {
-    j.null();
-  }
-  j.key("max_current");
-  if (mcp.max_current > 0) {
-    j.number(mcp.max_current, 4);
-  } else {
-    j.null();
-  }
-  j.end_object();
+  write_mcp(j, mcp);
   j.end_object();
   return j.str();
 }

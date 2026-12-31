@@ -236,6 +236,11 @@ riden_web:
     max_current: 3A    # optional: the same for current
 ```
 
-Leave out `mcp:` to switch the MCP server off (`/mcp` then answers 404). The release firmware
-has it on, without caps. The caps only apply to MCP. The REST API and the web page accept the
-model's full range.
+These are the firmware's defaults: the release firmware has MCP on, without caps. Change them on the page
+under **Dongle → REST API and MCP**, without a build: MCP on or off, read-only, and the highest voltage and
+current. What you set there is stored on the dongle and wins over the YAML, until a [factory
+reset](setup.md#factory-reset). The caps only apply to MCP. The REST API and the web page accept the model's full
+range.
+
+The same card turns the **REST API** off. Whatever is off answers 404; only `api/v1/certificate` stays. The page
+and Home Assistant don't need either, but the Android app needs the REST API. Building without `mcp:` leaves the MCP server out for good.

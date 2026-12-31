@@ -304,9 +304,88 @@ int main(int argc, char **argv) {
                    "Lab \"5G\"", "192.168.1.50"};
   std::string wjson = render_state(s, winfo);
   CHECK(wjson.find("\"project\":\"petzah.esp32s3-riden\",\"version\":\"1.0.0\"") != std::string::npos);
-  CHECK(wjson.find("\"wifi\":{\"connected\":true,\"ap\":false,\"ssid\":\"Lab \\\"5G\\\"\",\"ip\":\"192.168.1.50\"}") !=
+  CHECK(wjson.find("\"wifi\":{\"connected\":true,\"ap\":false,\"ssid\":\"Lab \\\"5G\\\"\",\"ip\":\"192.168.1.50\","
+                   "\"static\":false,\"trial_s\":0,\"netmask\":\"\",\"gateway\":\"\",\"dns1\":\"\",\"dns2\":\"\"}") !=
         std::string::npos);
   CHECK(json.find("\"wifi\":null") != std::string::npos);
+  winfo.static_ip = true;
+  winfo.ip_trial_s = 170;
+  winfo.network = {0xC0A80132, 0xFFFFFF00, 0xC0A80101, 0xC0A80101, 0};
+  CHECK(render_state(s, winfo).find("\"static\":true,\"trial_s\":170,\"netmask\":\"255.255.255.0\",\"gateway\":\"192.168.1.1\","
+                                    "\"dns1\":\"192.168.1.1\",\"dns2\":\"\"}") != std::string::npos);
+
+  // Fixed IP address
+  {
+    uint32_t ip = 0;
+    CHECK(parse_ipv4("192.168.1.50", ip) && ip == 0xC0A80132 && format_ipv4(ip) == "192.168.1.50");
+    for (const char *bad : {"", "192.168.1", "192.168.1.", "192.168.1.256", "192.168.1.5.6", "192.168.01.5", " 192.168.1.5",
+                            "192.168.1.5 ", "a.b.c.d", "1..2.3", "192.168.1.0005"})
+      CHECK(!parse_ipv4(bad, ip));
+    const std::map<std::string, std::string> good{{"ip", "192.168.1.50"}, {"netmask", "255.255.255.0"}, {"gateway", "192.168.1.1"}};
+    auto with = [&](const char *k, const char *v) {
+      auto m = good;
+      m[k] = v;
+      return params(m);
+    };
+    cmds.clear();
+    CHECK(parse_wifi(params(good), true, true, cmds, err) && cmds.size() == 1 && cmds[0].type == Command::SET_IP && cmds[0].flag &&
+          cmds[0].ip.ip == 0xC0A80132 && cmds[0].ip.netmask == 0xFFFFFF00 && cmds[0].ip.gateway == 0xC0A80101 && cmds[0].ip.dns1 == 0);
+    CHECK(parse_wifi(with("dns1", "9.9.9.9"), true, true, cmds, err) && cmds.back().ip.dns1 == 0x09090909);
+    CHECK(parse_wifi(with("dns2", ""), true, true, cmds, err) && cmds.back().ip.dns2 == 0);
+    CHECK(parse_wifi(with("netmask", "255.255.0.0"), true, true, cmds, err));
+    cmds.clear();
+    for (const auto &bad : {std::pair<const char *, const char *>{"ip", "192.168.1.0"}, {"ip", "192.168.1.255"}, {"ip", "192.168.2.50"},
+                            {"ip", "192.168.1.1"}, {"ip", "127.0.0.1"}, {"ip", "x"}, {"netmask", "255.0.255.0"},
+                            {"netmask", "255.255.255.255"}, {"netmask", "0.0.0.0"}, {"netmask", ""}, {"gateway", "10.0.0.1"},
+                            {"gateway", ""}, {"dns1", "nas"}, {"dns1", "255.255.255.255"}, {"dns2", "0.1.2.3"}}) {
+      err.clear();
+      CHECK(!parse_wifi(with(bad.first, bad.second), true, true, cmds, err) && cmds.empty() && !err.empty());
+    }
+    CHECK(!parse_wifi(params(good), false, true, cmds, err));  // no WiFi in this build
+    CHECK(parse_wifi(params({{"dhcp", "1"}}), true, true, cmds, err) && cmds.back().type == Command::SET_IP && !cmds.back().flag);
+    CHECK(!parse_wifi(params({{"dhcp", "0"}}), true, true, cmds, err));
+
+    const IpSettings a{0xC0A80132, 0xFFFFFF00, 0xC0A80101}, b{0xC0A80133, 0xFFFFFF00, 0xC0A80101};
+    StaticIp st;
+    CHECK(st.joined("Lab") == nullptr && !st.on("Lab") && !st.expired(IP_TRIAL_MS * 2) && !st.reached());
+    st.start_trial(a, "Lab", 1000);
+    CHECK(!st.reached());  // the request came to the old address, before the dongle reconnected
+    CHECK(st.joined("Other") == nullptr && !st.reached());
+    CHECK(st.joined("Lab") != nullptr && st.joined("Lab")->ip == a.ip && st.on("Lab") && !st.on("Other"));
+    CHECK(st.trial_left_s(1000) == 180 && st.trial_left_s(180500) == 1 && st.trial_left_s(181000) == 0);
+    CHECK(st.stored().on == 0);  // a restart now ends the trial
+    CHECK(st.reached() && !st.reached() && !st.trial() && st.stored().on == 1 && !strcmp(st.stored().ssid, "Lab"));
+    CHECK(st.joined("Lab")->ip == a.ip && st.joined("Other") == nullptr);
+    st.start_trial(b, "Lab", 0xFFFFFF00u);  // the clock wraps around during this one
+    CHECK(st.joined("Lab")->ip == b.ip && !st.expired(0xFFFFFF00u + IP_TRIAL_MS - 1) && st.expired(0xFFFFFF00u + IP_TRIAL_MS));
+    CHECK(!st.expired(0xFFFFFF00u + IP_TRIAL_MS + 1) && st.joined("Lab")->ip == a.ip);  // back to the one before
+    StaticIp restarted;
+    restarted.load(st.stored());
+    CHECK(restarted.joined("Lab")->ip == a.ip && !restarted.trial());
+    st.use_dhcp();
+    CHECK(st.joined("Lab") == nullptr && st.stored().on == 0);
+  }
+
+  // REST API and MCP switches
+  cmds.clear();
+  CHECK(parse_set(params({{"rest_api", "0"}, {"mcp", "1"}, {"mcp_read_only", "1"}, {"mcp_max_voltage", "24"}, {"mcp_max_current", ""}}),
+                  riden::Snapshot{}, cmds, err) && cmds.size() == 5);  // without a PSU too
+  CHECK(cmds[0].type == Command::SET_REST_API && !cmds[0].flag && cmds[1].type == Command::SET_MCP && cmds[1].flag);
+  CHECK(cmds[2].type == Command::SET_MCP_READ_ONLY && cmds[2].flag && cmds[3].type == Command::SET_MCP_VOLTAGE && cmds[3].limit == 24);
+  CHECK(cmds[4].type == Command::SET_MCP_CURRENT && cmds[4].limit == 0);
+  cmds.clear();
+  for (const char *bad : {"0", "-1", "nan", "inf", "24V", "1001"})
+    CHECK(!parse_set(params({{"mcp_max_voltage", bad}}), s, cmds, err) && cmds.empty());
+  CHECK(!parse_set(params({{"rest_api", "maybe"}}), s, cmds, err) && err == "rest_api must be 0 or 1");
+  CHECK(json.find("\"services\":{\"rest_api\":true,\"mcp\":null}}") != std::string::npos);
+  {
+    const McpConfig mcp{true, false, 24, 0};
+    DongleInfo d;
+    d.rest_api = false;
+    d.mcp = &mcp;
+    CHECK(render_state(s, d).find("\"services\":{\"rest_api\":false,\"mcp\":{\"enabled\":true,\"read_only\":false,"
+                                  "\"max_voltage\":24.000,\"max_current\":null}}}") != std::string::npos);
+  }
 
   // History ring buffer (dongle RAM)
   {
@@ -670,6 +749,25 @@ int main(int argc, char **argv) {
     CHECK(r.find("\"more\":true") != std::string::npos);  // pages of LOG_PAGE_MAX lines
     CHECK(r.find("[1,5,") == std::string::npos);            // the oldest lines are gone
     CHECK(logs.render(100000).find("\"next\":402") != std::string::npos);  // a seq from before a restart
+  }
+
+  {
+    // Passwords don't get into the log: what ESPHome conceals, and the hotspot's password.
+    LogBuffer logs;
+    auto line = [&](const std::string &text, const char *secret) {
+      const std::string seq = std::to_string(logs.size());
+      logs.push(3, text.c_str(), text.size(), secret);
+      const std::string r = logs.render(uint32_t(std::stoul(seq)));
+      const size_t from = r.find(",3,\"") + 4;
+      return r.substr(from, r.find("\"]", from) - from);
+    };
+    CHECK(line("\x1b[0;32m[I]  Password=\x1b[8m'wifi-pass'\x1b[28m, more\x1b[0m", "") == "[I]  Password=***, more");
+    CHECK(line("\x1b[8m'cut off", "") == "***");
+    CHECK(line("a \x1b[8msecret\x1b[0m b", "") == "a *** b");
+    CHECK(line("  AP Password: 'bench-psu-42'", "bench-psu-42") == "  AP Password: '***'");
+    CHECK(line("bench-psu-42bench-psu-42", "bench-psu-42") == "******");
+    CHECK(line(std::string(LOG_LINE_MAX - 5, 'x') + "bench-psu-42", "bench-psu-42").find("bench") == std::string::npos);
+    CHECK(line("AP Password: 'ridenpsu'", "") == "AP Password: 'ridenpsu'");
   }
 
   if (failures == 0)

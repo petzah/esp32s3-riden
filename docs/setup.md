@@ -126,14 +126,27 @@ run. Home Assistant doesn't use either; its connection has its own encryption.
 | Later, from the network | PSU page → **Dongle** → WiFi → *Save & connect* |
 
 - The dongle stores the network itself, so it survives firmware updates.
-- If the network can't be reached for about a minute, the setup hotspot comes
+- If the network can't be reached for about a minute and a half, the setup hotspot comes
   back, and the dongle goes into setup mode until the network is back (see
   [Hotspot](#hotspot)).
+
+### Fixed IP address
+
+By default the dongle gets its address from the router (DHCP). To set one yourself, open **Dongle → WiFi**, choose
+**IP address: Fixed**, fill in address, netmask, gateway and DNS server, and press *Apply*. The fields show what is in use now.
+Choose an address no other device has, outside the range your router hands out. Reserving an address for
+the dongle in the router does the same and needs no setting here.
+
+- **A mistake doesn't lock you out:** the dongle tries the address for 3 minutes. If nobody opens its page
+  there in that time, or it restarts, it goes back to the settings before. Opening the page at the new address keeps it.
+- It belongs to the network you set it in. In another network the dongle uses DHCP.
+- If your router's addresses change later and the dongle can't be reached any more, a [factory
+  reset](#factory-reset) brings DHCP back.
 
 ## Hotspot
 
 The dongle opens its own hotspot whenever it has no WiFi network: right after it is
-flashed, after a factory reset, or when its network can't be reached for about a minute.
+flashed, after a factory reset, or when its network can't be reached for about a minute and a half.
 What the hotspot allows depends on its password:
 
 | Hotspot password | Name | What works over it |

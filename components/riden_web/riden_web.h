@@ -25,6 +25,7 @@
 #include "firmware_upload.h"
 #include "history.h"
 #include "https_server.h"
+#include "ip_settings.h"
 #include "log_buffer.h"
 #include "riden_api_v1.h"
 #include "riden_llms.h"
@@ -74,11 +75,14 @@ struct HttpResponse {
 //                           take_ok, take_out, backlight, language, recall, sync_clock,
 //                           led_swap (1 = the status LED has red and green the other way round),
 //                           http (0 = HTTPS only, asked for over HTTPS; the hotspot keeps HTTP),
+//                           rest_api, mcp (0 = off), mcp_read_only (1 = only the reading tools),
+//                           mcp_max_voltage, mcp_max_current (empty = no limit),
 //                           auto_check (1 = look for new releases by itself),
 //                           remote (0 = pause polling so the PSU keypad unlocks, 1 = resume)
 //   POST <path>/api/preset  n, v, i, ovp, ocp
 //   POST <path>/api/link    address, baud | reset=1
-//   POST <path>/api/wifi    ssid, password | ap_password (own password) | ap_password_reset=1
+//   GET  <path>/api/info    the same as api/v1/info, also while the REST API is off
+//   POST <path>/api/wifi    ssid, password | ip, netmask, gateway, dns1, dns2 | dhcp=1 | ap_password (own password) | ap_password_reset=1
 //   POST <path>/api/ha-pairing  lets Home Assistant pair for the next 10 minutes
 //   POST <path>/api/firmware check=1 (look for a release now) | install=1 (one-click update)
 //   POST <path>/api/firmware/upload  a signed update image as the body (firmware_upload)
@@ -128,8 +132,9 @@ class RidenWeb : public Component,
   void set_vendor_authority(const char *pem) { this->vendor_authority_ = pem; }
 #endif
   // MCP endpoint at <path>/mcp: read-only, and caps on the voltage/current it may set (0 = none).
+  // Defaults: the page can change them, and turn MCP off.
   void set_mcp(bool read_only, float max_voltage, float max_current) {
-    this->mcp_.enabled = true;
+    this->mcp_available_ = this->mcp_.enabled = true;
     this->mcp_.read_only = read_only;
     this->mcp_.max_voltage = max_voltage;
     this->mcp_.max_current = max_current;
@@ -259,6 +264,17 @@ class RidenWeb : public Component,
   void init_hardware_();
   void init_temperature_();
   void load_http_();
+  void load_services_();
+  void save_services_();
+#if defined(USE_ESP32) && defined(USE_WIFI)
+  void load_ip_();
+  void update_ip_(uint32_t now);
+  // WiFi has connected (event task): takes the fixed address, if one is set for this network.
+  static void on_wifi_joined_(void *arg, const char *base, int32_t id, void *data);
+#endif
+#ifdef USE_WIFI
+  void reconnect_wifi_();
+#endif
 #ifdef USE_ESP32
   void update_http_(uint32_t now);  // starts and stops the HTTP server
 #endif
@@ -294,6 +310,17 @@ class RidenWeb : public Component,
   ESPPreferenceObject led_pref_;
   uint32_t boot_id_{0};  // random, picked in setup()
   McpConfig mcp_;
+  bool mcp_available_{false};
+  bool rest_api_{true};
+  ESPPreferenceObject services_pref_;
+#if defined(USE_ESP32) && defined(USE_WIFI)
+  Mutex ip_mutex_;
+  StaticIp static_ip_;
+  ESPPreferenceObject ip_pref_;
+  bool ip_events_{false};  // on_wifi_joined_ is registered
+  bool ip_save_{false};    // a trial succeeded: the main loop stores it
+#endif
+  std::string log_secret_;  // the hotspot's password, which ESPHome logs; "" while it is the public one
   char hotspot_password_[64]{};  // "" = the public setup password
   Mutex log_mutex_;
   LogBuffer logs_;

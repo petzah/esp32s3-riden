@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <deque>
 #include <string>
 
@@ -14,25 +15,42 @@ namespace riden_web {
 
 static const size_t LOG_BUFFER_BYTES = 12 * 1024;  // text kept, all lines together
 static const size_t LOG_LINE_MAX = 256;            // longer lines are cut
+static const char *const LOG_HIDDEN = "***";       // in place of a password
 static const size_t LOG_PAGE_MAX = 100;            // lines per API response
 
 class LogBuffer {
  public:
-  // Adds one formatted log line; ANSI colour codes and line ends are dropped.
-  void push(uint8_t level, const char *message, size_t len) {
+  // Adds one formatted log line; ANSI colour codes and line ends are dropped. Passwords are replaced by ***:
+  // what ESPHome marks as concealed (LOG_SECRET), and `secret` wherever it appears.
+  void push(uint8_t level, const char *message, size_t len, const std::string &secret = "") {
     std::string text;
-    text.reserve(len < LOG_LINE_MAX ? len : LOG_LINE_MAX);
-    for (size_t k = 0; k < len && text.size() < LOG_LINE_MAX; k++) {
+    text.reserve(len);
+    bool concealed = false;
+    for (size_t k = 0; k < len; k++) {
       const char c = message[k];
       if (c == '\x1b') {  // ESC [ ... m
+        const size_t start = k;
         while (k < len && message[k] != 'm')
           k++;
+        const std::string code(message + start, k - start);
+        if (code == "\x1b[8" && !concealed) {
+          text += LOG_HIDDEN;
+          concealed = true;
+        } else if (code == "\x1b[28" || code == "\x1b[0") {
+          concealed = false;
+        }
         continue;
       }
-      if (c == '\r' || c == '\n')
+      if (concealed || c == '\r' || c == '\n')
         continue;
       text += c;
     }
+    if (!secret.empty()) {
+      for (size_t at = 0; (at = text.find(secret, at)) != std::string::npos; at += strlen(LOG_HIDDEN))
+        text.replace(at, secret.size(), LOG_HIDDEN);
+    }
+    if (text.size() > LOG_LINE_MAX)
+      text.resize(LOG_LINE_MAX);
     this->bytes_ += text.size();
     this->lines_.push_back({++this->total_, level, std::move(text)});
     while (this->bytes_ > LOG_BUFFER_BYTES && !this->lines_.empty()) {

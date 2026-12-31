@@ -101,7 +101,7 @@ or preset row blinks red twice when the dongle has accepted the change. It has f
 | Control | Live V / A / W readouts, CV/CC/OVP/OCP badge, output on/off, voltage/current setpoints, OVP/OCP limits, input voltage, internal and probe temperature, Ah/Wh, keypad release, and live charts of V/A, power, input voltage, energy, charge and temperature (1 min – 24 h, kept in the browser, refreshed at the poll rate; hover or tap for the values at any moment) |
 | Presets | Edit the stored presets M1–M9 (V, I, OVP, OCP) and recall them; also shows and recalls M0, the manual setting made on the PSU's keypad, which it goes back to when it is turned on. A voltage or current set over WiFi applies at once but isn't stored in M0. A preset recalled on the keypad is recognised by its voltage and current when the dongle takes over; if several presets have the same ones, none is marked as active |
 | Settings | All the PSU menu options: key beep, output on at power-up, confirm preset recall, keep output on at recall, boot logo, backlight, language, plus syncing the clock |
-| Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval and pairing status, PSU check while released, **firmware update** (latest release, one-click install with progress, or install from a file on your computer; looking for updates automatically on or off), secure connection (certificate for HTTPS, allow HTTP), request statistics and PSU response time, model/firmware/serial, dongle hardware (board, chip, flash), MAC address, uptime, WiFi signal, memory (free, lowest since the start, largest free block), the password (login and hotspot), Home Assistant pairing, status LED (swap red and green) |
+| Dongle | WiFi network (status, change network, fixed IP address), REST API and MCP (on or off, MCP read-only and its limits), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval and pairing status, PSU check while released, **firmware update** (latest release, one-click install with progress, or install from a file on your computer; looking for updates automatically on or off), secure connection (certificate for HTTPS, allow HTTP), request statistics and PSU response time, model/firmware/serial, dongle hardware (board, chip, flash), MAC address, uptime, WiFi signal, memory (free, lowest since the start, largest free block), the password (login and hotspot), Home Assistant pairing, status LED (swap red and green) |
 | Debug | The dongle's live log (as on its USB serial port), with Pause and Clear, and the **Reboot dongle** and **Factory reset** buttons |
 
 Home Assistant and the web page work side by side. A setting changed in either
@@ -116,7 +116,8 @@ The **Debug** tab shows the dongle's log, the same lines
 ESPHome prints on its USB serial port, without a cable. The dongle keeps the last ~12 KB of
 lines in RAM (never in flash; gone after a restart). The tab fetches new lines once a second
 while it is open (`GET api/logs?after=<seq>`). **Pause** stops scrolling, and **Clear** empties
-the view.
+the view. Passwords appear as `***`. The USB port still shows the hotspot's password when the hotspot opens, so check
+a log from there before you share it.
 
 **Reboot dongle** reboots the dongle (`POST api/reboot`); the page reloads when it is
 back. The PSU's output doesn't change, and after a reboot the keypad is released as after

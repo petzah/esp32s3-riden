@@ -14,20 +14,32 @@ namespace riden_web {
 // Links are relative to the file, so they work at /llms.txt and /psu/llms.txt.
 // What the owner set for the MCP server (read-only, limits) is stated for the REST API too: the
 // API doesn't enforce it, and this file must not show agents a way around it.
-inline std::string render_llms_txt(const McpConfig &mcp) {
-  const bool read_only = mcp.enabled && mcp.read_only;
+// Limits also count while MCP is off: they are the owner's word on what AI agents may do.
+inline std::string render_llms_txt(const McpConfig &mcp, bool rest_api = true) {
+  const bool read_only = mcp.read_only;
   std::string t;
   t.reserve(4096);
   t += "# Riden PSU dongle\n\n"
        "> WiFi dongle in a Riden RD60xx/RK60xx bench power supply (PSU). It reads and controls the real "
-       "output voltage and current, over MCP or a JSON REST API on this host.\n\n"
+       "output voltage and current";
+  t += mcp.enabled && rest_api ? ", over MCP or a JSON REST API on this host.\n\n"
+       : mcp.enabled           ? ", over MCP on this host.\n\n"
+       : rest_api              ? ", over a JSON REST API on this host.\n\n"
+                               : ".\n\n";
+  if (!mcp.enabled && !rest_api) {
+    t += "The owner has turned off both interfaces for AI agents and scripts, MCP and the REST API. Don't use the web "
+         "page's own `/api/...` instead. If the user wants you to use the dongle, ask them to turn one on: on the "
+         "page, Dongle tab, \"REST API and MCP\".\n";
+    return t;
+  }
+  t +=
        "The web page here is a JavaScript app for people. Don't parse it or call its own `/api/state`, "
        "`/api/set`, ... (they change without notice): use the interfaces below.\n\n"
        "### Safety\n\n"
        "- This is real hardware: a wrong voltage or current can destroy what is connected, or start a fire.\n";
   if (read_only) {
-    t += "- **The owner allows AI agents to read only.** The MCP server enforces it; the REST API doesn't, so "
-         "send it GET requests only, never POST.\n";
+    t += "- **The owner allows AI agents to read only.**";
+    t += rest_api ? " The MCP server enforces it; the REST API doesn't, so send it GET requests only, never POST.\n" : "\n";
   } else {
     t += "- Agree the voltage and current limit with the user before you switch the output on, or change them "
          "while it is on. Don't guess values.\n"
@@ -35,14 +47,13 @@ inline std::string render_llms_txt(const McpConfig &mcp) {
          "- After a change, read the status again to check it. Writes are queued and take effect within "
          "about a second.\n";
     char line[160];
-    if (mcp.enabled && mcp.max_voltage > 0) {
-      std::snprintf(line, sizeof(line), "- The owner's limit for AI agents: at most %.2f V. Keep to it with the REST API too.\n",
-                    mcp.max_voltage);
+    const char *also = rest_api ? " Keep to it with the REST API too." : "";
+    if (mcp.max_voltage > 0) {
+      std::snprintf(line, sizeof(line), "- The owner's limit for AI agents: at most %.2f V.%s\n", mcp.max_voltage, also);
       t += line;
     }
-    if (mcp.enabled && mcp.max_current > 0) {
-      std::snprintf(line, sizeof(line), "- The owner's limit for AI agents: at most %.2f A. Keep to it with the REST API too.\n",
-                    mcp.max_current);
+    if (mcp.max_current > 0) {
+      std::snprintf(line, sizeof(line), "- The owner's limit for AI agents: at most %.2f A.%s\n", mcp.max_current, also);
       t += line;
     }
   }
@@ -56,6 +67,19 @@ inline std::string render_llms_txt(const McpConfig &mcp) {
     t += read_only ? "Tools: get_status, list_presets, get_history.\n\n"
                    : "Tools: get_status, set_output, set_protection, list_presets, save_preset, recall_preset, "
                      "get_history, set_remote_control.\n\n";
+  }
+
+  static const char *const DOCUMENTATION =
+      "## Documentation\n\n"
+      "On GitHub, needs internet access.\n\n"
+      "- [REST API and MCP](https://raw.githubusercontent.com/petzah/esp32s3-riden/main/docs/api.md): full reference with "
+      "examples\n"
+      "- [OpenAPI schema](https://raw.githubusercontent.com/petzah/esp32s3-riden/main/docs/openapi.yaml): REST API v1\n"
+      "- [Using the dongle](https://raw.githubusercontent.com/petzah/esp32s3-riden/main/docs/usage.md): keypad lock, presets, "
+      "Home Assistant\n";
+  if (!rest_api) {
+    t += "The owner has turned off the REST API.\n\n";
+    return t + DOCUMENTATION;
   }
 
   t += "### REST API v1\n\n"
@@ -80,15 +104,8 @@ inline std::string render_llms_txt(const McpConfig &mcp) {
        "- [Presets](api/v1/presets): M1-M9, and M0 (slot 0, the manual setting)\n"
        "- [PSU settings](api/v1/settings): buzzer, backlight, ...\n"
        "- [History](api/v1/history?limit=100): recent samples, paged with `after` and `limit`\n"
-       "- [Endpoints](api/v1/): list of all endpoints\n\n"
-       "## Documentation\n\n"
-       "On GitHub, needs internet access.\n\n"
-       "- [REST API and MCP](https://raw.githubusercontent.com/petzah/esp32s3-riden/main/docs/api.md): full reference with "
-       "examples\n"
-       "- [OpenAPI schema](https://raw.githubusercontent.com/petzah/esp32s3-riden/main/docs/openapi.yaml): REST API v1\n"
-       "- [Using the dongle](https://raw.githubusercontent.com/petzah/esp32s3-riden/main/docs/usage.md): keypad lock, presets, "
-       "Home Assistant\n";
-  return t;
+       "- [Endpoints](api/v1/): list of all endpoints\n\n";
+  return t + DOCUMENTATION;
 }
 
 }  // namespace riden_web

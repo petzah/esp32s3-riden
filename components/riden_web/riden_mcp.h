@@ -26,7 +26,7 @@ static const char *const MCP_MODERN_VERSION = "2026-07-28";
 static const char *const MCP_LEGACY_VERSIONS[] = {"2025-11-25", "2025-06-18", "2025-03-26"};
 static const char *const MCP_META_VERSION = "io.modelcontextprotocol/protocolVersion";
 static const char *const MCP_META_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities";
-static const uint32_t MCP_CACHE_TTL_MS = 3600000;  // tools and capabilities only change with the firmware
+static const uint32_t MCP_CACHE_TTL_MS = 60000;  // read-only mode changes the tools, and is a setting on the page
 
 // JSON-RPC and MCP error codes.
 static const int RPC_PARSE_ERROR = -32700;

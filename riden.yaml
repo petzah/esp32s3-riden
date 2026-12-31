@@ -97,6 +97,8 @@ logger:
   # Logs go out over the native USB port; the UART is reserved for the PSU.
   hardware_uart: USB_SERIAL_JTAG
   level: DEBUG
+  logs:
+    captive_portal: WARN  # below that it logs the WiFi password entered on the setup page
 
 # No key in the firmware: Home Assistant sets one when the dongle is added (ESPHome
 # integration) and it is stored on the dongle. From then on the API and ESPHome OTA are
@@ -196,8 +198,8 @@ riden_web:
   # Or a login fixed in the firmware (then remove require_password):
   # username: admin
   # password: !secret web_password
-  # MCP server for AI assistants at http://riden-xxxxxx.local/mcp (docs/api.md). The REST
-  # API for other integrations (/api/v1/) is always on. Both need the login too.
+  # MCP server for AI assistants at http://riden-xxxxxx.local/mcp (docs/api.md). These are defaults: the
+  # Dongle tab changes them, and turns MCP or the REST API (/api/v1/) off. Both need the login too.
   mcp:
     read_only: false       # true: only the reading tools (status, presets, history)
     # max_voltage: 24V     # refuse setpoints above these, below the PSU's own rating

@@ -952,6 +952,48 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     c.check(status == 200 and len(r["result"]["tools"]) == 8, "also at /psu/mcp")
     status, _, _ = mcp("tools/list", headers={"Origin": "http://evil.example", "Host": "evil.example"})
     c.check(status == 403, "MCP from a foreign web page: 403")
+
+    print("REST API and MCP switches (web):")
+
+    async def switch(query):
+        status, _, raw = http("POST", "/api/set?" + query)
+        await asyncio.sleep(0.4)
+        return status, json.loads(raw).get("error", ""), state()["services"]
+
+    status, _, sv = await switch("mcp_read_only=1&mcp_max_voltage=12.5&mcp_max_current=")
+    c.check(status == 200 and sv["mcp"] == {"enabled": True, "read_only": True, "max_voltage": 12.5, "max_current": None},
+            f"MCP read only, at most 12.5 V, no current limit ({sv['mcp']})")
+    _, _, r = mcp("tools/list")
+    c.check([t["name"] for t in r["result"]["tools"]] == ["get_status", "list_presets", "get_history"], "only the reading tools are left")
+    c.check("error" in mcp("tools/call", {"name": "set_output", "arguments": {"voltage": 1}})[2], "set_output is refused")
+    await switch("mcp_read_only=0")
+    err, text, _ = tool("set_output", {"voltage": 13})
+    c.check(err and "12.5 V" in text, "13 V refused with the new limit")
+    status, error, _ = await switch("mcp_max_voltage=0")
+    c.check(status == 400 and "empty for no limit" in error, "a limit of 0: 400")
+    status, _, sv = await switch("mcp=0")
+    c.check(sv["mcp"]["enabled"] is False and http("POST", "/mcp", body={})[0] == 404, "MCP off: /mcp answers 404")
+    c.check(api("GET", "status")[0] == 200 and api("GET", "info")[1]["mcp"]["enabled"] is False, "the REST API still works and says so")
+    status, _, sv = await switch("rest_api=0")
+    codes = [http("GET", p)[0] for p in ("/api/v1/", "/api/v1/status", "/psu/api/v1/info")] + [http("POST", "/api/v1/output", body={"enabled": False})[0]]
+    c.check(sv["rest_api"] is False and codes == [404] * 4, f"REST API off: 404 ({codes})")
+    c.check(http("GET", "/api/info")[0] == 200 and "error" in json.loads(http("GET", "/api/v1/certificate")[2]),
+            "the page keeps its own info and the certificate link")
+    c.check(b"turned off both" in http("GET", "/llms.txt")[2], "llms.txt tells agents that both are off")
+    http("POST", "/api/reboot")
+    await asyncio.sleep(1.5)
+    restart_device()
+    await asyncio.sleep(1.5)
+    sv = state()["services"]
+    c.check(sv == {"rest_api": False, "mcp": {"enabled": False, "read_only": False, "max_voltage": 12.5, "max_current": None}},
+            f"all of it is kept over a restart ({sv})")
+    _, _, sv = await switch("rest_api=1&mcp=1&mcp_max_voltage=24&mcp_max_current=5")
+    c.check(sv["rest_api"] and sv["mcp"]["enabled"] and api("GET", "status")[0] == 200 and mcp("tools/list")[0] == 200, "both on again")
+    http("POST", "/api/set?remote=1")
+    for _ in range(40):
+        if state()["online"]:
+            break
+        await asyncio.sleep(0.25)
     err, text, _ = tool("set_remote_control", {"enabled": False})
     c.check(not err, "set_remote_control false (keypad released)")
     await asyncio.sleep(1.5)
@@ -1199,7 +1241,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
         await asyncio.sleep(0.25)
 
     print("Factory reset (web):")
-    http("POST", "/api/set?ha_report=10&released_check=60")
+    http("POST", "/api/set?ha_report=10&released_check=60&rest_api=0&mcp=0")
     http("POST", "/api/link?interval=500")
     http("POST", "/api/wifi?ap_password=bench-psu-42")
     LOGIN["value"] = login("bench-psu-42")  # the login is on from now, until the reset
@@ -1232,6 +1274,7 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     await asyncio.sleep(1.5)
     now = stored()
     c.check(now[0] != 10 and now[1] == 0 and now[2] != 500 and now[3] is False, f"back to the defaults {now}")
+    c.check(state()["services"]["rest_api"] and state()["services"]["mcp"]["enabled"], "REST API and MCP are on again")
     http("POST", "/api/set?remote=1")
     for _ in range(40):
         if state()["online"] and not state()["paused"]:

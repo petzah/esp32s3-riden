@@ -32,6 +32,12 @@
 #include <esp_heap_caps.h>
 #include <esp_http_server.h>
 #include <esp_system.h>
+#ifdef USE_WIFI
+#include <esp_event.h>
+#include <esp_netif.h>
+#include <esp_wifi.h>
+#include <lwip/inet.h>
+#endif
 
 #include "esphome/components/web_server_base/web_server_base.h"
 #ifdef USE_CAPTIVE_PORTAL
@@ -92,6 +98,8 @@ void RidenWeb::dongle_info_(DongleInfo &info) {
     info.led = status_led_name(this->get_status_led());
   info.led_swapped = this->led_swapped_;
   info.http = this->http_on_;
+  info.rest_api = this->rest_api_;
+  info.mcp = this->mcp_available_ ? &this->mcp_ : nullptr;
 #ifdef USE_RIDEN_WEB_HTTPS
   info.https_available = true;
   info.https_running = this->https_.running();
@@ -143,6 +151,23 @@ void RidenWeb::dongle_info_(DongleInfo &info) {
         break;
       }
     }
+#ifdef USE_ESP32
+    {
+      LockGuard guard(this->ip_mutex_);
+      info.static_ip = this->static_ip_.on(info.ssid);
+      info.ip_trial_s = this->static_ip_.trial_left_s(millis());
+    }
+    esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    esp_netif_ip_info_t ip{};
+    if (netif != nullptr && esp_netif_get_ip_info(netif, &ip) == ESP_OK) {
+      info.network = {ntohl(ip.ip.addr), ntohl(ip.netmask.addr), ntohl(ip.gw.addr)};
+      esp_netif_dns_info_t dns{};
+      if (esp_netif_get_dns_info(netif, ESP_NETIF_DNS_MAIN, &dns) == ESP_OK && dns.ip.type == ESP_IPADDR_TYPE_V4)
+        info.network.dns1 = ntohl(dns.ip.u_addr.ip4.addr);
+      if (esp_netif_get_dns_info(netif, ESP_NETIF_DNS_BACKUP, &dns) == ESP_OK && dns.ip.type == ESP_IPADDR_TYPE_V4)
+        info.network.dns2 = ntohl(dns.ip.u_addr.ip4.addr);
+    }
+#endif
   }
 #endif
 }
@@ -320,12 +345,25 @@ void RidenWeb::handle(const HttpRequest &request, HttpResponse &response) {
                           "hotspot, so the PSU can't be used. Join a network, or set an own password.\"}";
     return;
   }
+#if defined(USE_ESP32) && defined(USE_WIFI)
+  if (this->parent_->is_setup_mode() || wifi::global_wifi_component->is_ap_active()) {
+    // It may have come over the hotspot, which says nothing about the fixed address.
+  } else {
+    LockGuard guard(this->ip_mutex_);
+    if (this->static_ip_.reached())
+      this->ip_save_ = true;
+  }
+#endif
   const bool api_v1 = sub == "/api/v1" || sub.compare(0, 8, "/api/v1/") == 0;
   const bool mcp = sub == "/mcp" || sub == "/mcp/";
   if (api_v1 || mcp) {
-    if (mcp && !this->mcp_.enabled) {
+    // The certificate stays: it is no control of the PSU, and the page offers it.
+    const bool certificate = sub == "/api/v1/certificate" || sub == "/api/v1/certificate/";
+    if (mcp ? !this->mcp_.enabled : !this->rest_api_ && !certificate) {
       response.status = 404;
-      response.body = "{\"ok\":false,\"error\":\"MCP is not enabled on this dongle (riden_web: mcp:)\"}";
+      response.body = !mcp                     ? "{\"ok\":false,\"error\":\"the REST API is turned off on the dongle's page\"}"
+                      : this->mcp_available_ ? "{\"ok\":false,\"error\":\"MCP is turned off on the dongle's page\"}"
+                                             : "{\"ok\":false,\"error\":\"MCP is not enabled on this dongle (riden_web: mcp:)\"}";
       return;
     }
     if (!this->origin_allowed_(request)) {
@@ -340,7 +378,7 @@ void RidenWeb::handle(const HttpRequest &request, HttpResponse &response) {
     }
     if (mcp) {
       this->handle_mcp_(request, response);
-    } else if (sub == "/api/v1/certificate" || sub == "/api/v1/certificate/") {
+    } else if (certificate) {
       this->handle_certificate_(request, response);
     } else {
       this->handle_api_v1_(request, response);
@@ -370,7 +408,7 @@ void RidenWeb::handle_page_(const HttpRequest &request, HttpResponse &response) 
   }
   if (sub == "/llms.txt") {
     response.content_type = "text/plain; charset=utf-8";  // Markdown, but browsers show plain text
-    response.body = render_llms_txt(this->mcp_);
+    response.body = render_llms_txt(this->mcp_, this->rest_api_);
     return;
   }
 
@@ -394,6 +432,10 @@ void RidenWeb::handle_page_(const HttpRequest &request, HttpResponse &response) 
       return;
     }
     response.body = render_state(snap, info, firmware);
+    return;
+  }
+  if (sub == "/api/info") {
+    response.body = v1::render_info(snap, info, this->mcp_);
     return;
   }
   if (sub == "/api/history") {
@@ -506,6 +548,12 @@ void RidenWeb::handle_page_(const HttpRequest &request, HttpResponse &response) 
       if (c.type == Command::SET_HTTP && !c.flag && !request.secure) {
         status = 409;
         error = "open this page over https:// to turn HTTP off";
+      } else if (c.type == Command::SET_IP && c.flag && !info.wifi_connected) {
+        status = 409;
+        error = "join the WiFi network first";
+      } else if (!this->mcp_available_ && c.type >= Command::SET_MCP && c.type <= Command::SET_MCP_CURRENT) {
+        status = 409;
+        error = "this build has no MCP server";
       }
     }
   }
@@ -538,6 +586,125 @@ void RidenWeb::load_http_() {
   if (this->http_pref_.load(&on))
     this->http_on_ = on;
 }
+
+// Stored on the dongle (a factory reset brings the YAML's settings back).
+struct ServiceSettings {
+  uint8_t rest_api;
+  uint8_t mcp;
+  uint8_t mcp_read_only;
+  float mcp_max_voltage;
+  float mcp_max_current;
+};
+
+void RidenWeb::load_services_() {
+  this->services_pref_ = global_preferences->make_preference<ServiceSettings>(fnv1_hash("riden_services_v1"));
+  ServiceSettings stored{};
+  if (!this->services_pref_.load(&stored))
+    return;
+  this->rest_api_ = stored.rest_api != 0;
+  if (this->mcp_available_)
+    this->mcp_ = {stored.mcp != 0, stored.mcp_read_only != 0, stored.mcp_max_voltage, stored.mcp_max_current};
+}
+
+void RidenWeb::save_services_() {
+  ServiceSettings stored{};
+  stored.rest_api = this->rest_api_;
+  stored.mcp = this->mcp_.enabled;
+  stored.mcp_read_only = this->mcp_.read_only;
+  stored.mcp_max_voltage = this->mcp_.max_voltage;
+  stored.mcp_max_current = this->mcp_.max_current;
+  this->services_pref_.save(&stored);
+  global_preferences->sync();
+  ESP_LOGI(TAG, "REST API: %s, MCP: %s%s, at most %.2f V, %.2f A (0: no limit)", ONOFF(this->rest_api_),
+           ONOFF(this->mcp_.enabled), this->mcp_.read_only ? " (read only)" : "", this->mcp_.max_voltage,
+           this->mcp_.max_current);
+}
+
+#ifdef USE_WIFI
+// ESPHome keeps a working connection, whatever has been changed: leave it, once the reply has gone out.
+void RidenWeb::reconnect_wifi_() {
+  this->set_timeout(500, []() {
+    wifi::global_wifi_component->disable();
+    wifi::global_wifi_component->enable();
+  });
+}
+#endif
+
+#if defined(USE_ESP32) && defined(USE_WIFI)
+void RidenWeb::load_ip_() {
+  this->ip_pref_ = global_preferences->make_preference<StoredIp>(fnv1_hash("riden_static_ip_v1"), true);
+  StoredIp stored{};
+  if (this->ip_pref_.load(&stored))
+    this->static_ip_.load(stored);
+}
+
+// ESPHome's own fixed addresses are part of the firmware. This runs after ESP-IDF's handler for the same event,
+// which has just started DHCP.
+void RidenWeb::on_wifi_joined_(void *arg, const char *base, int32_t id, void *data) {
+  auto *self = static_cast<RidenWeb *>(arg);
+  const auto *event = static_cast<wifi_event_sta_connected_t *>(data);
+  const std::string ssid(reinterpret_cast<const char *>(event->ssid), event->ssid_len);
+  IpSettings s;
+  {
+    LockGuard guard(self->ip_mutex_);
+    const IpSettings *wanted = self->static_ip_.joined(ssid);
+    if (wanted == nullptr)
+      return;
+    s = *wanted;
+  }
+  esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+  if (netif == nullptr)
+    return;
+  esp_err_t err = esp_netif_dhcpc_stop(netif);
+  if (err == ESP_OK || err == ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED) {
+    esp_netif_ip_info_t ip{};
+    ip.ip.addr = htonl(s.ip);
+    ip.netmask.addr = htonl(s.netmask);
+    ip.gw.addr = htonl(s.gateway);
+    err = esp_netif_set_ip_info(netif, &ip);
+  }
+  if (err != ESP_OK) {
+    ESP_LOGE(TAG, "Fixed IP address not set: %s", esp_err_to_name(err));
+    esp_netif_dhcpc_start(netif);
+    return;
+  }
+  // After the address, which clears them.
+  esp_netif_dns_info_t dns{};
+  dns.ip.type = ESP_IPADDR_TYPE_V4;
+  dns.ip.u_addr.ip4.addr = htonl(s.dns1 != 0 ? s.dns1 : s.gateway);
+  esp_netif_set_dns_info(netif, ESP_NETIF_DNS_MAIN, &dns);
+  if (s.dns2 != 0) {
+    dns.ip.u_addr.ip4.addr = htonl(s.dns2);
+    esp_netif_set_dns_info(netif, ESP_NETIF_DNS_BACKUP, &dns);
+  }
+  ESP_LOGI(TAG, "Fixed IP address %s", format_ipv4(s.ip).c_str());
+}
+
+void RidenWeb::update_ip_(uint32_t now) {
+  if (!this->ip_events_) {  // WiFi, and with it ESP-IDF's own handler, is set up after us
+    this->ip_events_ = true;
+    esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_CONNECTED, &RidenWeb::on_wifi_joined_, this);
+  }
+  bool save, expired;
+  StoredIp stored;
+  {
+    LockGuard guard(this->ip_mutex_);
+    save = this->ip_save_;
+    this->ip_save_ = false;
+    expired = this->static_ip_.expired(now);
+    stored = this->static_ip_.stored();
+  }
+  if (save) {
+    ESP_LOGI(TAG, "Reached at the new fixed IP address: it stays");
+    this->ip_pref_.save(&stored);
+    global_preferences->sync();
+  }
+  if (expired) {
+    ESP_LOGW(TAG, "Nobody opened the page at the new fixed IP address: back to the settings before");
+    this->reconnect_wifi_();
+  }
+}
+#endif
 
 void RidenWeb::execute_(const Command &command) {
   switch (command.type) {
@@ -611,7 +778,60 @@ void RidenWeb::execute_(const Command &command) {
 #ifdef USE_WIFI
       ESP_LOGI(TAG, "Saving WiFi network '%s' and reconnecting", command.ssid.c_str());
       wifi::global_wifi_component->save_wifi_sta(command.ssid, command.password);
+      // Not without a network: the page is open over the hotspot then, and WiFi tries the new one anyway.
+      if (wifi::global_wifi_component->is_connected())
+        this->reconnect_wifi_();
 #endif
+      break;
+    case Command::SET_IP:
+#if defined(USE_ESP32) && defined(USE_WIFI)
+    {
+      auto *wifi = wifi::global_wifi_component;
+      char ssid[wifi::SSID_BUFFER_SIZE];
+      if (command.flag && !wifi->is_connected())
+        break;
+      StoredIp stored;
+      {
+        LockGuard guard(this->ip_mutex_);
+        if (command.flag) {
+          this->static_ip_.start_trial(command.ip, wifi->wifi_ssid_to(ssid), millis());
+        } else {
+          this->static_ip_.use_dhcp();
+        }
+        stored = this->static_ip_.stored();
+      }
+      if (command.flag) {
+        ESP_LOGI(TAG, "Trying the fixed IP address %s for %" PRIu32 " s", format_ipv4(command.ip.ip).c_str(),
+                 IP_TRIAL_MS / 1000);
+      } else {
+        ESP_LOGI(TAG, "IP address from the network (DHCP)");
+        this->ip_pref_.save(&stored);
+        global_preferences->sync();
+      }
+      if (wifi->is_connected())
+        this->reconnect_wifi_();
+    }
+#endif
+      break;
+    case Command::SET_REST_API:
+      this->rest_api_ = command.flag;
+      this->save_services_();
+      break;
+    case Command::SET_MCP:
+      this->mcp_.enabled = command.flag;
+      this->save_services_();
+      break;
+    case Command::SET_MCP_READ_ONLY:
+      this->mcp_.read_only = command.flag;
+      this->save_services_();
+      break;
+    case Command::SET_MCP_VOLTAGE:
+      this->mcp_.max_voltage = command.limit;
+      this->save_services_();
+      break;
+    case Command::SET_MCP_CURRENT:
+      this->mcp_.max_current = command.limit;
+      this->save_services_();
       break;
     case Command::REBOOT:
       // After the reply has gone out. The PSU keeps its output as it is.
@@ -1086,6 +1306,9 @@ void RidenWeb::loop() {
 #ifdef USE_ESP32
   this->update_http_(now);
 #endif
+#if defined(USE_ESP32) && defined(USE_WIFI)
+  this->update_ip_(now);
+#endif
   if (this->last_firmware_refresh_ == 0 || now - this->last_firmware_refresh_ >= 1000) {
     this->last_firmware_refresh_ = now != 0 ? now : 1;
 #ifdef USE_UPDATE
@@ -1127,7 +1350,7 @@ struct HotspotSettings {
 
 void RidenWeb::on_log_(uint8_t level, const char *message, size_t len) {
   LockGuard guard(this->log_mutex_);
-  this->logs_.push(level, message, len);
+  this->logs_.push(level, message, len, this->log_secret_);
 }
 
 // Stored on the dongle (erased by a factory reset). The password itself is in HotspotSettings.
@@ -1269,6 +1492,10 @@ void RidenWeb::load_hotspot_() {
   } else {
     ESP_LOGI(TAG, "Hotspot: public setup password %s (no PSU access while it is up)", riden::SETUP_HOTSPOT_PASSWORD);
   }
+  // ESPHome logs it when the hotspot opens. Set before the log listener, so without the lock.
+  const std::string password(ap.get_password().c_str(), ap.get_password().size());
+  if (!riden::hotspot_password_public(password.c_str(), password.size()))
+    this->log_secret_ = password;
 #endif
 }
 
@@ -1484,6 +1711,7 @@ void RidenWeb::setup() {
   this->init_hardware_();
   this->init_temperature_();
   this->load_led_();
+  this->load_services_();
   this->init_history_();
 #ifdef USE_RIDEN_WEB_UPLOAD
   this->init_upload_();
@@ -1530,6 +1758,9 @@ void RidenWeb::setup() {
                      this->vendor_authority_);
 #endif
   this->load_http_();
+#ifdef USE_WIFI
+  this->load_ip_();
+#endif
 }
 
 // Called from loop(): the network stack is up by then (WiFi sets up after us).
@@ -1572,6 +1803,7 @@ void RidenWeb::setup() {
   this->init_hardware_();
   this->init_temperature_();
   this->load_led_();
+  this->load_services_();
   this->init_history_();
 #ifdef USE_RIDEN_WEB_UPLOAD
   this->init_upload_();

@@ -94,7 +94,7 @@ riden_web:
   firmware_upload: true  # "Install from file" in the Dongle tab; default: see the note below
   # port: 8080           # host (Linux) test builds only; on ESP32 the page uses the web server (port 80)
   https: true            # default; also serve port 443. false saves RAM and about 65 KB of flash
-  mcp:                   # MCP server at <path>/mcp; leave out to switch it off
+  mcp:                   # MCP server at <path>/mcp; leave out for a build without it. Defaults, changed in the Dongle tab
     read_only: false     # true: only the reading tools
     max_voltage: 24V     # optional caps for AI control
     max_current: 3A
