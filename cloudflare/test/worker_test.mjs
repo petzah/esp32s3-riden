@@ -38,17 +38,20 @@ async function outbound(request) {
 
 const serve = process.argv[2] === "serve";
 const mf = new Miniflare(convertV4MiniflareOptions({
-  modules: ["index.js", "stats.js"].map((path) => ({ type: "ESModule", path, contents: readFileSync(`/src/cloudflare/src/${path}`, "utf8") })),
-  compatibilityDate: "2026-12-01", d1Databases: ["DB"], bindings: { STATS_PASSWORD: "test-password" },
+  modules: ["index.js", "stats.js"].map((path) => ({ type: "ESModule", path, // The limit's minute lasts 5 seconds here.
+    contents: readFileSync(`/src/cloudflare/src/${path}`, "utf8").replace("60_000", "5_000") })),
+  compatibilityDate: "2026-12-01", d1Databases: ["DB"], durableObjects: { COUNT_LIMIT: { className: "CountLimit", useSQLite: true } }, bindings: { STATS_PASSWORD: "test-password" },
   outboundService: outbound, host: serve ? "0.0.0.0" : "127.0.0.1", port: serve ? 8787 : 0,
 }));
 const db = await mf.getD1Database("DB");
 const sql = readFileSync("/src/cloudflare/migrations/0001_init.sql", "utf8").replace(/--.*$/gm, "");
 for (const statement of sql.split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(statement).run();
 const base = (await mf.ready).origin;
-// Like the dongle, without asking for compression.
+// Like the dongle, without asking for compression. Each request comes from another address, unless `headers` say so.
+let address = 0;
 const get = (path, { headers, ...options } = {}) =>
-  fetch(path.startsWith("http") ? path : base + path, { redirect: "manual", headers: { "accept-encoding": "identity", ...headers }, ...options });
+  fetch(path.startsWith("http") ? path : base + path, {
+    redirect: "manual", headers: { "accept-encoding": "identity", "cf-connecting-ip": `10.0.${++address >> 8}.${address & 255}`, ...headers }, ...options });
 const rows = async (query, ...values) => (await db.prepare(query).bind(...values).all()).results;
 // Counting happens after the answer.
 async function until(what, test) {
@@ -126,6 +129,30 @@ if (serve) {
   check((await size()) === rowsBefore, "junk adds no further rows");
   r = await get(junk(1));
   check(!(await r.json()).builds[0].ota.path.includes("<"), "junk is encoded in the image's address");
+
+  console.log("Limit per address");
+  const counted = async () => (await rows("SELECT SUM(count) n FROM requests"))[0].n;
+  const pause = (seconds) => new Promise((x) => setTimeout(x, seconds * 1000));
+  await pause(5.2); // the next request starts a new "minute"
+  for (const [what, from, expected] of [
+    ["12 from one IPv4 address: 5 counted", () => "203.0.113.7", 5],
+    ["3 from another one: all counted", () => "203.0.113.8", 3],
+    ["12 from one IPv6 network, in different spellings: 5 counted", (i) => [`2001:db8:0:7::${i + 1}`, `2001:0db8:0000:0007:1:2:3:${i}`, `2001:DB8::7:0:0:${i}:1`][i % 3], 5],
+    ["3 from the network next to it: all counted", (i) => `2001:db8:0:8::${i + 1}`, 3],
+    ["a minute later, 12 from the first address: 5 counted again", () => "203.0.113.7", 5],
+  ]) {
+    if (what.startsWith("a minute later")) await pause(5.2);
+    const start = await counted();
+    let answers = 0;
+    for (let i = 0; i < (expected === 5 ? 12 : 3); i++) {
+      const a = await get(`/v1/manifest?${FULL}`, { headers: { "cf-connecting-ip": from(i) } });
+      answers += a.status === 200 && (await a.json()).version === "2.8.0";
+    }
+    await until(counted, (n) => n >= start + expected);
+    await pause(0.3);
+    check((await counted()) - start === expected, what, `(${(await counted()) - start})`);
+    check(answers === (expected === 5 ? 12 : 3), "  and all answered", `(${answers})`);
+  }
 
   console.log("GitHub down, new release");
   await clearCache();

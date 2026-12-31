@@ -213,7 +213,8 @@ A download of an update sends the version, the board and the PSU model. **Never 
 the dongle, your network, readings or settings of the PSU, or any ID.
 
 Only daily totals are stored, no single requests and no IP addresses. The server runs at Cloudflare, which sees your IP
-address while it answers, as GitHub does when the dongle asks there. Its program is in
+address while it answers, as GitHub does when the dongle asks there. Against false counts, it counts at most 5 requests a minute
+from one address. For that, it keeps the address in memory for a minute; it is never stored. Its program is in
 [`cloudflare/`](../cloudflare/README.md). With automatic checks off, nothing of this is sent.
 
 ### Install from a file

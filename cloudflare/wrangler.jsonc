@@ -8,6 +8,10 @@
   "preview_urls": false,
   // No request logs: they would hold IP addresses.
   "observability": { "enabled": false },
+  // Limits what is counted per IP address (class CountLimit). Cloudflare's simpler "ratelimits" binding is only approximate:
+  // tested, it let a burst of 30 requests through with a limit of 5.
+  "durable_objects": { "bindings": [{ "name": "COUNT_LIMIT", "class_name": "CountLimit" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CountLimit"] }],
   "d1_databases": [
     // database_id: printed by "wrangler d1 create riden-updates" (not a secret).
     { "binding": "DB", "database_name": "riden-updates", "database_id": "043b7528-19ca-4e06-b9bd-4fe70c71ea00" }

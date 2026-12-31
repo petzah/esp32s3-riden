@@ -14,6 +14,8 @@ here for a new release: publishing it on GitHub is enough, and it is offered wit
 
 - **Stored:** daily totals ([`migrations/0001_init.sql`](migrations/0001_init.sql)), in Cloudflare's D1 database. No single
   requests, no IP addresses, and request logs are switched off. Values the server doesn't know are counted as `other`.
+- **Limit:** at most 5 requests a minute from one IP address (IPv6: one /64 network) are counted, so nobody can simply flood
+  the statistics. Requests above it are answered as usual. Someone determined can still fake numbers: they are estimates.
 - **If it fails**, dongles ask GitHub directly. They only install images signed with the project's key, so this server
   can't give them anything else.
 - **Estimate of active dongles:** each one asks about four times a day; there is no ID to count them by.
@@ -27,7 +29,9 @@ here for a new release: publishing it on GitHub is enough, and it is offered wit
 ## Installing it
 
 Needs the domain at Cloudflare and an API token with *Workers Scripts: Edit*, *D1: Edit* and *Account Settings: Read*, and for
-the domain *Workers Routes: Edit* and *Zone: Read*. The DNS record is made by the first `deploy`. With `wrangler` in Docker, from this directory:
+the domain *Workers Routes: Edit* and *Zone: Read*. The DNS record is made by the first `deploy`.
+Open *Workers & Pages* in the dashboard once: the account needs a `workers.dev` name for the limit's counter (the server itself
+isn't reachable there). With `wrangler` in Docker, from this directory:
 
 1. `wrangler d1 create riden-updates`, and put the `database_id` it prints into `wrangler.jsonc`.
 2. `wrangler d1 migrations apply riden-updates --remote`

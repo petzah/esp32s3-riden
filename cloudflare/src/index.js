@@ -7,12 +7,15 @@
 //
 // If this server fails, dongles ask GitHub directly. They only install images signed with the project's key.
 
+import { DurableObject } from "cloudflare:workers";
+
 import { statsPage } from "./stats.js";
 
 const REPO = "https://github.com/petzah/esp32s3-riden";
 const DEFAULT_BOARD = "supermini-s3"; // its manifest is manifest.json
 const BOARDS = [DEFAULT_BOARD, "mini-s3", "xiao-s3", "xiao-c6", "xiao-c5", "supermini-c3", "supermini-c6"];
 const MODELS = ["RD6006", "RD6006P", "RK6006", "RD6012", "RD6012P", "RD6018", "RD6018P", "RD6024", "RD6030", "unknown"];
+const COUNTED_PER_MINUTE = 5; // from one address, so nobody can simply flood the statistics
 const REASONS = ["start", "timer", "button", "retry"];
 // Extras: the values that are counted, and what they are counted per.
 const EXTRAS = {
@@ -54,8 +57,31 @@ async function latestManifest(board, origin, env, ctx) {
   return manifest;
 }
 
-// Adds one to the totals. Never delays or fails the answer to the dongle.
-async function count(env, kind, { board, to, why }, query) {
+// Where a request comes from, for the limit only: the IPv4 address, or the IPv6 network (/64: one connection has all of it).
+function network(request) {
+  const ip = request.headers.get("cf-connecting-ip") ?? "";
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.split("::").map((part) => part.split(":").filter(Boolean));
+  const groups = tail ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail] : head;
+  return groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(":");
+}
+
+// One object for all requests, so the limit is exact. The addresses are only in its memory, never stored: the timer
+// forgets them after a minute, and while it runs, Cloudflare keeps the object in memory.
+export class CountLimit extends DurableObject {
+  #seen = new Map();
+
+  allow(address) {
+    if (this.#seen.size === 0) setTimeout(() => this.#seen.clear(), 60_000);
+    const requests = (this.#seen.get(address) ?? 0) + 1;
+    this.#seen.set(address, requests);
+    return requests <= COUNTED_PER_MINUTE;
+  }
+}
+
+// Adds one to the totals. Never delays or fails the answer to the dongle. Above the limit nothing is counted.
+async function count(request, env, kind, { board, to, why }, query) {
+  if (!(await env.COUNT_LIMIT.getByName("all").allow(network(request)))) return;
   const releases = await env.DB.prepare("SELECT version FROM releases").all();
   const versions = releases.results.map((r) => r.version);
   const labels = { board, model: known(MODELS, query.get("model")), from: known([...versions, to], query.get("from")) };
@@ -92,7 +118,7 @@ async function handleManifest(request, url, env, ctx) {
     build.ota.path = `${url.origin}/v1/firmware/${path}?${passed}`;
   }
   if (request.method === "GET")
-    ctx.waitUntil(count(env, "check", { board, to: manifest.version, why: known(REASONS, query.get("why")) }, query).catch(() => {}));
+    ctx.waitUntil(count(request, env, "check", { board, to: manifest.version, why: known(REASONS, query.get("why")) }, query).catch(() => {}));
   // A string body, so the answer has a Content-Length: the dongle needs it.
   return new Response(JSON.stringify(manifest), {
     headers: { "content-type": "application/json", "cache-control": "no-store, no-transform" },
@@ -113,7 +139,7 @@ async function handleFirmware(request, url, [, version, board], env, ctx) {
   if (!answer.ok || !size) return plain(502, "GitHub didn't send the file");
   const headers = { "content-type": "application/octet-stream", "cache-control": "no-store, no-transform" };
   if (request.method === "HEAD") return new Response(null, { headers: { ...headers, "content-length": String(size) } });
-  ctx.waitUntil(count(env, "download", { board, to: version, why: "" }, url.searchParams).catch(() => {}));
+  ctx.waitUntil(count(request, env, "download", { board, to: version, why: "" }, url.searchParams).catch(() => {}));
   // Keeps the Content-Length, which the dongle needs.
   const { readable, writable } = new FixedLengthStream(size);
   ctx.waitUntil(answer.body.pipeTo(writable).catch(() => {}));
