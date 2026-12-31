@@ -1,6 +1,6 @@
 # Configuration
 
-[README](../README.md) · [Hardware](hardware.md) · [Setup](setup.md) · [Using it](usage.md) · [Configuration](configuration.md) · [REST API and MCP](api.md) · [Development](development.md)
+[README](../README.md) · [Hardware](hardware.md) · [Setup](setup.md) · [Updates](updates.md) · [Using it](usage.md) · [Configuration](configuration.md) · [REST API and MCP](api.md) · [Development](development.md)
 
 Building your own image and the YAML options of the `riden` and `riden_web` components.
 
@@ -34,12 +34,13 @@ in this repository (see [Building](development.md#building)); the images end up 
 To build and flash from your computer:
 
 ```bash
-pip install esphome
+pip install esphome==2026.11.2         # the version the releases use
 esphome run riden-supermini-s3.yaml   # your board's file; first time with the board on USB
 ```
 
-The board files only change the chip, the pins, the board name and the release manifest; every
-other setting comes from `riden.yaml`.
+The board files only hold what differs between the boards: the chip, the pins, the board name, the release
+manifest, and where needed the status LED, the WiFi transmit power, the antenna switch and the temperature
+sensor. Every other setting comes from `riden.yaml`.
 
 ## The riden component
 
@@ -48,7 +49,7 @@ riden:
   id: psu
   uart_id: uart_psu
   address: 1                 # Modbus address set in the PSU menu
-  update_interval: 250ms     # how often the PSU is polled (default; the web UI can change it)
+  update_interval: 250ms     # how often the PSU is polled (as in riden.yaml; 1s if left out; the web UI can change it)
   ha_reporting: 1min         # default HA Reporting: off, 1s, 10s, 1min, 10min, 1h, 24h
   remote_control_on_boot: false  # false: keypad released after boot; true: poll at once
                              # (an OTA update keeps the mode it found)
@@ -86,9 +87,10 @@ riden_web:
   board: ESP32-S3 Super Mini  # optional: board name in the Dongle tab and the API; set from board_name
   rgb_led: true          # the board has a colour status LED: offers to swap its red and green in the Dongle tab
   update_id: firmware_update  # optional: the update entity behind the Dongle tab's update button
-  update_server:         # optional: ask this server for new releases, and GitHub if it fails (setup.md#updates)
+  update_server:         # optional: ask this server for new releases, and GitHub if it fails (updates.md)
     url: https://riden.znik.uk  # "": only GitHub; set from update_server
     board: supermini-s3  # the board's name in the releases; set from release_board
+  temperature_id: dongle_temperature  # optional: a temperature sensor on the dongle's board, see temperature-sensor.yaml
   firmware_upload: true  # "Install from file" in the Dongle tab; default: see the note below
   # port: 8080           # host (Linux) test builds only; on ESP32 the page uses the web server (port 80)
   https: true            # default; also serve port 443. false saves RAM and about 65 KB of flash
@@ -96,6 +98,15 @@ riden_web:
     read_only: false     # true: only the reading tools
     max_voltage: 24V     # optional caps for AI control
     max_current: 3A
+
+text_sensor:
+  - platform: riden_web  # each one optional
+    board:
+      name: Dongle Board   # `board` from above
+    chip:
+      name: Dongle Chip    # type, package and revision, read from the chip
+    flash:
+      name: Dongle Flash   # size and maker
 ```
 
 Notes:
@@ -112,15 +123,17 @@ Notes:
 - Control requests have to be `POST` requests, and ESPHome rejects requests coming
   from other websites. So a random web page you open can't switch your PSU on.
 - Firmware updates must be **signed** with the project's key (see
-  [Updates](setup.md#updates)), however they arrive.
+  [Updates](updates.md)), however they arrive.
 - `update_server` gets the version, board, PSU model and a few technical states with each check
-  ([the list](setup.md#what-an-update-check-sends)). The owner can turn the automatic checks off on the page. `riden_web` makes these
+  ([the list](updates.md#what-an-update-check-sends)). The owner can turn the automatic checks off on the page. `riden_web` makes these
   checks itself, at the `update_interval` of the update entity (`platform: http_request`).
-- `firmware_upload` lets the page install a [firmware file](setup.md#install-from-a-file). By default it
+- `firmware_upload` lets the page install a [firmware file](updates.md#install-from-a-file). By default it
   is on if updates must be signed (`signed_ota_verification`, as in `riden.yaml`) or `username`/`password` is set,
   and off otherwise, because then anyone on your network could install any firmware. It needs `ota:`.
-- ESPHome's own HTTP firmware upload (`/update`), which the captive portal brings along, is switched off (`riden_web` sets ESPHome's
-  `USE_WEBSERVER_OTA_DISABLED` flag when `web_server` isn't used).
+- ESPHome's own HTTP firmware upload (`/update`), which the captive portal brings along, only answers while the dongle's
+  hotspot is up, also in setup mode (`riden_web` sets ESPHome's `USE_WEBSERVER_OTA_DISABLED` flag when `web_server` isn't used). With
+  `signed_ota_verification`, as in `riden.yaml`, it only installs images signed with the project's key. In a build without that,
+  anyone who knows the hotspot's password can install any firmware over it.
 - The page is also always available at `/psu/`. While the dongle's hotspot with the
   public password `ridenpsu` is up (setup mode), ESPHome's WiFi setup page takes over `/`
   (phones need that for the sign-in popup). The page at `/psu/` then shows only the WiFi and

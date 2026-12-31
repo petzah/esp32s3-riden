@@ -1,15 +1,15 @@
 # Hardware
 
-[README](../README.md) · [Hardware](hardware.md) · [Setup](setup.md) · [Using it](usage.md) · [Configuration](configuration.md) · [REST API and MCP](api.md) · [Development](development.md)
+[README](../README.md) · [Hardware](hardware.md) · [Setup](setup.md) · [Updates](updates.md) · [Using it](usage.md) · [Configuration](configuration.md) · [REST API and MCP](api.md) · [Development](development.md)
 
-Parts, wiring and the PSU menu settings.
+Parts, wiring, PSU models and the PSU menu settings.
 
 ## What you need
 
 - ESP32-S3 Super Mini (4 MB flash), or another supported board: an ESP32-C3 or ESP32-C6
   Super Mini (wired the same way), a Seeed XIAO on the XIAO carrier, or the ESP32-S3-MINI
   board (see [Boards](#boards))
-- a 4–5 pin 2.54 mm header/socket to match the PSU's dongle connector, plus wires; or the
+- a 2×4 pin 2.54 mm header to match the PSU's dongle connector, plus wires; or the
   [Super Mini carrier](../hardware/README.md#super-mini-carrier), a small PCB that plugs into it (KiCad and JLCPCB files)
 - a multimeter
 
@@ -22,27 +22,33 @@ connects to it directly. No level shifter is needed.
 |---|---|
 | 5V | 5V |
 | GND | GND |
-| TX (PSU → dongle) | GPIO44 (`RX` on the silkscreen) |
-| RX (dongle → PSU) | GPIO43 (`TX` on the silkscreen) |
-| EN | **not connected** |
+| RX (PSU → dongle) | RX (GPIO44) |
+| TX (dongle → PSU) | TX (GPIO43) |
+| EN, 3V3, NC | **not connected** |
+
+RX and TX are named as on the original dongle and on the [carriers](../hardware/README.md), as the dongle sees them:
+connect RX to RX and TX to TX. (Firmware documents up to 2.8.0 named them the other way round, as the PSU sees them. The
+wiring is the same.)
 
 > **Warning:** the PSU's 5 V goes to the Super Mini's **5V** pin, **never** to its
 > **3V3** pin. 5 V on 3V3 destroys the ESP32-S3. The Super Mini makes its own 3.3 V
 > from the 5V pin.
 
-**Identify the pins before you power anything.** The pin order is not
-documented reliably, so check it on your own original dongle. Use continuity
-mode to trace each header pin to the ESP module on the dongle:
+The connector has 2 rows of 4 pins. [The dongle connector](../hardware/README.md#the-dongle-connector) shows where each one is;
+this was confirmed on an RD6030.
 
-- the pin connected to the module's **TXD** is the PSU's **RX** line → GPIO43
-- the pin connected to the module's **RXD** is the PSU's **TX** line → GPIO44
+**Check the pins before you power anything**, on your own original dongle. Use continuity mode to trace each
+header pin to the ESP module on it:
+
+- the pin connected to the module's **RXD** is **RX** → GPIO44
+- the pin connected to the module's **TXD** is **TX** → GPIO43
 - **GND** connects to the module's GND and the shield can
 - **5V**: find it by measuring, not by tracing. With the original dongle removed
   and the PSU switched on, carefully measure each socket pin against GND: the
   **5V** pin reads about 5 V. Wire it to the Super Mini's **5V** pin only. A pin
-  that reads about 3.3 V is a signal line (or, on some dongles, a 3.3 V supply
-  pin): never wire it to the Super Mini's 5V or 3V3 pin.
-- the remaining pin goes to the module's **EN**; leave it unconnected. People
+  that reads about 3.3 V is a signal line or a 3.3 V supply
+  pin: never wire it to the Super Mini's 5V or 3V3 pin.
+- the module's **EN** goes to another pin; leave it unconnected. People
   in the EEVblog thread who left EN connected to their reflashed modules got no
   communication with the PSU at all.
 
@@ -70,6 +76,18 @@ board works at full power and needs it, change `output_power` under `wifi:` in i
 
 A dongle that can't connect can't update itself over WiFi either: flash the new version over USB. That keeps its
 settings, as long as the flash isn't erased.
+
+## PSU models
+
+One firmware covers the whole RD60xx family ([which are tested](../README.md#supported-models)). The dongle reads the model
+from the PSU and adapts the scaling, the web UI's limits and decimals, and the Home Assistant number ranges and steps.
+
+- Home Assistant reads number ranges when it connects. When a dongle meets a new
+  model for the first time, HA shows that model's ranges after the dongle's next
+  restart; the dongle remembers the model from then on.
+- If your model shows up wrong, the web UI's Dongle → Status shows its model id.
+  Please report it.
+- The UniSoft alternative firmware (available for some models) has not been tried.
 
 ## Status LED
 

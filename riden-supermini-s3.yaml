@@ -1,9 +1,9 @@
 # Riden RD60xx dongle on an ESP32-S3 Super Mini. Everything comes from riden.yaml, whose
-# defaults (chip, pins, release manifest) are this board's.
+# defaults (chip, pins, release manifest) are this board's; only the WiFi transmit power differs.
 #
 # Wiring (PSU dongle header -> ESP32-S3 Super Mini):
 #   5V  -> 5V      GND -> GND
-#   TX  -> GPIO44 (RX)      RX -> GPIO43 (TX)      EN -> not connected
+#   RX  -> GPIO44 (RX)      TX -> GPIO43 (TX)      EN -> not connected
 #   status LED: the board's WS2812 RGB LED on GPIO48
 
 substitutions:

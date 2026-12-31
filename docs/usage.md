@@ -1,6 +1,6 @@
 # Using the dongle
 
-[README](../README.md) · [Hardware](hardware.md) · [Setup](setup.md) · [Using it](usage.md) · [Configuration](configuration.md) · [REST API and MCP](api.md) · [Development](development.md)
+[README](../README.md) · [Hardware](hardware.md) · [Setup](setup.md) · [Updates](updates.md) · [Using it](usage.md) · [Configuration](configuration.md) · [REST API and MCP](api.md) · [Development](development.md)
 
 Home Assistant entities, the front-panel keypad, polling and reporting, and the web interface.
 
@@ -12,7 +12,10 @@ Home Assistant entities, the front-panel keypad, polling and reporting, and the 
 | Controls | Voltage setpoint, current setpoint, OVP limit, OCP limit, backlight (0–5), output on/off, buzzer, output on power-up, boot logo, confirm preset recall, keep output on at recall, preset M0–M9 recall (M0 is the manual setting, active after the PSU is turned on), sync clock, remote control (keypad lock), HA reporting interval, released check interval |
 | Status | Status (`Off`/`CV`/`CC`/`OVP`/`OCP`/`Disconnected`/`Front panel`/`Setup mode`), constant current, OVP/OCP tripped, keypad locked, battery mode, PSU connected |
 | Diagnostics | Model, firmware version and serial number of the PSU; dongle board, chip and flash, WiFi signal, IP |
-| Dongle | Firmware (update entity: installs new releases), Update Check (*Problem*: the dongle can't look for new releases, see [Updates](setup.md#updates)), Restart (button), Dongle Temperature (only on boards with the sensor: ESP32-S3-MINI board, XIAO carrier v1.2) |
+| Dongle | Firmware (update entity: installs new releases), Update Check (*Problem*: the dongle can't look for new releases, see [Updates](updates.md)), Restart (button), Dongle Temperature (only on boards with the sensor: ESP32-S3-MINI board, XIAO carrier v1.2) |
+
+These are disabled in Home Assistant until you enable them (device page → the entity → settings): Probe Temperature,
+Battery Voltage, Battery Mode, Output On Power-Up, Boot Logo, Confirm Preset Recall and Keep Output On At Recall.
 
 **Dongle Board** names the board the firmware was built for, for example `ESP32-S3 Super Mini` or
 `XIAO ESP32C6`. It is part of the firmware, not detected: an ESP32-S3-MINI board that runs the Super
@@ -57,7 +60,8 @@ failure on, **Take over and Lock keypad** is greyed out.
 In **setup mode** (the dongle has no password yet, or no network and runs its setup hotspot, see
 [Hotspot](setup.md#hotspot)) the keypad is released too, and the PSU is checked once a
 minute whatever Released Check says (every 5 s after a failed check). Status reads `Setup mode`. Remote control can't be
-turned on until the network is back; then it returns to the mode from before.
+turned on until setup mode ends: when the network is back (it then returns to the mode from before), or once a
+new dongle has a password.
 
 ## Polling speed and Home Assistant reporting
 
@@ -89,7 +93,7 @@ unavailable in Home Assistant, while the web UI keeps updating at full speed.
 
 Open `http://riden-xxxxxx.local/` (the last 6 hex digits of the dongle's MAC address,
 also in the setup hotspot's name), or the dongle's IP address. The page lives in the
-firmware (about 22 KB gzipped) and loads nothing from the internet. A setpoint
+firmware (about 25 KB gzipped) and loads nothing from the internet. A setpoint
 or preset row blinks red twice when the dongle has accepted the change. It has five tabs:
 
 | Tab | What you can do |
@@ -97,7 +101,7 @@ or preset row blinks red twice when the dongle has accepted the change. It has f
 | Control | Live V / A / W readouts, CV/CC/OVP/OCP badge, output on/off, voltage/current setpoints, OVP/OCP limits, input voltage, internal and probe temperature, Ah/Wh, keypad release, and live charts of V/A, power, input voltage, energy, charge and temperature (1 min – 24 h, kept in the browser, refreshed at the poll rate; hover or tap for the values at any moment) |
 | Presets | Edit the stored presets M1–M9 (V, I, OVP, OCP) and recall them; also shows and recalls M0, the manual setting made on the PSU's keypad, which it goes back to when it is turned on. A voltage or current set over WiFi applies at once but isn't stored in M0. A preset recalled on the keypad is recognised by its voltage and current when the dongle takes over; if several presets have the same ones, none is marked as active |
 | Settings | All the PSU menu options: key beep, output on at power-up, confirm preset recall, keep output on at recall, boot logo, backlight, language, plus syncing the clock |
-| Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval and pairing status, PSU check while released, **firmware update** (latest release, one-click install with progress, or install from a file on your computer), request statistics and PSU response time, model/firmware/serial, dongle hardware (board, chip, flash), MAC address, uptime, WiFi signal, memory (free, lowest since the start, largest free block), the password (login and hotspot), Home Assistant pairing, status LED (swap red and green) |
+| Dongle | WiFi network (status, change network), Modbus address, baud rate and poll interval (changed at runtime and stored on the dongle, so a PSU-side change doesn't need a reflash), Home Assistant reporting interval and pairing status, PSU check while released, **firmware update** (latest release, one-click install with progress, or install from a file on your computer; looking for updates automatically on or off), secure connection (certificate for HTTPS, allow HTTP), request statistics and PSU response time, model/firmware/serial, dongle hardware (board, chip, flash), MAC address, uptime, WiFi signal, memory (free, lowest since the start, largest free block), the password (login and hotspot), Home Assistant pairing, status LED (swap red and green) |
 | Debug | The dongle's live log (as on its USB serial port), with Pause and Clear, and the **Reboot dongle** and **Factory reset** buttons |
 
 Home Assistant and the web page work side by side. A setting changed in either

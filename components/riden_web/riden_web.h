@@ -74,12 +74,14 @@ struct HttpResponse {
 //                           take_ok, take_out, backlight, language, recall, sync_clock,
 //                           led_swap (1 = the status LED has red and green the other way round),
 //                           http (0 = HTTPS only, asked for over HTTPS; the hotspot keeps HTTP),
+//                           auto_check (1 = look for new releases by itself),
 //                           remote (0 = pause polling so the PSU keypad unlocks, 1 = resume)
 //   POST <path>/api/preset  n, v, i, ovp, ocp
 //   POST <path>/api/link    address, baud | reset=1
 //   POST <path>/api/wifi    ssid, password | ap_password (own password) | ap_password_reset=1
 //   POST <path>/api/ha-pairing  lets Home Assistant pair for the next 10 minutes
 //   POST <path>/api/firmware check=1 (look for a release now) | install=1 (one-click update)
+//   POST <path>/api/firmware/upload  a signed update image as the body (firmware_upload)
 //   GET  <path>/api/logs    recent log lines (RAM): after=<seq> (paged)
 //   POST <path>/api/reboot  reboot the dongle
 //   POST <path>/api/factory-reset  erase WiFi, Home Assistant key and all settings, then reboot

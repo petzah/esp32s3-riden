@@ -1,6 +1,6 @@
 # Update server
 
-[README](../README.md) · [What an update check sends](../docs/setup.md#what-an-update-check-sends)
+[README](../README.md) · [What an update check sends](../docs/updates.md#what-an-update-check-sends)
 
 A small [Cloudflare Worker](https://developers.cloudflare.com/workers/) at `riden.znik.uk`. Dongles ask it for new
 releases; it fetches the latest release from GitHub, passes it on, and counts the request. Nothing has to be uploaded

@@ -2,13 +2,22 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- REST API: the endpoint list at `api/v1/` also names `certificate`.
+- The page's "what is sent" link leads to the new [Updates](docs/updates.md) document.
+- Documentation: shorter README, the boards' details in a README each, and corrections throughout. The PSU's data lines are now
+  named **RX** and **TX** as on the original dongle and the carriers; before, the wiring tables named them the other way round. The
+  wiring itself hasn't changed.
+- The RD6024 (firmware 1.37) is tested.
+
 ## 2.8.0 – 2026-12-31
 
 - **The automatic update check can be turned off:** Dongle → Firmware → **Look for updates automatically**. The dongle then
   never looks by itself; **Check now** still works.
 - **Update checks go through the project's own server**, `riden.znik.uk`. It passes on the latest GitHub release and counts
   how many dongles ask, by firmware version, board and PSU model, with a few technical states such as the WiFi
-  signal. Nothing sent tells who you are, and only daily totals are stored: [the full list](docs/setup.md#what-an-update-check-sends).
+  signal. Nothing sent tells who you are, and only daily totals are stored: [the full list](docs/updates.md#what-an-update-check-sends).
   If the server fails, the dongle asks GitHub directly. Updates are still only accepted with the project's signature.
 - Your own build with your own releases (`update_manifest`) now also needs `update_server: ""`; the build says so.
 
@@ -118,7 +127,7 @@ The version lives in `riden.yaml` (`substitutions: version`). Releases are tagge
 - **Install firmware from your computer:** Dongle → Firmware → **Install from file…** sends an `.ota.bin`
   file from the browser, so the dongle needs no internet access. The page checks the file's version, chip and
   board first; the dongle accepts only signed firmware that isn't older, as before. Setting:
-  `riden_web: firmware_upload:` ([Install from a file](docs/setup.md#install-from-a-file)).
+  `riden_web: firmware_upload:` ([Install from a file](docs/updates.md#install-from-a-file)).
 
 ## 2.4.6 – 2026-12-24
 

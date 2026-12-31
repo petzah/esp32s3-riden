@@ -1,15 +1,16 @@
 # Integrations: REST API and MCP
 
-[README](../README.md) · [Hardware](hardware.md) · [Setup](setup.md) · [Using it](usage.md) · [Configuration](configuration.md) · [REST API and MCP](api.md) · [Development](development.md)
+[README](../README.md) · [Hardware](hardware.md) · [Setup](setup.md) · [Updates](updates.md) · [Using it](usage.md) · [Configuration](configuration.md) · [REST API and MCP](api.md) · [Development](development.md)
 
 Besides the web page and Home Assistant, the dongle has two interfaces for other
-software:
+software, a REST API and an MCP server:
 
 | Interface | URL | For |
 |---|---|---|
 | **REST API v1** | `http://riden-xxxxxx.local/api/v1/` | scripts, test benches, Node-RED, Home Assistant `rest_command`, anything that speaks HTTP and JSON |
 | **MCP server** | `http://riden-xxxxxx.local/mcp` | AI assistants (Claude Code, Claude Desktop, other MCP clients) |
-| Home Assistant API | port 6053 | Home Assistant's ESPHome integration (see [Using the dongle](usage.md#entities)) |
+
+Home Assistant uses neither: it has its own connection on port 6053 (see [Using the dongle](usage.md#entities)).
 
 Both run on the dongle itself: no extra server, no cloud. Both are also at `/psu/api/v1/` and
 `/psu/mcp`. In setup mode (the dongle's hotspot with the public password `ridenpsu`, see
@@ -57,6 +58,7 @@ read from the PSU yet is `null`.
 | GET | `api/v1/settings` | | PSU menu settings |
 | GET | `api/v1/history` | | RAM history, paged: `?after=<seq>&limit=<n>`; `aggregate=1`: 5 min averages with lowest and highest, last 24 h |
 | GET | `api/v1/certificate` | | the dongle's certificate authority for [HTTPS](setup.md#https), as a PEM file |
+| POST | `api/v1/certificate` | the endorsed certificate (PEM) | for the maker of a dongle: stores that authority, signed by the vendor ([Development](development.md#https-certificates)). Nothing else is accepted |
 | POST | `api/v1/output` | `voltage`, `current`, `ovp`, `ocp`, `enabled` (any) | setpoints, protection limits, output on/off |
 | POST | `api/v1/settings` | `buzzer`, `backlight` (0–5), `language` (0–15), `boot_logo`, `output_on_power_up`, `confirm_preset_recall`, `keep_output_on_recall` (any) | PSU menu settings |
 | POST | `api/v1/presets/<n>` | `voltage`, `current`, `ovp`, `ocp` (all) | store preset n (1–9) |
@@ -78,11 +80,13 @@ result. One request applies its fields in a fixed order: setpoints and limits fi
 | Status | Meaning |
 |---|---|
 | 400 | invalid request: unknown field, wrong type, value out of range (the message says which) |
+| 401 | login missing or wrong (sent by the web server, without a JSON body) |
 | 403 | refused browser request (see [Security](#security)), or setup mode (see [Hotspot](setup.md#hotspot)) |
 | 404 | no such endpoint or preset slot |
 | 405 | wrong method (the `Allow` header names the right one) |
 | 409 | the PSU can't be reached now: not connected, or remote control is off (`POST api/v1/remote {"enabled":true}`) |
 | 413 | body over 8 KB |
+| 503 | `certificate` only: it is still being made, a few seconds after the first start |
 
 **Accepted ranges** come from the model: setpoints up to 2 % over the rating, OVP/OCP up to
 10 % over, in the model's resolution. `GET api/v1/info` reports them under `limits`. The PSU
@@ -105,7 +109,7 @@ enforces its own limits on top.
   "energy": {"charge_ah": 0.123, "energy_wh": 1.480},
   "battery": {"mode": false, "voltage": 0.00},
   "preset": 0,
-  "keypad_locked": false
+  "keypad_locked": true
 }
 ```
 
@@ -117,6 +121,7 @@ enforces its own limits on top.
 - `preset`: the active preset, 0 = M0. The PSU doesn't report one recalled on its keypad, so when the dongle
   takes over it compares the live voltage and current with the stored presets. `null` while the keypad is
   released, and if several presets match.
+- `keypad_locked`: the PSU locks its keypad while the dongle talks to it, so this is `true` with remote control on.
 - `temperature.probe`: `null` without the external probe.
 
 ### Examples

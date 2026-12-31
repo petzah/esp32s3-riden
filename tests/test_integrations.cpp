@@ -148,6 +148,14 @@ static void test_api_v1() {
   riden::Snapshot s = rd6030();
   std::vector<Command> cmds;
 
+  // The endpoint list names the certificate only where there is HTTPS.
+  CHECK(!has(v1_call(false, "", nullptr, s, cmds).body, "certificate"));
+  DongleInfo with_https;
+  with_https.https_available = true;
+  std::string index;
+  CHECK(handle_api_v1(false, "", nullptr, params({}), s, with_https, McpConfig{}, HistoryView{}, cmds, index) == 200);
+  CHECK(has(index, R"("POST clock/sync","GET certificate","POST certificate"])"));
+
   Http r = v1_call(false, "status", nullptr, s, cmds);
   CHECK(r.status == 200);
   CHECK(has(r.body, R"("connected":true,"remote_control":true,"model":"RD6030")"));

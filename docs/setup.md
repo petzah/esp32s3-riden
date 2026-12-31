@@ -1,8 +1,8 @@
 # Setup
 
-[README](../README.md) · [Hardware](hardware.md) · [Setup](setup.md) · [Using it](usage.md) · [Configuration](configuration.md) · [REST API and MCP](api.md) · [Development](development.md)
+[README](../README.md) · [Hardware](hardware.md) · [Setup](setup.md) · [Updates](updates.md) · [Using it](usage.md) · [Configuration](configuration.md) · [REST API and MCP](api.md) · [Development](development.md)
 
-Flashing, first start, WiFi, updates and factory reset.
+Flashing, first start, password, HTTPS, WiFi and factory reset.
 
 The firmware has no secrets built in, so the same image works for every dongle.
 
@@ -12,8 +12,8 @@ Each [release](https://github.com/petzah/esp32s3-riden/releases) has:
 
 | File | Use |
 |---|---|
-| `riden-dongle-vX.Y.Z-<board>-factory.bin` | First flash over USB, at offset 0 (`esptool.py write_flash 0 riden-dongle-vX.Y.Z-<board>-factory.bin`, or [ESPHome Web](https://web.esphome.io/)) |
-| `riden-dongle-vX.Y.Z-<board>.ota.bin` | Update image, signed. The dongle downloads it itself (see [Updates](#updates)) |
+| `riden-dongle-vX.Y.Z-<board>-factory.bin` | First flash over USB, at offset 0 (`esptool write-flash 0 riden-dongle-vX.Y.Z-<board>-factory.bin`, or [ESPHome Web](https://web.esphome.io/)) |
+| `riden-dongle-vX.Y.Z-<board>.ota.bin` | Update image, signed. The dongle downloads it itself (see [Updates](updates.md)) |
 | `manifest-<board>.json` | What the dongle's update check reads (ESP Web Tools format) |
 
 Each board has its own build, and its files carry the board's name. Only the manifest of
@@ -33,13 +33,15 @@ board's images had no board name either.)
 Each build checks only its own board's manifest, so a dongle is never offered
 another board's image. Flash the one that matches your board.
 
+- **Super Minis:** use 2.6.2 or newer. With older versions, some of these boards can't connect to WiFi
+  ([why](hardware.md#wifi-transmit-power)).
 - **XIAO ESP32C6:** uses its built-in ceramic antenna (the firmware sets the RF
   switch at boot). For an antenna on the U.FL socket, set `rf_antenna_external`
   to `ALWAYS_ON` in `riden-xiao-c6.yaml` and build it yourself.
 - **XIAO ESP32-C5:** has no built-in antenna: fit the antenna that comes with it
   to the U.FL socket. It joins 2.4 GHz or 5 GHz networks.
 - **ESP32-C3 and ESP32-C6 Super Mini:** wired like the S3 Super Mini: 5V, GND, and the
-  pins marked TX and RX (PSU TX to the board's RX). The C6 has an RGB LED; the C3 has a
+  pins marked TX and RX (RX to RX, TX to TX). The C6 has an RGB LED; the C3 has a
   single blue LED that shows the same with patterns: see [Status LED](hardware.md#status-led).
 
 ## First start
@@ -166,80 +168,12 @@ Assistant isn't needed, and the dongle doesn't restart when none connects.
 
 ## Updates
 
-The dongle looks for a new release every 6 hours, and after a failed check again 5 minutes, 15 minutes and
-an hour later. It asks the project's update server, `riden.znik.uk`, which passes on the latest GitHub release. If that
-server doesn't answer, the first repeat goes to GitHub directly. For this the dongle needs internet access (DNS, and HTTPS to
-riden.znik.uk, or to github.com and its download servers). If it has none, the Dongle tab says "Couldn't look for a new
-release" and Home Assistant shows **Update Check** as *Problem*: new releases are not offered then, but you can still
-install them [from a file](#install-from-a-file).
-
-You can turn this off: **Dongle → Firmware → Look for updates automatically**. The dongle then never looks by itself.
-**Check now** still works, and asks GitHub directly.
-
-- **Web UI:** Dongle → Firmware → **Update to X.Y.Z** (one click, no Home Assistant needed).
-- **Home Assistant:** the **Firmware** update entity offers the same.
-- **From your computer:** Dongle → Firmware → **Install from file…** ([below](#install-from-a-file));
-  the dongle needs no internet access for it.
-
-The dongle downloads the signed image over HTTPS, checks its MD5 and signature,
-installs it and restarts. WiFi, settings, the Home Assistant key and the keypad
-mode are kept. Only images signed with one of the keys whose digests are listed
-under `signed_ota_verification` in `riden.yaml` are accepted. That applies to
-ESPHome OTA uploads and uploaded files too; a USB flash always works.
-
-**Downgrade protection:** an update older than the running firmware is refused;
-the same version may be installed again. The version inside the signed image is
-compared, so it can't be faked. The web UI only offers releases newer than the
-installed one. Going back to an older release takes a USB flash.
+The dongle looks for new releases by itself and installs them with one click; it can also take a file. See [Updates](updates.md).
 
 ### What an update check sends
 
-The update server counts the checks and downloads, to show which versions, boards and PSU models are in use and whether a
-release causes trouble. A check looks like this:
-
-`https://riden.znik.uk/v1/manifest?from=2.8.0&board=xiao-c6&model=RD6030&psu=1.47&why=timer&signal=good&mem=ok&ha=yes`
-
-| Sent | Meaning |
-|---|---|
-| `from`, `board` | Firmware version of the dongle, and the board it is built for |
-| `model`, `psu` | Model and firmware version of the PSU, or `unknown` |
-| `why` | Reason for the check: `start` of the dongle, `timer`, `button` or `retry` |
-| `signal`, `mem` | WiFi signal (`good`, `fair`, `poor`) and lowest free memory (`ok`, `low`, `critical`) |
-| `ha` | Whether Home Assistant is paired: `yes` or `no` |
-| `reset` | Once after a start, its cause: `normal`, `crash`, `watchdog` or `power` |
-| `update` | Once after an installation: `ok` or `failed` |
-
-A download of an update sends the version, the board and the PSU model. **Never sent:** serial number, MAC address, name of
-the dongle, your network, readings or settings of the PSU, or any ID.
-
-Only daily totals are stored, no single requests and no IP addresses. The server runs at Cloudflare, which sees your IP
-address while it answers, as GitHub does when the dongle asks there. Against false counts, it counts at most 5 requests a minute
-from one address. For that, it keeps the address in memory for a minute; it is never stored. Its program is in
-[`cloudflare/`](../cloudflare/README.md). With automatic checks off, nothing of this is sent.
-
-### Install from a file
-
-1. Download the `.ota.bin` file for your board from the
-   [releases](https://github.com/petzah/esp32s3-riden/releases), for example
-   `riden-dongle-vX.Y.Z-supermini-s3.ota.bin`. The `-factory.bin` files are for USB flashing and are refused.
-2. On the web page: **Dongle → Firmware → Install from file…**, choose the file and confirm.
-3. Keep the page open. It shows the progress, and reloads when the dongle has restarted.
-
-The page reads the version, chip and board from the file first. It refuses a file for another chip and
-warns about one for another board: with the wrong pins the dongle may not reach the PSU. (Changing to
-your board's own firmware is a good use of it, for example on an ESP32-S3-MINI board that still runs the
-Super Mini S3 firmware.) Nothing changes if the file is refused or the connection breaks off: the dongle
-keeps running its firmware.
-
-Until the dongle has restarted, its web page, API and MCP server don't answer other requests; the PSU's
-output stays as it is. The upload isn't available in setup mode.
-
-Without the page:
-
-```bash
-curl -u admin:yourpassword -H "Content-Type: application/octet-stream" --data-binary @riden-dongle-vX.Y.Z-supermini-s3.ota.bin \
-  http://<dongle>/api/firmware/upload
-```
+The version, the board, the PSU's model and a few technical states, but nothing that tells who you are:
+[the full list](updates.md#what-an-update-check-sends).
 
 ## Factory reset
 
@@ -252,7 +186,7 @@ Two ways to start from scratch:
 
 Both erase everything stored on the dongle: the WiFi network, the Home Assistant key, your
 password and all dongle settings (address, baud rate, poll interval, HA Reporting,
-Released Check, Status LED, HTTPS certificates and Allow HTTP). The PSU's own settings and presets stay, and so does the firmware version. The
+Released Check, Status LED, Look for updates automatically, HTTPS certificates and Allow HTTP). The PSU's own settings and presets stay, and so does the firmware version. The
 button doesn't change the PSU's output.
 
 The dongle then starts like a new one: it leaves your network and opens the hotspot "Riden PSU

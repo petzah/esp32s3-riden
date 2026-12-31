@@ -1,10 +1,10 @@
 # Riden RD60xx dongle on an ESP32-C3 Super Mini. Everything comes from riden.yaml,
-# except the chip, the pins, the release manifest and the status LED: this board has a
+# except the chip, the pins, the release manifest, the WiFi transmit power and the status LED: this board has a
 # plain blue LED instead of an RGB one.
 #
 # Wiring (PSU dongle header -> ESP32-C3 Super Mini), as for the S3 Super Mini:
 #   5V  -> 5V      GND -> GND
-#   TX  -> GPIO20 (RX)      RX -> GPIO21 (TX)      EN -> not connected
+#   RX  -> GPIO20 (RX)      TX -> GPIO21 (TX)      EN -> not connected
 #
 # Blue LED (GPIO8, lit when low), as it has no colours:
 #   short flash every 2 s = on the network and talking to the PSU

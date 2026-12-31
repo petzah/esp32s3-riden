@@ -1,12 +1,11 @@
 # Riden RD60xx dongle on the Seeed XIAO carrier with a XIAO ESP32C6.
-# Everything comes from riden.yaml; only the chip, the pins, the antenna switch and
-# the release manifest differ.
+# Everything comes from riden.yaml; only the chip, the pins, the antenna switch, the
+# temperature sensor and the release manifest differ.
 #
 # Wiring (XIAO carrier):
-#   PSU TX -> D7 = GPIO17 (RX)      PSU RX -> D6 = GPIO16 (TX)
+#   header RX -> D7 = GPIO17 (RX)      header TX -> D6 = GPIO16 (TX)
 #   status LED (WS2812B on the carrier) -> D10 = GPIO18
 #   temperature sensor (TMP1075, carrier v1.2) -> D4 = GPIO22 (SDA), D5 = GPIO23 (SCL)
-#   PSU EN -> JP1 (open) -> D0 = GPIO0 (unused)
 
 substitutions:
   board_name: XIAO ESP32C6

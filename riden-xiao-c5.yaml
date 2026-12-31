@@ -1,13 +1,12 @@
 # Riden RD60xx dongle on the Seeed XIAO carrier with a XIAO ESP32-C5.
-# Everything comes from riden.yaml; only the chip, the pins and the release manifest
-# differ. The C5 has no built-in antenna: fit the antenna that comes with it to the
+# Everything comes from riden.yaml; only the chip, the pins, the temperature sensor and the
+# release manifest differ. The C5 has no built-in antenna: fit the antenna that comes with it to the
 # U.FL socket. It connects on 2.4 GHz or 5 GHz, whichever the network offers.
 #
 # Wiring (XIAO carrier):
-#   PSU TX -> D7 = GPIO12 (RX)      PSU RX -> D6 = GPIO11 (TX)
+#   header RX -> D7 = GPIO12 (RX)      header TX -> D6 = GPIO11 (TX)
 #   status LED (WS2812B on the carrier) -> D10 = GPIO10
 #   temperature sensor (TMP1075, carrier v1.2) -> D4 = GPIO23 (SDA), D5 = GPIO24 (SCL)
-#   PSU EN -> JP1 (open) -> D0 = GPIO1 (unused)
 
 substitutions:
   board_name: XIAO ESP32-C5

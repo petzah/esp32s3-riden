@@ -1,8 +1,28 @@
 # Development
 
-[README](../README.md) · [Hardware](hardware.md) · [Setup](setup.md) · [Using it](usage.md) · [Configuration](configuration.md) · [REST API and MCP](api.md) · [Development](development.md)
+[README](../README.md) · [Hardware](hardware.md) · [Setup](setup.md) · [Updates](updates.md) · [Using it](usage.md) · [Configuration](configuration.md) · [REST API and MCP](api.md) · [Development](development.md)
 
-Register map, tests and how releases are made.
+How the firmware works, register map, tests and how releases are made.
+
+## How the firmware works
+
+Unlike a plain `modbus_controller` YAML config, this project has its own ESPHome external components: `components/riden` talks
+to the PSU, `components/riden_web` is the web interface, the REST API and the MCP server. `components/riden`:
+
+- talks Modbus RTU to the PSU itself: one transaction at a time, CRC/exception
+  checks, timeouts, and up to 3 tries for each write
+- detects the model and applies the right voltage/current/power scaling, including the RD6012P's
+  current range switching
+- decodes the temperature sign register, so negative probe readings work
+- sends writes ahead of polling and merges rapid changes (a dragged slider
+  causes one or two writes, not dozens)
+- notices when the PSU stops answering (sensors go *unavailable*, Status shows
+  `Disconnected`) and detects the model again when it comes back
+- syncs the PSU clock from Home Assistant on connect and at every time sync
+- shows the preset recalled on the PSU's keypad when it takes over, although the PSU doesn't report it: it
+  compares the live voltage and current with the stored presets
+- never re-applies a remembered switch state after a restart, so restarting the
+  dongle never turns the output on or off
 
 ## Register map
 
@@ -64,10 +84,10 @@ some firmware versions; 20 is the safe choice.)
   `http://127.0.0.1:18123` (user `test`, password `riden-test`), the dongle's page at
   `http://127.0.0.1:18080`. `stop` keeps its data, `down` removes everything. It needs about
   3.5 GB of disk space for the two images; your own Home Assistant and dongles aren't touched.
-  It doesn't cover the login or WiFi, which the simulated dongle doesn't have
+  It doesn't cover the login or WiFi, which the simulated dongle doesn't have.
 
 Tested with ESPHome 2026.11.2. The simulator follows the published register
-map; the firmware itself also runs on a real RD6030 (firmware 1.47).
+map; the firmware itself also runs on a real RD6030 (firmware 1.47) and RD6024 (firmware 1.37).
 
 ## HTTPS certificates
 
@@ -97,7 +117,8 @@ tools/build.sh --clean-cache         # drop the caches
 
 Two Docker volumes keep ESP-IDF, the compilers and each board's build folder between runs,
 so only the first build installs them and later builds recompile only what changed. They
-take about 7 GB (in Docker's storage, not the checkout). Measured on an 8-core machine:
+take about 7 GB (in Docker's storage, not the checkout). Measured on an 8-core machine, with the six boards there were
+then (now seven):
 
 | Build | Before (fresh container each time) | With the caches |
 |---|---|---|
@@ -129,7 +150,9 @@ the web page (the badge next to the title, and Dongle → Status). To make a rel
    `python tools/make_release.py --build .esphome/build/riden-<board>/build --board <board>
    --version X.Y.Z --key <key> --out dist/vX.Y.Z`.
 4. Publish a GitHub release for the tag with all the files (three per board).
-   Dongles find their manifest at `releases/latest/download/manifest….json`.
+   Dongles from 2.8.0 on ask the [update server](../cloudflare/README.md), which passes on a new release within about 5 minutes;
+   it needs no change for that. Older ones, and **Check now** with automatic checks off, read
+   `releases/latest/download/manifest….json` on GitHub.
 
 Keep the private signing keys (`primary.pem`, and `backup.pem` offline) safe and
 backed up. Without one of them, dongles in the field can't be updated any more

@@ -1,12 +1,11 @@
 # Riden RD60xx dongle on the Seeed XIAO carrier with a XIAO ESP32S3.
-# Everything comes from riden.yaml; only the board, the LED pin and the release
-# manifest differ (the XIAO has no GPIO48, the carrier's LED is on D10).
+# Everything comes from riden.yaml; only the board, the LED pin, the temperature
+# sensor and the release manifest differ (the XIAO has no GPIO48, the carrier's LED is on D10).
 #
 # Wiring (XIAO carrier):
-#   PSU TX -> D7 = GPIO44 (RX)      PSU RX -> D6 = GPIO43 (TX)
+#   header RX -> D7 = GPIO44 (RX)      header TX -> D6 = GPIO43 (TX)
 #   status LED (WS2812B on the carrier) -> D10 = GPIO9
 #   temperature sensor (TMP1075, carrier v1.2) -> D4 = GPIO5 (SDA), D5 = GPIO6 (SCL)
-#   PSU EN -> JP1 (open) -> D0 = GPIO1 (unused)
 
 substitutions:
   board_name: XIAO ESP32S3

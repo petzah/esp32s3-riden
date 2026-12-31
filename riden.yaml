@@ -3,7 +3,8 @@
 # the model is detected and the scaling and Home Assistant limits follow it.
 #
 # This file is the shared base. Each board has its own file that includes it and changes only
-# the chip, the pins, the board name and the release manifest; build that one:
+# what differs: chip, pins, board name, release manifest, and where needed status LED, transmit power,
+# antenna switch and temperature sensor. Build that one:
 #   riden-supermini-s3.yaml   ESP32-S3 Super Mini
 #   riden-mini-s3.yaml        ESP32-S3-MINI board
 #   riden-supermini-c3.yaml   ESP32-C3 Super Mini
@@ -15,7 +16,7 @@
 #
 # Wiring (PSU dongle header -> ESP32-S3 Super Mini; the board files have the others):
 #   5V  -> 5V      GND -> GND
-#   TX  -> GPIO44 (RX)      RX -> GPIO43 (TX)      EN -> not connected
+#   RX  -> GPIO44 (RX)      TX -> GPIO43 (TX)      EN -> not connected
 #
 # PSU settings (System menu): Interface = TTL, Baudrate = ${baud_rate}, Address = 1
 
@@ -40,7 +41,7 @@ substitutions:
   # its own keys, see signed_ota_verification below).
   update_manifest: https://github.com/petzah/esp32s3-riden/releases/latest/download/manifest.json
   # The project's update server. It passes on the release above and counts the checks: firmware version, board,
-  # PSU model and the like, nothing that tells who asks (docs/setup.md#what-an-update-check-sends). If it
+  # PSU model and the like, nothing that tells who asks (docs/updates.md#what-an-update-check-sends). If it
   # fails, the dongle asks GitHub directly. "": always ask GitHub (needed with your own update_manifest).
   update_server: https://riden.znik.uk
   # The board's name in the releases.

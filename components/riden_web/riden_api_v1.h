@@ -8,6 +8,7 @@
 //   GET  api/v1/presets               presets M1..M9, then M0 (the manual setting) as slot 0
 //   GET  api/v1/settings              PSU menu settings
 //   GET  api/v1/history               RAM history, paged: after=<seq>, limit=<n>; aggregate=1: 5 min steps, 24 h
+//   GET  api/v1/certificate           the dongle's authority for HTTPS, PEM; POST: the same, signed by the vendor (riden_web.cpp)
 //   POST api/v1/output                voltage, current, ovp, ocp, enabled (any subset)
 //   POST api/v1/settings              buzzer, backlight, language, boot_logo, output_on_power_up,
 //                                     confirm_preset_recall, keep_output_on_recall
@@ -568,6 +569,10 @@ inline int handle_api_v1(bool is_post, const std::string &route, const JsonValue
                             "POST output", "POST settings", "POST presets/<n>", "POST presets/<n>/recall",
                             "POST remote", "POST clock/sync"})
         j.string(e);
+      if (dongle.https_available) {
+        j.string("GET certificate");
+        j.string("POST certificate");
+      }
       j.end_array();
       j.key("mcp");
       j.boolean(mcp.enabled);
