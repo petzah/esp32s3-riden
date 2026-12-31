@@ -2,7 +2,7 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
-## Unreleased
+## 2.8.1 – 2026-12-31
 
 - REST API: the endpoint list at `api/v1/` also names `certificate`.
 - The page's "what is sent" link leads to the new [Updates](docs/updates.md) document.
