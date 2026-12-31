@@ -388,6 +388,19 @@ int main(int argc, char **argv) {
     CHECK(version_newer("2.1", "2.0.9") && version_newer("2.0.1", "2.0") && !version_newer("2.0", "2.0.0"));
     CHECK(version_newer("0.0.1-test", "0.0.0-test") && !version_newer("", "1.0.0") && version_newer("1.0.0", ""));
 
+    // After a failed check: again after 5 min, 15 min and 1 h, then no more until a check has worked.
+    constexpr uint32_t MIN = 60000;
+    for (uint32_t t0 : {0U, 0xFFFFFFFFU - 7 * MIN}) {  // the second one: over millis()' overflow
+      UpdateRetry retry;
+      CHECK(!retry.poll(false, t0) && !retry.poll(true, t0) && !retry.poll(true, t0 + 5 * MIN - 1));
+      CHECK(retry.poll(true, t0 + 5 * MIN) && !retry.poll(true, t0 + 5 * MIN + 1000));
+      CHECK(!retry.poll(true, t0 + 20 * MIN - 1) && retry.poll(true, t0 + 20 * MIN));
+      CHECK(!retry.poll(true, t0 + 80 * MIN - 1) && retry.poll(true, t0 + 80 * MIN));
+      CHECK(!retry.poll(true, t0 + 500 * MIN));
+      CHECK(!retry.poll(false, t0 + 501 * MIN) && !retry.poll(true, t0 + 502 * MIN));
+      CHECK(!retry.poll(true, t0 + 506 * MIN) && retry.poll(true, t0 + 507 * MIN));
+    }
+
     FirmwareInfo fw;
     std::vector<Command> fc;
     std::string ferr;

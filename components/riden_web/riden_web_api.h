@@ -311,6 +311,37 @@ struct FirmwareInfo {
   uint32_t pairing_left_s{0};    // it may pair for this long (0: not now)
 };
 
+// Looks for a new release again soon after a failed check: the update entity itself only tries every 6 h.
+// After the last retry it is left to that, so a dongle without internet access doesn't keep trying.
+class UpdateRetry {
+ public:
+  // Call regularly; `failed`: the last check failed. True when it is time to check again.
+  bool poll(bool failed, uint32_t now_ms) {
+    if (!failed) {
+      this->tries_ = 0;
+      this->waiting_ = false;
+      return false;
+    }
+    if (this->tries_ >= sizeof(DELAYS_MIN) / sizeof(DELAYS_MIN[0]))
+      return false;
+    if (!this->waiting_) {
+      this->waiting_ = true;
+      this->since_ = now_ms;
+    }
+    if (now_ms - this->since_ < DELAYS_MIN[this->tries_] * 60000UL)
+      return false;
+    this->tries_++;
+    this->since_ = now_ms;
+    return true;
+  }
+
+ private:
+  static constexpr uint32_t DELAYS_MIN[] = {5, 15, 60};
+  uint8_t tries_{0};
+  bool waiting_{false};
+  uint32_t since_{0};
+};
+
 namespace detail {
 // True if dotted version `candidate` is newer than `reference` ("2.0.10" > "2.0.9").
 // Each part's leading digits count; anything after them (e.g. "-test") is ignored.

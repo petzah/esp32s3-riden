@@ -20,11 +20,6 @@ class FakeUpdate : public update::UpdateEntity, public Component {
   void set_latest_file(const char *file) { this->file_ = file; }
   float get_setup_priority() const override { return setup_priority::DATA; }
 
-  void setup() override {
-    this->update_info_.current_version = ESPHOME_PROJECT_VERSION;
-    this->update_info_.title = "Test firmware";
-  }
-
   void check() override {
     std::string latest;
     std::ifstream in(this->file_);
@@ -35,6 +30,9 @@ class FakeUpdate : public update::UpdateEntity, public Component {
       return;
     }
     this->status_clear_error();
+    // As with http_request's update, nothing is known before the first good check.
+    this->update_info_.current_version = ESPHOME_PROJECT_VERSION;
+    this->update_info_.title = "Test firmware";
     this->update_info_.latest_version = latest;
     this->update_info_.release_url = latest.empty() ? "" : "https://example.invalid/releases/" + latest;
     this->state_ = latest.empty() || latest == this->update_info_.current_version ? update::UPDATE_STATE_NO_UPDATE

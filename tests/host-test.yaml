@@ -86,6 +86,11 @@ binary_sensor:
     over_current_protection: {name: OCP Tripped}
     keypad_locked: {name: Keypad Locked}
     battery_mode: {name: Battery Mode}
+  - platform: template
+    name: Update Check
+    device_class: problem
+    entity_category: diagnostic
+    lambda: return id(web_ui).update_check_failed();
 
 text_sensor:
   - platform: riden_web
@@ -117,6 +122,7 @@ switch:
     keep_output_on_recall: {name: Keep Output On At Recall}
 
 riden_web:
+  id: web_ui
   port: 18080
   # The test starts it as a dongle already in use (RIDEN_TEST_IN_USE) and, for the login, as a new one.
   require_password: true
