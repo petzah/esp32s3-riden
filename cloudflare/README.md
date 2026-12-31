@@ -26,8 +26,8 @@ here for a new release: publishing it on GitHub is enough, and it is offered wit
 
 ## Installing it
 
-Needs the domain at Cloudflare and an API token with *Workers Scripts: Edit*, *D1: Edit*, and for the domain *Workers Routes: Edit*,
-*Zone: Read* and *DNS: Edit*. With `wrangler` in Docker, from this directory:
+Needs the domain at Cloudflare and an API token with *Workers Scripts: Edit*, *D1: Edit* and *Account Settings: Read*, and for
+the domain *Workers Routes: Edit* and *Zone: Read*. The DNS record is made by the first `deploy`. With `wrangler` in Docker, from this directory:
 
 1. `wrangler d1 create riden-updates`, and put the `database_id` it prints into `wrangler.jsonc`.
 2. `wrangler d1 migrations apply riden-updates --remote`
