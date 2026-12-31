@@ -2,6 +2,16 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- **The automatic update check can be turned off:** Dongle → Firmware → **Look for updates automatically**. The dongle then
+  never looks by itself; **Check now** still works.
+- **Update checks go through the project's own server**, `riden.znik.uk`. It passes on the latest GitHub release and counts
+  how many dongles ask, by firmware version, board and PSU model, with a few technical states such as the WiFi
+  signal. Nothing sent tells who you are, and only daily totals are stored: [the full list](docs/setup.md#what-an-update-check-sends).
+  If the server fails, the dongle asks GitHub directly. Updates are still only accepted with the project's signature.
+- Your own build with your own releases (`update_manifest`) now also needs `update_server: ""`; the build says so.
+
 ## 2.7.1 – 2026-12-31
 
 - **Home Assistant shows when the dongle can't look for new releases**, for example because its network has no internet

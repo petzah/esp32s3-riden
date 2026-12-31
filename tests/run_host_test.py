@@ -23,6 +23,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -686,6 +687,9 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     c.check(status == 200, "web: check accepted")
     f = await wait_firmware(lambda f: f["state"] == "none", 5)
     c.check(f["state"] == "none" and not f["check_failed"], "no release file: up to date")
+    asked = (sim_log.parent / "latest-release.checks").read_text().splitlines()
+    c.check(asked == ["https://updates.invalid/v1/manifest?from=0.0.0-test&board=test-board&model=RD6030&psu=1.47&why=button&ha=no&reset=normal"],
+            f"the update server was asked, once, with the PSU seen last ({asked})")
     latest_file.write_text("ERROR\n")  # release server unreachable
     http("POST", "/api/firmware?check=1")
     f = await wait_firmware(lambda f: f["check_failed"], 5)
@@ -1295,6 +1299,87 @@ def fnv1(text):
     return h
 
 
+def run_update_tests(workdir: Path, device) -> int:
+    """The checks the dongle makes by itself. A minute takes 0.4 s here, the regular checks come every 5 s."""
+    c = Checker()
+    latest, checks = workdir / "latest-release", workdir / "latest-release.checks"
+
+    def asked(count, timeout):
+        """Waits for that many checks: [(the update server or github, the parameters), ...]"""
+        end = time.monotonic() + timeout
+        while True:
+            urls = [urllib.parse.urlsplit(u) for u in (checks.read_text().splitlines() if checks.exists() else [])]
+            if len(urls) >= count or time.monotonic() > end:
+                return [({"updates.invalid": "server", "github.invalid": "github"}[u.hostname], dict(urllib.parse.parse_qsl(u.query)))
+                        for u in urls]
+            time.sleep(0.1)
+
+    def firmware():
+        time.sleep(1.2)  # refreshed once a second
+        return state()["firmware"]
+
+    print("Automatic checks, the update server is down:")
+    LOGIN["value"] = None
+    checks.unlink(missing_ok=True)
+    latest.write_text("SERVER DOWN\n")
+    device.start(in_use=True, clear=True, checks="400,5000")
+    a = asked(1, 10)
+    c.check(len(a) == 1 and a[0][0] == "server" and a[0][1]["why"] == "start" and a[0][1]["reset"] == "normal", f"after the start: {a}")
+    f = firmware()
+    c.check(f["check_failed"] and f["automatic"], "it failed")
+    a = asked(2, 5)
+    c.check(a[-1] == ("github", {}), f"the retry asks GitHub, and says nothing ({a[-1]})")
+    c.check(not firmware()["check_failed"], "that works: no problem shown")
+    a = asked(3, 7)
+    c.check(a[-1][0] == "server" and a[-1][1]["why"] == "timer" and "reset" in a[-1][1], f"the next regular check asks the server again ({a[-1]})")
+    asked(4, 5)
+    print("The update server is back:")
+    latest.write_text("0.0.0-test\n")
+    a = asked(5, 7)
+    c.check(a[-1][0] == "server" and "reset" in a[-1][1], "it still hears about the last start")
+    a = asked(6, 7)
+    c.check(a[-1][0] == "server" and a[-1][1]["why"] == "timer" and "reset" not in a[-1][1], f"but only once ({a[-1]})")
+    c.check((a[-1][1]["model"], a[-1][1]["psu"]) == ("unknown", "unknown"), "PSU unknown: not read since the factory reset")
+    http("POST", "/api/set?remote=1")
+    end = time.monotonic() + 10
+    while (model := (state()["info"]["model"], state()["info"]["firmware"]))[1] is None and time.monotonic() < end:
+        time.sleep(0.2)
+    c.check(None not in model, f"now it is read: {model}")
+    c.check(set().union(*(p for _, p in a)) == {"from", "board", "model", "psu", "why", "ha", "reset"}, "nothing else is sent")
+    print("Automatic checks off:")
+    c.check(http("POST", "/api/set?auto_check=0")[0] == 200 and firmware()["automatic"] is False, "turned off")
+    n = len(asked(0, 0))
+    time.sleep(6)
+    c.check(len(asked(0, 0)) == n, "no check any more")
+    http("POST", "/api/firmware?check=1")
+    a = asked(n + 1, 3)
+    c.check(len(a) == n + 1 and a[-1] == ("github", {}), "Check now asks GitHub, and says nothing")
+    latest.write_text("ERROR\n")
+    http("POST", "/api/firmware?check=1")
+    asked(n + 2, 3)
+    c.check(firmware()["check_failed"], "a failed one shows")
+    time.sleep(3)
+    c.check(len(asked(0, 0)) == n + 2, "and isn't repeated")
+    device.start(in_use=False)
+    for _ in range(60):
+        try:
+            state()
+            break
+        except OSError:
+            time.sleep(0.1)
+    c.check(firmware()["automatic"] is False, "still off after a restart")
+    time.sleep(5)
+    c.check(len(asked(0, 0)) == n + 2, "no check after the restart either")
+    latest.write_text("0.0.0-test\n")
+    http("POST", "/api/set?auto_check=1")
+    a = asked(n + 3, 4)
+    c.check(a[-1][0] == "server" and a[-1][1]["why"] == "start" and firmware()["automatic"], "turned on: it asks again")
+    c.check((a[-1][1]["model"], a[-1][1]["psu"]) == model and state()["info"]["model"] is None,
+            f"PSU {model[0]}, firmware {model[1]}: remembered over the restart, not read since")
+    device.start(in_use=False, checks="")
+    return c.failures
+
+
 async def run_login_tests(sim_log: Path, device) -> int:
     """The password as login, and Home Assistant's pairing. `device`: stop(), start(in_use, prefs)."""
     from aioesphomeapi import APIClient
@@ -1463,6 +1548,7 @@ async def run_login_tests(sim_log: Path, device) -> int:
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--only-updates", action="store_true", help="only the tests of the automatic update checks")
     ap.add_argument("--only-login", action="store_true", help="skip everything but the password and pairing tests")
     ap.add_argument("--workdir", required=True, type=Path)
     args = ap.parse_args()
@@ -1499,7 +1585,7 @@ def main():
         procs["device"].wait()
         start_device()
 
-    for f in ("latest-release", "latest-release.installed"):
+    for f in ("latest-release", "latest-release.installed", "latest-release.checks"):
         (workdir / f).unlink(missing_ok=True)
 
     class Device:
@@ -1509,10 +1595,12 @@ def main():
             procs["device"].terminate()
             procs["device"].wait()
 
-        def start(self, in_use, clear=False):
+        def start(self, in_use, clear=False, checks=None):
             self.stop()
+            if checks is not None:
+                env["RIDEN_TEST_CHECKS"] = checks
             if clear:
-                shutil.rmtree(workdir / "prefs")
+                shutil.rmtree(workdir / "prefs", ignore_errors=True)  # not there yet right after the first start
             env.pop("RIDEN_TEST_IN_USE", None)
             if in_use:
                 env["RIDEN_TEST_IN_USE"] = "1"
@@ -1521,12 +1609,18 @@ def main():
     start_device()
     try:
         failures = 0
-        if args.only_login:
+        if args.only_updates:
+            sim.send_signal(signal.SIGUSR1)  # plug the PSU in
+            failures = run_update_tests(workdir, Device())
+        elif args.only_login:
             sim.send_signal(signal.SIGUSR1)  # plug the PSU in
             time.sleep(1)
         else:
             failures = asyncio.run(run_tests(sim, sim_log, restart_device, program))
-        failures += asyncio.run(run_login_tests(sim_log, Device()))
+        if not args.only_updates:
+            if not args.only_login:
+                failures += run_update_tests(workdir, Device())
+            failures += asyncio.run(run_login_tests(sim_log, Device()))
     finally:
         procs["device"].terminate()
         sim.terminate()

@@ -8,6 +8,7 @@
 
 substitutions:
   board_name: ESP32-C6 Super Mini
+  release_board: supermini-c6
   uart_tx_pin: GPIO16           # U0TXD, "TX" on the board
   uart_rx_pin: GPIO17           # U0RXD, "RX" on the board
   status_led_pin: GPIO8

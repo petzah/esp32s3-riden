@@ -18,7 +18,8 @@ flashed over USB once. After that it updates as you configure it:
   1. Create them with `espsecure generate-signing-key --version 2 --scheme rsa3072 key.pem`.
   2. Replace the digests under `signed_ota_verification` with those of your keys.
   3. Sign each image with `tools/make_release.py`.
-  4. Point `update_manifest` at your own releases.
+  4. Point `update_manifest` at your own releases, and set `update_server: ""`: the project's update server only has the
+     project's releases.
 - **No signature check at all:** remove the `signed_ota_verification` block. Also
   remove `update:` (it would offer the project's releases).
 
@@ -85,6 +86,9 @@ riden_web:
   board: ESP32-S3 Super Mini  # optional: board name in the Dongle tab and the API; set from board_name
   rgb_led: true          # the board has a colour status LED: offers to swap its red and green in the Dongle tab
   update_id: firmware_update  # optional: the update entity behind the Dongle tab's update button
+  update_server:         # optional: ask this server for new releases, and GitHub if it fails (setup.md#updates)
+    url: https://riden.znik.uk  # "": only GitHub; set from update_server
+    board: supermini-s3  # the board's name in the releases; set from release_board
   firmware_upload: true  # "Install from file" in the Dongle tab; default: see the note below
   # port: 8080           # host (Linux) test builds only; on ESP32 the page uses the web server (port 80)
   https: true            # default; also serve port 443. false saves RAM and about 65 KB of flash
@@ -109,6 +113,9 @@ Notes:
   from other websites. So a random web page you open can't switch your PSU on.
 - Firmware updates must be **signed** with the project's key (see
   [Updates](setup.md#updates)), however they arrive.
+- `update_server` gets the version, board, PSU model and a few technical states with each check
+  ([the list](setup.md#what-an-update-check-sends)). The owner can turn the automatic checks off on the page. `riden_web` makes these
+  checks itself, at the `update_interval` of the update entity (`platform: http_request`).
 - `firmware_upload` lets the page install a [firmware file](setup.md#install-from-a-file). By default it
   is on if updates must be signed (`signed_ota_verification`, as in `riden.yaml`) or `username`/`password` is set,
   and off otherwise, because then anyone on your network could install any firmware. It needs `ota:`.

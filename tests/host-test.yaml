@@ -41,6 +41,7 @@ update:
     id: firmware_update
     name: Firmware
     latest_file: /tmp/riden-test-latest
+    source: https://github.invalid/manifest.json
 
 time:
   - platform: host
@@ -130,6 +131,9 @@ riden_web:
   temperature_id: dongle_temperature
   rgb_led: true
   update_id: firmware_update
+  update_server:
+    url: https://updates.invalid
+    board: test-board
   # MCP for AI assistants, capped below the RD6030's rating.
   mcp:
     max_voltage: 24V

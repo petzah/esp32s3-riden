@@ -37,6 +37,23 @@ riden:
   id: psu
   uart_id: uart_psu
 
+# Updates from tests/qemu_test.py (10.0.2.2 is the computer QEMU runs on).
+ota:
+  - platform: http_request
+
+http_request:
+  timeout: 10s
+
+update:
+  - platform: http_request
+    id: firmware_update
+    name: Firmware
+    source: http://10.0.2.2:8090/github/manifest.json
+
 riden_web:
   require_password: true
   board: "QEMU"
+  update_id: firmware_update
+  update_server:
+    url: http://10.0.2.2:8090
+    board: qemu

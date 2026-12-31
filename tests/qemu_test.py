@@ -1,12 +1,13 @@
 """Runs in the image of tests/qemu.sh: boots the firmware in QEMU and checks HTTPS from outside.
 
-qemu_test.py <directory with factory.bin, vendor.key, vendor.pem> <seconds of load>
+qemu_test.py <directory with factory.bin, ota.bin, vendor.key, vendor.pem> <seconds of load>
 """
 
 import base64
 import concurrent.futures
 import hashlib
 import http.client
+import http.server
 import json
 from pathlib import Path
 import re
@@ -14,7 +15,9 @@ import socket
 import ssl
 import subprocess
 import sys
+import threading
 import time
+import urllib.parse
 
 OUT = Path(sys.argv[1])
 LOAD_S = float(sys.argv[2]) / 2  # in each of two rounds
@@ -83,7 +86,102 @@ def http_answers():
         return False
 
 
+class Updates(http.server.BaseHTTPRequestHandler):
+    """The update server and GitHub, for the dongle."""
+
+    asked = []  # paths with their parameters
+    version = "0.0.0-test"
+    broken = False  # downloads fail
+
+    def do_GET(self):
+        self.asked.append(self.path)
+        path = self.path.split("?")[0]
+        image = (OUT / "ota.bin").read_bytes()
+        if path in ("/v1/manifest", "/github/manifest.json"):
+            place = "v1" if path.startswith("/v1") else "github"
+            ota = {"path": f"http://10.0.2.2:8090/{place}/firmware/x.ota.bin?from=0.0.0-test", "md5": hashlib.md5(image).hexdigest()}
+            body = json.dumps({"name": "Test", "version": self.version, "builds": [{"chipFamily": "ESP32", "ota": ota}]}).encode()
+        elif not self.broken:
+            body = image
+        else:
+            return self.send_error(502)
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
+def wait_asked(count, timeout):
+    """The requests so far, once there are `count` (or the time is up)."""
+    end = time.monotonic() + timeout
+    while len(Updates.asked) < count and time.monotonic() < end:
+        time.sleep(0.1)
+    return Updates.asked[:]
+
+
+def parameters(path):
+    return dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(path).query))
+
+
+def post(path):
+    return request("POST", path, headers={"Content-Length": "0"})[0]
+
+
+def wait_firmware(state_name, timeout):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if json.loads(request("GET", "/api/state")[2])["firmware"]["state"] == state_name:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def updates(starts):
+    """`starts`: how often the dongle has started so far."""
+    post("/api/set?auto_check=0")
+    time.sleep(1)
+    post("/api/reboot")
+    n = len(Updates.asked)
+    wait_log("Listening on port 443", starts + 1, 200)
+    time.sleep(16)
+    check(len(Updates.asked) == n, "automatic checks off: none after a restart")
+    check(post("/api/firmware?check=1") == 200 and wait_asked(n + 1, 15)[n:] == ["/github/manifest.json"], "Check now asks GitHub directly")
+    check(post("/api/set?auto_check=1") == 200, "automatic checks on")
+    asked = wait_asked(n + 2, 30)
+    p = parameters(asked[-1])
+    check(asked[-1].startswith("/v1/manifest?") and p.get("why") == "start" and p.get("reset") == "normal", f"the dongle asks the update server: {p}")
+    check(p.get("mem") in ("ok", "low") and set(p) == {"from", "board", "model", "psu", "why", "mem", "reset"}, "nothing else is sent")
+
+    Updates.version, Updates.broken = "9.9.9", True
+    n = len(Updates.asked)
+    check(post("/api/firmware?check=1") == 200 and wait_firmware("available", 20), "a new release is offered")
+    check(post("/api/firmware?install=1") == 200, "install it, but the update server doesn't have the file")
+    asked = wait_asked(n + 3, 30)[n:]
+    check(len(asked) == 3 and "reset" not in parameters(asked[0]) and asked[1].startswith("/v1/firmware/") and asked[2] == "/github/manifest.json",
+          f"the dongle turns to GitHub ({asked})")
+    wait_firmware("available", 20)
+    time.sleep(2)
+    n = len(Updates.asked)
+    post("/api/firmware?check=1")
+    check(parameters(wait_asked(n + 1, 15)[-1]).get("update") == "failed", "the update server hears that it failed")
+    time.sleep(2)
+    post("/api/firmware?check=1")
+    check("update" not in parameters(wait_asked(n + 2, 15)[-1]), "but only once")
+    Updates.broken = False
+    time.sleep(2)
+    n = len(Updates.asked)
+    check(post("/api/firmware?install=1") == 200 and wait_log("Listening on port 443", starts + 2, 200), "installed from the update server, restarted")
+    # The image is the same as before, not 9.9.9: as after a new version that didn't start.
+    p = parameters(wait_asked(n + 2, 60)[-1])
+    check(p.get("why") == "start" and p.get("update") == "failed" and p.get("reset") == "normal", f"the old version still runs, which it says: {p}")
+
+
 def main():
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 8090), Updates)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
     flash = OUT / "flash.bin"
     image = (OUT / "factory.bin").read_bytes()
     flash.write_bytes(image + b"\xff" * (4 * 1024 * 1024 - len(image)))
@@ -188,6 +286,7 @@ def run():
     check(request("POST", "/api/set?http=1", headers={"Content-Length": "0"})[0] == 200, "HTTP on again")
     time.sleep(3)
     check(http_answers(), "HTTP answers again")
+    updates(4)
     check(log().count("Making a certificate") == 1, "one certificate in all this time")
 
 

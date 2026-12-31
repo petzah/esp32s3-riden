@@ -1,0 +1,15 @@
+{
+  "name": "riden-updates",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "riden.znik.uk", "custom_domain": true }],
+  // Only reachable at the address above.
+  "workers_dev": false,
+  "preview_urls": false,
+  // No request logs: they would hold IP addresses.
+  "observability": { "enabled": false },
+  "d1_databases": [
+    // database_id: printed by "wrangler d1 create riden-updates" (not a secret).
+    { "binding": "DB", "database_name": "riden-updates", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ]
+}

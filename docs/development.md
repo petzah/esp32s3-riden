@@ -34,7 +34,8 @@ some firmware versions; 20 is the safe choice.)
   eras, header checks, tools, caps, read-only), `/llms.txt` and JSON request parsing
 - `cert.sh`: builds `test_dongle_cert.cpp` in Docker and checks the certificates the dongle makes for HTTPS
   with OpenSSL: names, limits, renewal, and the endorsement by `tools/dongle_ca.py`
-- `qemu.sh`: builds the firmware for an emulated ESP32 (Espressif's QEMU, in Docker) and tests HTTPS from outside:
+- `../cloudflare/test.sh`: tests the [update server](../cloudflare/README.md) on Cloudflare's own runtime, in Docker
+- `qemu.sh`: builds the firmware for an emulated ESP32 (Espressif's QEMU, in Docker) and tests HTTPS from outside, and the update checks:
   first start, certificate checks, login, several clients at once, memory, turning HTTP off, restarts. The
   host build below has no HTTPS
 - `rd6030_sim.py`: an RD6030 simulator on a pseudo-terminal (10 Ω load, OVP
@@ -50,7 +51,7 @@ some firmware versions; 20 is the safe choice.)
   presets, history, refused requests, MCP caps, remote control), setup mode (no PSU access,
   keypad released, checks only; switched by a test button, as the host build has no WiFi),
   the password as login (new and updated dongles, 401 without it) and Home Assistant's pairing window
-  (`--only-login` runs just these), the MAC address, the debug log, the reboot button, the factory
+  (`--only-login` runs just these), the automatic update checks (`--only-updates`), the MAC address, the debug log, the reboot button, the factory
   reset, `/llms.txt`, the Released Check, the firmware update from a local manifest and
   the firmware upload
   (`python tests/run_host_test.py --workdir <scratch dir>`; nothing is written

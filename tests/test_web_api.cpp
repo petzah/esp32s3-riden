@@ -10,6 +10,7 @@
 #include "../components/riden_web/history.h"
 #include "../components/riden_web/status_led.h"
 #include "../components/riden_web/log_buffer.h"
+#include "../components/riden_web/update_server.h"
 
 using namespace esphome;
 using namespace esphome::riden_web;
@@ -401,6 +402,74 @@ int main(int argc, char **argv) {
       CHECK(!retry.poll(true, t0 + 506 * MIN) && retry.poll(true, t0 + 507 * MIN));
     }
 
+    // The checks a dongle makes by itself: once connected, every 6 h, and after a failed one in turns at GitHub and
+    // the update server.
+    for (uint32_t t0 : {1000U, 0xFFFFFFFFU - 400 * MIN}) {
+      UpdateSchedule s;
+      UpdateCheck k{};
+      s.configure(360 * MIN);
+      CHECK(!s.poll(false, false, t0, k) && !s.poll(false, false, t0 + MIN, k));  // no network yet
+      uint32_t t = t0 + 2 * MIN;
+      CHECK(!s.poll(true, false, t, k) && !s.poll(true, false, t + 9999, k) && s.poll(true, false, t + 10000, k));
+      CHECK(k.reason == CheckReason::START && !k.direct);
+      t += 10000;
+      CHECK(!s.poll(true, false, t + 1, k) && !s.poll(true, false, t + 360 * MIN - 1, k) && s.poll(true, false, t + 360 * MIN, k));
+      CHECK(k.reason == CheckReason::TIMER && !k.direct);
+      t += 360 * MIN;
+      CHECK(!s.poll(true, true, t + 1000, k) && s.poll(true, true, t + 1000 + 5 * MIN, k));
+      CHECK(k.reason == CheckReason::RETRY && k.direct);
+      CHECK(!s.poll(true, true, t + 1000 + 20 * MIN - 1, k) && s.poll(true, true, t + 1000 + 20 * MIN, k));
+      CHECK(k.reason == CheckReason::RETRY && !k.direct);
+      CHECK(s.poll(true, true, t + 1000 + 80 * MIN, k) && k.direct);
+      CHECK(!s.poll(true, true, t + 300 * MIN, k) && s.poll(true, true, t + 360 * MIN, k) && k.reason == CheckReason::TIMER);
+      // Off: nothing by itself, also no retry; the button asks GitHub.
+      CHECK(s.is_automatic() && !s.button().direct && s.button().reason == CheckReason::BUTTON);
+      s.set_automatic(false);
+      CHECK(!s.poll(true, false, t + 900 * MIN, k) && !s.poll(true, true, t + 2000 * MIN, k) && s.button().direct);
+      s.set_automatic(true);
+      CHECK(s.poll(true, false, t + 2001 * MIN, k) && k.reason == CheckReason::TIMER);
+    }
+    {
+      UpdateSchedule s;  // no regular checks configured
+      UpdateCheck k{};
+      CHECK(!s.poll(true, false, 1000, k) && !s.poll(true, false, 900 * MIN, k));
+    }
+    {
+      UpdateReport r;
+      r.from = "2.8.0";
+      r.board = "xiao-c6";
+      r.model = "RD6030";
+      r.psu_version = "1.47";
+      const std::string server = "https://riden.znik.uk";
+      CHECK(update_check_url(server, r, CheckReason::TIMER) ==
+            "https://riden.znik.uk/v1/manifest?from=2.8.0&board=xiao-c6&model=RD6030&psu=1.47&why=timer");
+      r.signal = signal_level(-70);
+      r.memory = memory_level(39999);
+      r.ha = "yes";
+      r.reset = "power";
+      r.result = "ok";
+      r.from = "2.8.0 &x=\"";  // can't break the address
+      CHECK(update_check_url(server, r, CheckReason::START) ==
+            "https://riden.znik.uk/v1/manifest?from=2.8.0__x__&board=xiao-c6&model=RD6030&psu=1.47&why=start&signal=fair"
+            "&mem=low&ha=yes&reset=power&update=ok");
+      CHECK(!strcmp(signal_level(-67), "good") && !strcmp(signal_level(-76), "poor"));
+      CHECK(!strcmp(memory_level(40000), "ok") && !strcmp(memory_level(19999), "critical"));
+      CHECK(on_update_server(server, "https://riden.znik.uk/v1/firmware/x") && !on_update_server(server, "https://riden.znik.uk.evil/x"));
+      CHECK(!on_update_server(server, "https://riden.znik.uk/other") && !on_update_server(server, "https://github.com/x") && !on_update_server(server, "") && !on_update_server("", "/x"));
+      StoredInstall i;
+      CHECK(!strcmp(install_result(i, "2.8.0"), ""));
+      i.state = StoredInstall::STARTED;
+      strcpy(i.target, "2.8.1");
+      CHECK(!strcmp(install_result(i, "2.8.1"), "ok") && !strcmp(install_result(i, "2.8.0"), "failed"));
+      i.state = StoredInstall::FAILED;
+      CHECK(!strcmp(install_result(i, "2.8.1"), "failed"));
+      std::vector<Command> ac;
+      std::string aerr;
+      CHECK(parse_set(params({{"auto_check", "0"}}), riden::Snapshot{}, ac, aerr));  // needs no PSU
+      CHECK(ac.size() == 1 && ac[0].type == Command::SET_AUTO_CHECK && !ac[0].flag);
+      CHECK(!parse_set(params({{"auto_check", "off?"}}), riden::Snapshot{}, ac, aerr));
+    }
+
     FirmwareInfo fw;
     std::vector<Command> fc;
     std::string ferr;
@@ -453,7 +522,7 @@ int main(int argc, char **argv) {
     std::string js = render_state(s, info);
     CHECK(js.find("\"firmware\":{\"updates\":false,\"state\":\"unknown\",\"progress\":null,") != std::string::npos);
     CHECK(js.find("\"latest\":null") != std::string::npos);
-    CHECK(js.find("\"check_failed\":false,\"upload\":false}") != std::string::npos);
+    CHECK(js.find("\"check_failed\":false,\"automatic\":true,\"upload\":false}") != std::string::npos);
     CHECK(js.find("\"uptime\":3600,\"boot\":0,") != std::string::npos);
     CHECK(js.find("\"temperature\":null,") != std::string::npos);  // no sensor on this board
     CHECK(js.find("\"memory\":null,\"led\":null}") != std::string::npos);  // not known, as on the host build

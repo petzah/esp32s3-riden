@@ -31,6 +31,7 @@
 #include "riden_mcp.h"
 #include "riden_web_api.h"
 #include "status_led.h"
+#include "update_server.h"
 
 namespace esphome {
 namespace riden_web {
@@ -157,11 +158,25 @@ class RidenWeb : public Component,
   }
 
 #ifdef USE_UPDATE
-  // Firmware update entity (release manifest) behind the web UI's update button.
-  // `component` is the same object: its error flag tells a failed release check.
-  void set_update(update::UpdateEntity *update, Component *component) {
+  // Firmware update entity (release manifest) behind the web UI's update button. As a component, its error flag
+  // tells a failed release check. With `platform: http_request` its checks are made from here (see update_server.h).
+  template<typename T> void set_update(T *update) {
     this->update_ = update;
-    this->update_component_ = component;
+    this->update_component_ = update;
+    if constexpr (requires { update->set_source_url(""); update->set_update_interval(0); }) {
+      this->update_source_ = [](Component *c) { return static_cast<T *>(c)->get_source_url(); };
+      this->set_update_source_ = [](Component *c, const char *url) { static_cast<T *>(c)->set_source_url(url); };
+      this->take_update_interval_ = [](Component *c) {
+        const uint32_t interval = static_cast<T *>(c)->get_update_interval();
+        static_cast<T *>(c)->set_update_interval(SCHEDULER_DONT_RUN);
+        return interval;
+      };
+    }
+  }
+  // The project's update server ("https://..."), and the board's name in its releases ("xiao-c6").
+  void set_update_server(const char *url, const char *board) {
+    this->update_server_ = url;
+    this->update_board_ = board;
   }
   // Whether the last look for a new release failed; empty before the first check. From the main loop only.
   optional<bool> update_check_failed() const;
@@ -231,6 +246,12 @@ class RidenWeb : public Component,
 #endif
 #ifdef USE_UPDATE
   void publish_installed_version_();
+  void init_update_();
+  // Tells the update entity where to look: the update server, or (direct) GitHub.
+  void set_check_source_(CheckReason reason, bool direct, bool once);
+  void check_for_update_(const UpdateCheck &check);
+  void on_update_state_();
+  void save_install_(uint8_t state);
 #endif
   void refresh_firmware_();
   void init_hardware_();
@@ -310,7 +331,20 @@ class RidenWeb : public Component,
 #ifdef USE_UPDATE
   update::UpdateEntity *update_{nullptr};
   Component *update_component_{nullptr};
-  UpdateRetry update_retry_;
+  const char *(*update_source_)(Component *){nullptr};
+  void (*set_update_source_)(Component *, const char *){nullptr};
+  uint32_t (*take_update_interval_)(Component *){nullptr};
+  std::string github_manifest_;  // the update entity's own source
+  std::string update_server_;    // "": none, only GitHub
+  const char *update_board_{""};
+  UpdateSchedule schedule_;
+  ESPPreferenceObject auto_check_pref_;
+  StoredInstall install_;
+  const char *install_result_{""};  // for the next report, "" once the server has it
+  bool reset_reported_{false};
+  bool install_started_{false};
+  bool ask_github_{false};  // installing from the update server failed
+  ESPPreferenceObject install_pref_;
 #endif
 
   Mutex pending_mutex_;
