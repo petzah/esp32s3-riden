@@ -270,6 +270,12 @@ binary_sensor:
     battery_mode:
       name: Battery Mode
       disabled_by_default: true
+  # Problem: the dongle can't look for new releases (no internet access, for example). The update entity can't show that.
+  - platform: template
+    name: Update Check
+    device_class: problem
+    entity_category: diagnostic
+    lambda: return id(web_ui).update_check_failed();
 
 text_sensor:
   - platform: riden

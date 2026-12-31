@@ -634,6 +634,38 @@ void RidenWeb::execute_(const Command &command) {
   }
 }
 
+#ifdef USE_UPDATE
+namespace {
+// The update entity only learns the versions with its first successful check, and only it can set them.
+struct UpdateAccess : public update::UpdateEntity {
+  static update::UpdateInfo &info(update::UpdateEntity *entity) { return entity->*(&UpdateAccess::update_info_); }
+};
+}  // namespace
+
+// Until a check succeeds, Home Assistant would show an update entity without any version. The latest version is set as
+// well: Home Assistant would take an empty one for a new release.
+void RidenWeb::publish_installed_version_() {
+  if (this->update_ == nullptr || !this->update_->update_info.current_version.empty())
+    return;
+  auto &info = UpdateAccess::info(this->update_);
+#ifdef ESPHOME_PROJECT_VERSION
+  info.current_version = ESPHOME_PROJECT_VERSION;
+#else
+  info.current_version = ESPHOME_VERSION;
+#endif
+  info.latest_version = info.current_version;
+  this->update_->publish_state();
+}
+
+optional<bool> RidenWeb::update_check_failed() const {
+  if (this->firmware_.check_failed)
+    return true;
+  if (this->firmware_.state == FirmwareInfo::UNKNOWN)
+    return {};
+  return false;
+}
+#endif
+
 // Copies what the web UI shows about firmware updates and HA pairing, for the HTTP task.
 void RidenWeb::refresh_firmware_() {
   FirmwareInfo fw;
@@ -652,7 +684,8 @@ void RidenWeb::refresh_firmware_() {
     fw.state = static_cast<uint8_t>(this->update_->state);
     fw.has_progress = u.has_progress;
     fw.progress = u.progress;
-    fw.latest = u.latest_version;
+    if (fw.state != FirmwareInfo::UNKNOWN)  // before that it is only a stand-in
+      fw.latest = u.latest_version;
     fw.release_url = u.release_url;
     fw.summary = u.summary;
     // The update entity flags any other version; offer only newer ones (older firmware
@@ -909,7 +942,16 @@ void RidenWeb::loop() {
 #endif
   if (this->last_firmware_refresh_ == 0 || now - this->last_firmware_refresh_ >= 1000) {
     this->last_firmware_refresh_ = now != 0 ? now : 1;
+#ifdef USE_UPDATE
+    this->publish_installed_version_();
+#endif
     this->refresh_firmware_();
+#ifdef USE_UPDATE
+    if (this->update_ != nullptr && !this->ota_active_ && this->update_retry_.poll(this->firmware_.check_failed, now)) {
+      ESP_LOGI(TAG, "Checking for a firmware update again");
+      this->update_->check();
+    }
+#endif
   }
 #ifdef USE_RIDEN_WEB_UPLOAD
   this->upload_.abandon_if_stale(now);

@@ -256,9 +256,18 @@ def run(t):
     t.expect("HA Reporting", "1s", "HA Reporting back to 1s")
 
     print("Firmware update:")
+    installed = t.ha("Firmware")
+    t.check(installed["state"] == "off" and installed["attributes"]["installed_version"] == "0.0.0-test",
+            f"no check yet: installed version shown ({installed['attributes']['installed_version']}), nothing offered")
+    t.expect("Update Check", "unknown", "no check yet: Update Check unknown")
+    (WORK / "latest-release").write_text("ERROR\n")
+    request(DONGLE + "/api/firmware?check=1", {}, method="POST")
+    t.expect("Update Check", "on", "release server unreachable: Update Check shows a problem")
+    t.check(t.ha("Firmware")["state"] == "off", "...and no update is offered")
     (WORK / "latest-release").write_text("9.9.9\n")
     t.check(request(DONGLE + "/api/firmware?check=1", {}, method="POST")[0] == 200, "check for updates accepted")
     t.expect("Firmware", "on", "update 9.9.9 offered")
+    t.expect("Update Check", "off", "Update Check OK")
     t.check(t.ha("Firmware")["attributes"]["latest_version"] == "9.9.9", "version shown")
     t.call("update.install", "Firmware")
     deadline = time.monotonic() + 8

@@ -163,6 +163,8 @@ class RidenWeb : public Component,
     this->update_ = update;
     this->update_component_ = component;
   }
+  // Whether the last look for a new release failed; empty before the first check. From the main loop only.
+  optional<bool> update_check_failed() const;
 #endif
 #ifdef USE_OTA_STATE_LISTENER
   // Shows the progress of any firmware update (the main loop is busy while it flashes).
@@ -226,6 +228,9 @@ class RidenWeb : public Component,
 #ifdef USE_RIDEN_WEB_UPLOAD
   __attribute__((noinline)) void handle_upload_(const HttpRequest &request, HttpResponse &response);
   void init_upload_();
+#endif
+#ifdef USE_UPDATE
+  void publish_installed_version_();
 #endif
   void refresh_firmware_();
   void init_hardware_();
@@ -305,6 +310,7 @@ class RidenWeb : public Component,
 #ifdef USE_UPDATE
   update::UpdateEntity *update_{nullptr};
   Component *update_component_{nullptr};
+  UpdateRetry update_retry_;
 #endif
 
   Mutex pending_mutex_;

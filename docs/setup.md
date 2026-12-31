@@ -166,7 +166,10 @@ Assistant isn't needed, and the dongle doesn't restart when none connects.
 
 ## Updates
 
-The dongle checks the latest GitHub release every 6 hours.
+The dongle checks the latest GitHub release every 6 hours, and after a failed check again 5 minutes, 15 minutes and
+an hour later. For this it needs internet access (DNS, and HTTPS to github.com and its download servers). If it has none, the
+Dongle tab says "Couldn't reach GitHub" and Home Assistant shows **Update Check** as *Problem*: new releases are not offered
+then, but you can still install them [from a file](#install-from-a-file).
 
 - **Web UI:** Dongle → Firmware → **Update to X.Y.Z** (one click, no Home Assistant needed).
 - **Home Assistant:** the **Firmware** update entity offers the same.

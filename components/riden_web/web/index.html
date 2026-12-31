@@ -465,7 +465,8 @@ function renderFirmware(s) {
     : !f.updates ? ""
     : checking ? "Looking for a new release…"
     : f.check_failed ? '<span class="warn">Couldn\'t reach GitHub.</span> Looking for updates needs internet access from the ' +
-        "dongle's network (HTTPS to github.com). Everything else works without it."
+        "dongle's network (HTTPS to github.com). Everything else works without it" +
+        (f.upload ? ", and you can install a release from a file." : ".")
     : avail ? "A newer release is available." + notes
     : f.state === "none" ? "This is the latest release." + notes : "";
 }

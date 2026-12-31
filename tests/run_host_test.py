@@ -664,6 +664,20 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     f = firmware()
     c.check(f["updates"] and f["current"] == "0.0.0-test" and f["latest"] is None,
             f"firmware card enabled, current {f['current']}, nothing checked yet")
+    upd, upd_check = by_name["Firmware"], by_name["Update Check"]
+    u = states.get(upd.key)
+    c.check(u is not None and u.current_version == u.latest_version == "0.0.0-test",
+            f"HA update entity shows the installed version before any check ({getattr(u, 'current_version', None)})")
+    c.check(getattr(states.get(upd_check.key), "missing_state", True), "HA: Update Check unknown before any check")
+
+    async def ha_check(value):
+        for _ in range(20):
+            s = states.get(upd_check.key)
+            if s is not None and not s.missing_state and s.state == value:
+                return True
+            await asyncio.sleep(0.25)
+        return False
+
     c.check(state()["ha"] == {"encryption": True, "paired": False, "pairing": None},
             "Home Assistant can pair at any time: no login yet")
     status, _, _ = http("POST", "/api/firmware?install=1")
@@ -676,12 +690,13 @@ async def run_tests(sim: subprocess.Popen, sim_log: Path, restart_device, progra
     http("POST", "/api/firmware?check=1")
     f = await wait_firmware(lambda f: f["check_failed"], 5)
     c.check(f["check_failed"], "unreachable release server: check_failed (web UI: couldn't reach GitHub)")
+    c.check(await ha_check(True), "HA: Update Check shows a problem")
     latest_file.write_text("0.0.1-test\n")
     http("POST", "/api/firmware?check=1")
     f = await wait_firmware(lambda f: f["state"] == "available", 5)
     c.check(f["latest"] == "0.0.1-test" and f["release_url"].endswith("0.0.1-test") and not f["check_failed"],
             f"newer release found ({f['latest']}), check_failed cleared")
-    upd = by_name["Firmware"]
+    c.check(await ha_check(False), "HA: Update Check OK again")
     ha_state = None
     for _ in range(20):
         ha_state = states.get(upd.key)

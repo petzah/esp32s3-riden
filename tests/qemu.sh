@@ -19,7 +19,8 @@ cp tests/qemu.yaml "$W/config/tests/"
 [ -f "$W/out/vendor.key" ] || docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD":/src:ro -v "$W/out":/o riden-qemu \
   python3 -B /src/tools/dongle_ca.py --key /o/vendor.key --cert /o/vendor.pem create >/dev/null
 cp "$W/out/vendor.pem" "$W/config/components/riden_web/dongle_ca_cert.pem"
-docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "$W/config":/config -v riden-build_idf-cache:/root/.cache/esphome \
+# --entrypoint: the image's own one would install ESP-IDF again, into $W.
+docker run --rm --entrypoint esphome -e PYTHONDONTWRITEBYTECODE=1 -v "$W/config":/config -v riden-build_idf-cache:/root/.cache/esphome \
   -v riden-qemu-build:/config/tests/.esphome "$ESPHOME" compile tests/qemu.yaml >"$W/out/build.log" 2>&1 ||
   { tail -40 "$W/out/build.log"; exit 1; }
 docker run --rm --entrypoint sh -v riden-qemu-build:/b:ro -v "$W/out":/o "$ESPHOME" -c \

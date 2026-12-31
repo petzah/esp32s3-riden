@@ -12,7 +12,7 @@ Home Assistant entities, the front-panel keypad, polling and reporting, and the 
 | Controls | Voltage setpoint, current setpoint, OVP limit, OCP limit, backlight (0–5), output on/off, buzzer, output on power-up, boot logo, confirm preset recall, keep output on at recall, preset M0–M9 recall (M0 is the manual setting, active after the PSU is turned on), sync clock, remote control (keypad lock), HA reporting interval, released check interval |
 | Status | Status (`Off`/`CV`/`CC`/`OVP`/`OCP`/`Disconnected`/`Front panel`/`Setup mode`), constant current, OVP/OCP tripped, keypad locked, battery mode, PSU connected |
 | Diagnostics | Model, firmware version and serial number of the PSU; dongle board, chip and flash, WiFi signal, IP |
-| Dongle | Firmware (update entity: installs new releases), Restart (button), Dongle Temperature (only on boards with the sensor: ESP32-S3-MINI board, XIAO carrier v1.2) |
+| Dongle | Firmware (update entity: installs new releases), Update Check (*Problem*: the dongle can't look for new releases, see [Updates](setup.md#updates)), Restart (button), Dongle Temperature (only on boards with the sensor: ESP32-S3-MINI board, XIAO carrier v1.2) |
 
 **Dongle Board** names the board the firmware was built for, for example `ESP32-S3 Super Mini` or
 `XIAO ESP32C6`. It is part of the firmware, not detected: an ESP32-S3-MINI board that runs the Super
