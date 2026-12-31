@@ -274,6 +274,7 @@ class RidenWeb : public Component,
 #endif
 #ifdef USE_WIFI
   void reconnect_wifi_();
+  bool wifi_from_yaml_{false};  // the YAML names a network
 #endif
 #ifdef USE_ESP32
   void update_http_(uint32_t now);  // starts and stops the HTTP server

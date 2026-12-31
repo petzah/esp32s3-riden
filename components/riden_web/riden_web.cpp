@@ -623,9 +623,14 @@ void RidenWeb::save_services_() {
 #ifdef USE_WIFI
 // ESPHome keeps a working connection, whatever has been changed: leave it, once the reply has gone out.
 void RidenWeb::reconnect_wifi_() {
-  this->set_timeout(500, []() {
-    wifi::global_wifi_component->disable();
-    wifi::global_wifi_component->enable();
+  this->set_timeout(500, [this]() {
+    auto *wifi = wifi::global_wifi_component;
+    wifi->disable();
+    // enable() loads the stored network, and picks where that is stored by whether it knows one already. Make it
+    // the same place as at the start, or later changes would be stored where no start looks for them.
+    if (!this->wifi_from_yaml_)
+      wifi->clear_sta();
+    wifi->enable();
   });
 }
 #endif
@@ -1759,6 +1764,8 @@ void RidenWeb::setup() {
 #endif
   this->load_http_();
 #ifdef USE_WIFI
+  // WiFi hasn't loaded its stored network yet.
+  this->wifi_from_yaml_ = wifi::global_wifi_component->has_sta();
   this->load_ip_();
 #endif
 }
