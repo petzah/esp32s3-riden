@@ -150,7 +150,7 @@ factory_reset:
 # at all (only WiFi and password settings at http://192.168.4.1/psu/), and the dongle leaves the
 # keypad free, reading the PSU once a minute. A new dongle stays in setup mode, also on a network,
 # until its owner chooses a password (riden_web: require_password). That password is stored on the
-# dongle and makes the hotspot "Riden PSU xxxxxx" with full PSU access: also for use without any network.
+# dongle and makes the hotspot "riden-xxxxxx" with full PSU access: also for use without any network.
 wifi:
   # The dongle sits inside a metal case: favour link stability over power saving.
   power_save_mode: none

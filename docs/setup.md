@@ -139,7 +139,7 @@ What the hotspot allows depends on its password:
 | Hotspot password | Name | What works over it |
 |---|---|---|
 | `ridenpsu` (default, published here) | Riden PSU Setup xxxxxx | **Setup mode:** only WiFi and hotspot settings |
-| Your own [password](#password) | Riden PSU xxxxxx | Everything, with the login: PSU page, REST API and MCP, at `http://192.168.4.1/` |
+| Your own [password](#password) | riden-xxxxxx, the dongle's name (up to 2.8.1: Riden PSU xxxxxx) | Everything, with the login: PSU page, REST API and MCP, at `http://192.168.4.1/` |
 
 **Setup mode** keeps a public hotspot from becoming a way into your PSU. A new dongle stays in it, also
 on your network, until it has a password:
@@ -159,7 +159,7 @@ hotspot, so choose it like a WiFi password.
 **Use without any network (standalone):** on a dongle that has never been given a network
 (a new one, or after a [factory reset](#factory-reset)), join "Riden PSU Setup xxxxxx" with
 `ridenpsu` and open `http://192.168.4.1/psu/`. Skip the WiFi settings, and set your
-password. After the restart, join "Riden PSU xxxxxx" with your password: the PSU
+password. After the restart, join "riden-xxxxxx" with your password: the PSU
 page is at `http://192.168.4.1/`. With no network configured, the hotspot stays on. Home
 Assistant isn't needed, and the dongle doesn't restart when none connects.
 

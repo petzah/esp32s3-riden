@@ -1259,15 +1259,13 @@ void RidenWeb::load_hotspot_() {
   wifi::WiFiAP ap = wifi->get_ap();
   if (this->hotspot_own_password()) {
     ap.set_password(this->hotspot_password_);
-    // "Riden PSU Setup a1b2c3" -> "Riden PSU a1b2c3": not the setup hotspot any more.
-    std::string ssid(ap.get_ssid().c_str(), ap.get_ssid().size());
-    const size_t pos = ssid.find(" Setup ");
-    if (pos != std::string::npos) {
-      ssid.erase(pos, 6);
-      ap.set_ssid(ssid);
-    }
+    // "Riden PSU Setup a1b2c3" -> the dongle's name, "riden-a1b2c3": not the setup hotspot any more.
+    // A name chosen in the YAML stays.
+    const std::string ssid(ap.get_ssid().c_str(), ap.get_ssid().size());
+    if (ssid.find(" Setup ") != std::string::npos)
+      ap.set_ssid(std::string(App.get_name().c_str()));
     wifi->set_ap(ap);
-    ESP_LOGI(TAG, "Hotspot: own password (PSU access over the hotspot allowed)");
+    ESP_LOGI(TAG, "Hotspot '%s': own password (PSU access over the hotspot allowed)", ap.get_ssid().c_str());
   } else {
     ESP_LOGI(TAG, "Hotspot: public setup password %s (no PSU access while it is up)", riden::SETUP_HOTSPOT_PASSWORD);
   }

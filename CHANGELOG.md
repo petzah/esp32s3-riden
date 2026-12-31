@@ -2,6 +2,11 @@
 
 The version lives in `riden.yaml` (`substitutions: version`). Releases are tagged `vX.Y.Z`.
 
+## Unreleased
+
+- **The hotspot with your own password is now called `riden-xxxxxx`**, like the dongle itself, instead of "Riden PSU xxxxxx". A phone
+  that knows the old name has to join the new one once. The setup hotspot keeps its name, "Riden PSU Setup xxxxxx".
+
 ## 2.8.1 – 2026-12-31
 
 - REST API: the endpoint list at `api/v1/` also names `certificate`.
