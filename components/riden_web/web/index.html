@@ -682,7 +682,7 @@ function render(s) {
     }
     $("ipfields").classList.toggle("hidden", $("ipmode").value === "0");
     $("ipsave").disabled = !w.connected;
-    if (w.trial_s) ipNote("The dongle is being tried at " + w.ip + " (" + w.trial_s + " s left).");
+    if (w.trial_s && !ipMoving) ipNote("The dongle is being tried at " + w.ip + " (" + w.trial_s + " s left).");
     else if (!ipMoving) ipNote("");
   }
   const svc = s.services || {}, mcp = svc.mcp;
