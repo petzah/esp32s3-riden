@@ -8,6 +8,7 @@
 
 substitutions:
   board_name: ESP32-S3 Super Mini
+  release_board: supermini-s3
   uart_tx_pin: GPIO43           # "TX" on the board
   uart_rx_pin: GPIO44           # "RX" on the board
   status_led_pin: GPIO48

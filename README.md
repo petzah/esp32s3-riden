@@ -120,7 +120,8 @@ the debug log.
 6. **Home Assistant** (optional) discovers `riden-xxxxxx`: add it within 10 minutes of setting the
    password, or allow pairing again on the Dongle tab.
 
-Later updates come from GitHub releases with one click, or from a file ([Updates](docs/setup.md#updates)).
+Later updates come from GitHub releases with one click, or from a file ([Updates](docs/setup.md#updates)). The dongle looks for
+them by itself, which you can turn off; [what it sends](docs/setup.md#what-an-update-check-sends) doesn't tell who you are.
 
 ## Android app
 

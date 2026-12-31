@@ -34,6 +34,7 @@ struct Command {
     SET_RELEASED_CHECK,  // check interval while the keypad is released (`report_s`, 0 = off)
     SET_LED_SWAP,  // `flag`: the status LED has red and green the other way round
     SET_HTTP,      // `flag`: HTTP is on next to HTTPS
+    SET_AUTO_CHECK,  // `flag`: the dongle looks for new releases by itself
     SET_WIFI,    // store new WiFi credentials and reconnect
     SET_AP_PASSWORD,  // store the own password (`password`, "" = back to the public one) and restart
     OPEN_PAIRING,     // let Home Assistant pair for a while
@@ -305,41 +306,11 @@ struct FirmwareInfo {
   std::string release_url{};
   std::string summary{};
   bool check_failed{false};  // the last look for a release failed (e.g. no internet access)
+  bool automatic{true};      // the dongle looks for new releases by itself
   bool encryption{false};  // the API uses encryption (a key set by Home Assistant)
   bool ha_paired{false};   // a key has been set
   bool pairing_managed{false};   // Home Assistant can only pair while the page allows it
   uint32_t pairing_left_s{0};    // it may pair for this long (0: not now)
-};
-
-// Looks for a new release again soon after a failed check: the update entity itself only tries every 6 h.
-// After the last retry it is left to that, so a dongle without internet access doesn't keep trying.
-class UpdateRetry {
- public:
-  // Call regularly; `failed`: the last check failed. True when it is time to check again.
-  bool poll(bool failed, uint32_t now_ms) {
-    if (!failed) {
-      this->tries_ = 0;
-      this->waiting_ = false;
-      return false;
-    }
-    if (this->tries_ >= sizeof(DELAYS_MIN) / sizeof(DELAYS_MIN[0]))
-      return false;
-    if (!this->waiting_) {
-      this->waiting_ = true;
-      this->since_ = now_ms;
-    }
-    if (now_ms - this->since_ < DELAYS_MIN[this->tries_] * 60000UL)
-      return false;
-    this->tries_++;
-    this->since_ = now_ms;
-    return true;
-  }
-
- private:
-  static constexpr uint32_t DELAYS_MIN[] = {5, 15, 60};
-  uint8_t tries_{0};
-  bool waiting_{false};
-  uint32_t since_{0};
 };
 
 namespace detail {
@@ -598,6 +569,8 @@ inline std::string render_state(const Snapshot &s, const DongleInfo &dongle, con
   j.string(fw.summary.c_str());
   j.key("check_failed");
   j.boolean(fw.check_failed);
+  j.key("automatic");
+  j.boolean(fw.automatic);
   j.key("upload");
   j.boolean(fw.upload);
   j.end_object();
@@ -833,6 +806,16 @@ inline bool parse_set(const ParamGetter &get, const Snapshot &s, std::vector<Com
       return false;
     }
     Command cmd{Command::SET_HTTP};
+    cmd.flag = b;
+    cmds.push_back(cmd);
+  }
+  if (get("auto_check", text)) {
+    bool b;
+    if (!parse_bool(text, b)) {
+      error = "auto_check must be 0 or 1";
+      return false;
+    }
+    Command cmd{Command::SET_AUTO_CHECK};
     cmd.flag = b;
     cmds.push_back(cmd);
   }

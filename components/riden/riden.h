@@ -100,6 +100,10 @@ class Riden : public PollingComponent,
            (!this->paused_ || this->setup_mode_ || this->released_check_s_ != 0);
   }
   bool is_model_detected() const { return this->model_detected_; }
+  // The PSU seen last, also while it isn't being read; "unknown" before the first one.
+  ModelInfo last_model() const { return model_from_id(this->stored_model_id_); }
+  // Its firmware version times 100 (147: "1.47"), 0 before the first one.
+  uint16_t last_firmware() const { return this->stored_firmware_; }
   // True once the register has been read from (or written to) the PSU.
   bool has_register(uint16_t reg) const { return reg < REGISTER_CACHE_SIZE && this->valid_[reg]; }
   uint16_t get_register(uint16_t reg) const { return reg < REGISTER_CACHE_SIZE ? this->regs_[reg] : 0; }
@@ -222,6 +226,8 @@ class Riden : public PollingComponent,
   ESPPreferenceObject released_check_pref_;
   // Model id of the last detected PSU, so entity limits fit it from boot on.
   uint32_t stored_model_id_{0};
+  uint16_t stored_firmware_{0};
+  ESPPreferenceObject firmware_pref_;
   ESPPreferenceObject model_pref_;
   ESPPreferenceObject ota_resume_pref_;  // remote control mode across a firmware update
   uint32_t last_status_publish_{0};   // 0: publish on the next poll

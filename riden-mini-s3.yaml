@@ -8,6 +8,7 @@
 
 substitutions:
   board_name: ESP32-S3-MINI board
+  release_board: mini-s3
   uart_tx_pin: GPIO43           # TXD0
   uart_rx_pin: GPIO44           # RXD0
   status_led_pin: GPIO48

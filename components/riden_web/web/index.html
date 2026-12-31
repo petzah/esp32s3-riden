@@ -301,10 +301,15 @@ input[type=text],input[type=password]{font:inherit;padding:7px 9px;border:1px so
       <div class="pbar hidden" id="fwbar"><div></div></div>
       <p class="note" id="fwnote"></p>
       <p class="note warn hidden" id="fwerr" role="alert"></p>
+      <div class="toggle fwrel"><div>Look for updates automatically<small>Every 6 hours. Off: only when you press <b>Check now</b></small></div><label class="sw"><input type="checkbox" id="fwauto" aria-label="Look for updates automatically"><span></span></label></div>
       <p class="note fwrel">Updates come from the project's GitHub releases and are installed by the dongle itself
         (no Home Assistant needed). Only firmware signed by the project is accepted. Settings, WiFi and the
         Home Assistant pairing are kept; the dongle restarts (about 30 s). Also available in Home Assistant as
         the <b>Firmware</b> update.</p>
+      <p class="note fwrel">The automatic check goes through the project's update server, which counts firmware versions,
+        boards and PSU models. It gets nothing that tells who you are
+        (<a href="https://github.com/petzah/esp32s3-riden/blob/main/docs/setup.md#what-an-update-check-sends" target="_blank" rel="noopener">what is sent</a>).
+        Turned off, nothing is sent, and <b>Check now</b> asks GitHub directly.</p>
       <p class="note" id="fwfilehelp">Without internet access: <b>Install from file</b> sends an <code>.ota.bin</code> file
         for this board from your computer or phone.</p>
     </section>
@@ -455,6 +460,7 @@ function renderFirmware(s) {
   const b = $("fwinstall");
   b.disabled = !avail || installing;
   b.textContent = installing ? "Installing…" : avail ? "Update to " + f.latest : f.state === "none" ? "Up to date" : "Update";
+  $("fwauto").checked = f.automatic;
   $("fwcheck").disabled = $("fwpick").disabled = installing;
   $("fwbar").classList.toggle("hidden", !installing);
   $("fwbar").firstElementChild.style.width = (installing && progress !== null ? progress : 0) + "%";
@@ -464,7 +470,7 @@ function renderFirmware(s) {
     : installing ? "Installing" + (progress !== null ? " " + progress + " %" : "") + "… don't switch the PSU off. The dongle restarts when done."
     : !f.updates ? ""
     : checking ? "Looking for a new release…"
-    : f.check_failed ? '<span class="warn">Couldn\'t reach GitHub.</span> Looking for updates needs internet access from the ' +
+    : f.check_failed ? '<span class="warn">Couldn\'t look for a new release.</span> That needs internet access from the ' +
         "dongle's network (HTTPS to github.com). Everything else works without it" +
         (f.upload ? ", and you can install a release from a file." : ".")
     : avail ? "A newer release is available." + notes
@@ -1158,6 +1164,11 @@ $("fwfile").onchange = async () => {
 $("ledswap").onchange = async e => {
   const el = e.target;
   if (await post("set", {led_swap: el.checked ? 1 : 0})) toast("Status LED: red and green " + (el.checked ? "swapped" : "not swapped"), true);
+  else el.checked = !el.checked;
+};
+$("fwauto").onchange = async e => {
+  const el = e.target;
+  if (await post("set", {auto_check: el.checked ? 1 : 0})) toast(el.checked ? "Looks for updates automatically" : "Looks for updates only when asked", true);
   else el.checked = !el.checked;
 };
 $("httpon").onchange = async e => {

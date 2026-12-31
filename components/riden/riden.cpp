@@ -66,6 +66,10 @@ void Riden::setup() {
     ESP_LOGI(TAG, "Last PSU seen: %s (id %" PRIu32 ")", model_from_id(model_id).name, model_id);
     this->notify_model_(model_from_id(model_id));
   }
+  this->firmware_pref_ = global_preferences->make_preference<uint16_t>(fnv1_hash("riden_psu_firmware_v1"));
+  uint16_t firmware = 0;
+  if (this->firmware_pref_.load(&firmware))
+    this->stored_firmware_ = firmware;
 #ifdef USE_TIME
   if (this->time_ != nullptr) {
     this->time_->add_on_time_sync_callback([this]() { this->clock_sync_pending_ = true; });
@@ -781,6 +785,11 @@ void Riden::handle_info_() {
     publish_text(this->model_text_, buf);
   }
   const uint16_t fw = this->regs_[reg::FIRMWARE];
+  if (this->model_.known && fw != 0 && fw != this->stored_firmware_) {
+    this->stored_firmware_ = fw;
+    this->firmware_pref_.save(&fw);
+    global_preferences->sync();
+  }
   snprintf(buf, sizeof(buf), "%u.%02u", fw / 100, fw % 100);
   publish_text(this->firmware_version_, buf);
   const uint32_t serial = combine32(this->regs_[reg::SERIAL_HI], this->regs_[reg::SERIAL_LO]);

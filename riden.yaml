@@ -39,6 +39,12 @@ substitutions:
   # publishes its own releases points this at its own repository (and signs with
   # its own keys, see signed_ota_verification below).
   update_manifest: https://github.com/petzah/esp32s3-riden/releases/latest/download/manifest.json
+  # The project's update server. It passes on the release above and counts the checks: firmware version, board,
+  # PSU model and the like, nothing that tells who asks (docs/setup.md#what-an-update-check-sends). If it
+  # fails, the dongle asks GitHub directly. "": always ask GitHub (needed with your own update_manifest).
+  update_server: https://riden.znik.uk
+  # The board's name in the releases.
+  release_board: supermini-s3
 
 esphome:
   name: ${name}
@@ -167,6 +173,9 @@ riden_web:
   id: web_ui
   # The web UI's one-click update.
   update_id: firmware_update
+  update_server:
+    url: ${update_server}
+    board: ${release_board}
   board: ${board_name}
   # The status LED below has colours (offers to swap red and green in the Dongle tab).
   rgb_led: true

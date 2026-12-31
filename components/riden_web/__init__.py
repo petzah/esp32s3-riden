@@ -2,11 +2,12 @@
 
 import gzip
 from pathlib import Path
+import re
 
 import esphome.codegen as cg
 from esphome.components import ota, sensor, update
 import esphome.config_validation as cv
-from esphome.const import CONF_ID, CONF_PASSWORD, CONF_PATH, CONF_PORT, CONF_USERNAME
+from esphome.const import CONF_ID, CONF_PASSWORD, CONF_PATH, CONF_PORT, CONF_SOURCE, CONF_URL, CONF_USERNAME
 from esphome.core import CORE
 import esphome.final_validate as fv
 from esphome.helpers import cpp_string_escape
@@ -32,6 +33,9 @@ INDEX_HTML = Path(__file__).parent / "web" / "index.html"
 VENDOR_CA = Path(__file__).parent / "dongle_ca_cert.pem"
 # Connections HTTPS keeps open: MAX_CONNECTIONS in https_server.cpp.
 HTTPS_CLIENTS = 3
+# The update server (cloudflare/) and the releases it passes on.
+PROJECT_UPDATE_SERVER = "https://riden.znik.uk"
+PROJECT_RELEASES = "https://github.com/petzah/esp32s3-riden/"
 
 
 def _validate_path(value):
@@ -42,6 +46,13 @@ def _validate_path(value):
     if any(c in value for c in "?#% "):
         raise cv.Invalid("path may not contain '?', '#', '%' or spaces")
     return value  # "" means the root
+
+
+def _validate_release_board(value):
+    value = cv.string_strict(value)
+    if not re.fullmatch(r"[a-z0-9-]+", value):
+        raise cv.Invalid("use the board's name in the releases, e.g. xiao-c6")
+    return value
 
 
 def _register_sockets(config):
@@ -65,6 +76,7 @@ def _register_sockets(config):
 
 CONF_UPDATE_ID = "update_id"
 CONF_BOARD = "board"
+CONF_UPDATE_SERVER = "update_server"
 CONF_TEMPERATURE_ID = "temperature_id"
 CONF_FIRMWARE_UPLOAD = "firmware_upload"
 CONF_RGB_LED = "rgb_led"
@@ -158,6 +170,15 @@ CONFIG_SCHEMA = cv.All(
             # Update entity (e.g. `update: platform: http_request`) for the web UI's
             # one-click firmware update.
             cv.Optional(CONF_UPDATE_ID): cv.use_id(update.UpdateEntity),
+            # The project's update server. It counts the checks, without anything that tells who asks, and passes
+            # on the latest release from GitHub. No url: only the update entity's own source (GitHub).
+            cv.Optional(CONF_UPDATE_SERVER): cv.Schema(
+                {
+                    cv.Required(CONF_URL): cv.Any("", cv.url),
+                    # The board's name in the releases, e.g. xiao-c6.
+                    cv.Required(CONF_BOARD): _validate_release_board,
+                }
+            ),
             # Name of the board this build is for, shown in the Dongle tab and the API.
             cv.Optional(CONF_BOARD): cv.string_strict,
             # A temperature sensor on the dongle's board, for the page and the API. Hidden (also in Home
@@ -194,9 +215,24 @@ def _firmware_upload(config, full):
     return CORE.is_host or login or bool(advanced.get("signed_ota_verification"))
 
 
+def _check_update_server(config, full):
+    """The project's server only has the project's releases: a fork would be offered images it refuses."""
+    url = config.get(CONF_UPDATE_SERVER, {}).get(CONF_URL, "")
+    if not url.startswith(PROJECT_UPDATE_SERVER):
+        return
+    for entry in full.get("update", []):
+        if entry[CONF_ID] == config.get(CONF_UPDATE_ID) and not entry.get(CONF_SOURCE, PROJECT_RELEASES).startswith(PROJECT_RELEASES):
+            raise cv.Invalid(
+                f"{PROJECT_UPDATE_SERVER} only has the releases of {PROJECT_RELEASES}. With your own releases "
+                "(update_manifest), remove it: 'update_server: \"\"' in the substitutions.",
+                path=[CONF_UPDATE_SERVER],
+            )
+
+
 def _final_validate(config):
     full = fv.full_config.get()
     _firmware_upload(config, full)
+    _check_update_server(config, full)
     web_server = full.get("web_server")
     if web_server is not None and config[CONF_PATH] == "":
         raise cv.Invalid(
@@ -314,6 +350,9 @@ async def to_code(config):
         )
     if CONF_UPDATE_ID in config:
         upd = await cg.get_variable(config[CONF_UPDATE_ID])
-        cg.add(var.set_update(upd, upd))
+        cg.add(var.set_update(upd))
+        server = config.get(CONF_UPDATE_SERVER)
+        if server is not None and server[CONF_URL]:
+            cg.add(var.set_update_server(server[CONF_URL].rstrip("/"), server[CONF_BOARD]))
     # Show the progress of any firmware upload (only takes effect with ota:).
     ota.request_ota_state_listeners()

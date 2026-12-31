@@ -24,5 +24,5 @@ docker run --rm --entrypoint esphome -e PYTHONDONTWRITEBYTECODE=1 -v "$W/config"
   -v riden-qemu-build:/config/tests/.esphome "$ESPHOME" compile tests/qemu.yaml >"$W/out/build.log" 2>&1 ||
   { tail -40 "$W/out/build.log"; exit 1; }
 docker run --rm --entrypoint sh -v riden-qemu-build:/b:ro -v "$W/out":/o "$ESPHOME" -c \
-  "cp \$(find /b -name firmware.factory.bin | head -1) /o/factory.bin && chown $(id -u):$(id -g) /o/factory.bin"
+  "cp \$(find /b -name firmware.factory.bin | head -1) /o/factory.bin && cp \$(find /b -name firmware.ota.bin | head -1) /o/ota.bin && chown $(id -u):$(id -g) /o/factory.bin /o/ota.bin"
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src:ro -v "$W/out":/o riden-qemu python3 -B /src/tests/qemu_test.py /o "${1:-15}"

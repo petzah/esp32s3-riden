@@ -10,6 +10,7 @@
 
 substitutions:
   board_name: XIAO ESP32S3
+  release_board: xiao-s3
   uart_tx_pin: GPIO43           # D6
   uart_rx_pin: GPIO44           # D7
   status_led_pin: GPIO9         # D10

@@ -31,6 +31,7 @@
 #include <freertos/task.h>
 #include <esp_heap_caps.h>
 #include <esp_http_server.h>
+#include <esp_system.h>
 
 #include "esphome/components/web_server_base/web_server_base.h"
 #ifdef USE_CAPTIVE_PORTAL
@@ -573,8 +574,17 @@ void RidenWeb::execute_(const Command &command) {
 #ifdef USE_UPDATE
       if (this->update_ != nullptr) {
         ESP_LOGI(TAG, "Web: checking for a firmware update");
-        this->update_->check();
+        this->check_for_update_(this->schedule_.button());
       }
+#endif
+      break;
+    case Command::SET_AUTO_CHECK:
+#ifdef USE_UPDATE
+      ESP_LOGI(TAG, "Looking for new releases: %s", command.flag ? "automatically" : "only when asked");
+      this->schedule_.set_automatic(command.flag);
+      this->auto_check_pref_.save(&command.flag);
+      global_preferences->sync();
+      this->set_check_source_(CheckReason::BUTTON, !command.flag, false);
 #endif
       break;
     case Command::FW_INSTALL:
@@ -635,6 +645,12 @@ void RidenWeb::execute_(const Command &command) {
 }
 
 #ifdef USE_UPDATE
+#ifdef ESPHOME_PROJECT_VERSION
+static const char *const RUNNING_VERSION = ESPHOME_PROJECT_VERSION;
+#else
+static const char *const RUNNING_VERSION = ESPHOME_VERSION;
+#endif
+
 namespace {
 // The update entity only learns the versions with its first successful check, and only it can set them.
 struct UpdateAccess : public update::UpdateEntity {
@@ -648,18 +664,133 @@ void RidenWeb::publish_installed_version_() {
   if (this->update_ == nullptr || !this->update_->update_info.current_version.empty())
     return;
   auto &info = UpdateAccess::info(this->update_);
-#ifdef ESPHOME_PROJECT_VERSION
-  info.current_version = ESPHOME_PROJECT_VERSION;
-#else
-  info.current_version = ESPHOME_VERSION;
-#endif
+  info.current_version = RUNNING_VERSION;
   info.latest_version = info.current_version;
   this->update_->publish_state();
 }
 
+void RidenWeb::init_update_() {
+  if (this->update_ == nullptr)
+    return;
+  this->auto_check_pref_ = global_preferences->make_preference<bool>(fnv1_hash("riden_auto_check_v1"));
+  bool automatic = true;
+  if (this->auto_check_pref_.load(&automatic))
+    this->schedule_.set_automatic(automatic);
+  this->install_pref_ = global_preferences->make_preference<StoredInstall>(fnv1_hash("riden_install_v1"));
+  if (this->install_pref_.load(&this->install_)) {
+    this->install_.target[sizeof(this->install_.target) - 1] = '\0';
+    this->install_result_ = install_result(this->install_, RUNNING_VERSION);
+  }
+  if (this->update_source_ == nullptr)
+    return;  // another kind of update entity: it looks by itself, wherever it wants
+  // From here on the entity only looks when told to (its own timer hasn't started yet: it is set up after us).
+  const uint32_t interval = this->take_update_interval_(this->update_component_);
+  this->schedule_.configure(interval == SCHEDULER_DONT_RUN ? 0 : interval);
+#ifdef USE_HOST
+  // "<ms per minute>,<ms between regular checks>": the tests can't wait for hours.
+  if (const char *timing = getenv("RIDEN_TEST_CHECKS"); timing != nullptr) {
+    unsigned minute = 0, regular = 0;
+    if (sscanf(timing, "%u,%u", &minute, &regular) == 2)
+      this->schedule_.configure(regular, minute);
+  }
+#endif
+  this->github_manifest_ = this->update_source_(this->update_component_);
+  this->update_->add_on_state_callback([this]() { this->on_update_state_(); });
+  this->set_check_source_(CheckReason::BUTTON, !this->schedule_.is_automatic(), false);
+}
+
+namespace {
+#ifdef USE_ESP32
+const char *reset_cause() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_PANIC:
+    case ESP_RST_CPU_LOCKUP:
+      return "crash";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+      return "watchdog";
+    case ESP_RST_BROWNOUT:
+    case ESP_RST_PWR_GLITCH:
+      return "power";
+    default:  // also ESP_RST_WDT: a plain restart may show up as that
+      return "normal";
+  }
+}
+#else
+const char *reset_cause() { return "normal"; }
+#endif
+}  // namespace
+
+// `once`: with what is only told once (see UpdateReport).
+void RidenWeb::set_check_source_(CheckReason reason, bool direct, bool once) {
+  if (this->set_update_source_ == nullptr)
+    return;
+  if (direct || this->update_server_.empty()) {
+    this->set_update_source_(this->update_component_, this->github_manifest_.c_str());
+    return;
+  }
+  UpdateReport report;
+  report.from = RUNNING_VERSION;
+  report.board = this->update_board_;
+  report.model = this->parent_->last_model().name;
+  report.psu_version = "unknown";
+  if (const unsigned fw = this->parent_->last_firmware(); fw != 0) {
+    char buf[12];
+    snprintf(buf, sizeof(buf), "%u.%02u", fw / 100, fw % 100);
+    report.psu_version = buf;
+  }
+#ifdef USE_WIFI
+  if (wifi::global_wifi_component != nullptr && wifi::global_wifi_component->is_connected())
+    report.signal = signal_level(wifi::global_wifi_component->wifi_rssi());
+#endif
+#ifdef USE_ESP32
+  report.memory = memory_level(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+#endif
+  if (this->firmware_.encryption)
+    report.ha = this->firmware_.ha_paired ? "yes" : "no";
+  if (once) {
+    if (!this->reset_reported_)
+      report.reset = reset_cause();
+    report.result = this->install_result_;
+  }
+  this->set_update_source_(this->update_component_,
+                           update_check_url(this->update_server_, report, reason).c_str());
+}
+
+void RidenWeb::check_for_update_(const UpdateCheck &check) {
+  this->set_check_source_(check.reason, check.direct, true);
+  this->update_->check();
+  // The running check keeps its address. This one is for a check that Home Assistant asks for.
+  this->set_check_source_(CheckReason::BUTTON, !this->schedule_.is_automatic(), false);
+}
+
+// The update entity has news: here, whether a check has reached the update server.
+void RidenWeb::on_update_state_() {
+  const auto state = this->update_->state;
+  if ((state != update::UPDATE_STATE_NO_UPDATE && state != update::UPDATE_STATE_AVAILABLE) ||
+      this->update_component_->status_has_error() ||
+      !on_update_server(this->update_server_, this->update_->update_info.firmware_url))
+    return;
+  this->reset_reported_ = true;
+  if (this->install_result_[0] != '\0') {
+    this->install_result_ = "";
+    this->save_install_(StoredInstall::NONE);
+  }
+}
+
+void RidenWeb::save_install_(uint8_t state) {
+  this->install_ = StoredInstall{};
+  this->install_.state = state;
+  if (state == StoredInstall::STARTED)
+    strncpy(this->install_.target, this->update_->update_info.latest_version.c_str(), sizeof(this->install_.target) - 1);
+  this->install_pref_.save(&this->install_);
+  global_preferences->sync();
+}
+
 optional<bool> RidenWeb::update_check_failed() const {
+  // Whoever has turned the automatic checks off doesn't miss them.
   if (this->firmware_.check_failed)
-    return true;
+    return this->firmware_.automatic;
   if (this->firmware_.state == FirmwareInfo::UNKNOWN)
     return {};
   return false;
@@ -681,6 +812,7 @@ void RidenWeb::refresh_firmware_() {
   if (this->update_ != nullptr) {
     const auto &u = this->update_->update_info;
     fw.updates = true;
+    fw.automatic = this->schedule_.is_automatic();
     fw.state = static_cast<uint8_t>(this->update_->state);
     fw.has_progress = u.has_progress;
     fw.progress = u.progress;
@@ -726,6 +858,20 @@ void RidenWeb::refresh_firmware_() {
 
 #ifdef USE_OTA_STATE_LISTENER
 void RidenWeb::on_ota_global_state(ota::OTAState state, float progress, uint8_t error, ota::OTAComponent *comp) {
+#ifdef USE_UPDATE
+  // Installations by the update entity (not a file, or ESPHome): how did it go?
+  if (state == ota::OTA_STARTED && this->update_ != nullptr &&
+      this->update_->state == update::UPDATE_STATE_INSTALLING) {
+    this->install_started_ = true;
+    this->save_install_(StoredInstall::STARTED);
+  }
+  if (this->install_started_ && (state == ota::OTA_ABORT || state == ota::OTA_ERROR)) {
+    this->install_started_ = false;
+    this->save_install_(StoredInstall::FAILED);
+    this->install_result_ = "failed";
+    this->ask_github_ = on_update_server(this->update_server_, this->update_->update_info.firmware_url);
+  }
+#endif
   LockGuard guard(this->firmware_mutex_);
   switch (state) {
     case ota::OTA_STARTED:
@@ -947,9 +1093,16 @@ void RidenWeb::loop() {
 #endif
     this->refresh_firmware_();
 #ifdef USE_UPDATE
-    if (this->update_ != nullptr && !this->ota_active_ && this->update_retry_.poll(this->firmware_.check_failed, now)) {
-      ESP_LOGI(TAG, "Checking for a firmware update again");
-      this->update_->check();
+    if (this->update_ != nullptr && !this->ota_active_ && this->firmware_.state != FirmwareInfo::INSTALLING) {
+      UpdateCheck check{};
+      if (this->ask_github_) {
+        ESP_LOGI(TAG, "Installing from the update server failed: asking GitHub");
+        this->ask_github_ = false;
+        this->check_for_update_({CheckReason::RETRY, true});
+      } else if (this->schedule_.poll(network::is_connected(), this->firmware_.check_failed, now, check)) {
+        ESP_LOGI(TAG, "Looking for a new release (%s)", check_reason_name(check.reason));
+        this->check_for_update_(check);
+      }
     }
 #endif
   }
@@ -1337,6 +1490,9 @@ void RidenWeb::setup() {
 #ifdef USE_RIDEN_WEB_UPLOAD
   this->init_upload_();
 #endif
+#ifdef USE_UPDATE
+  this->init_update_();
+#endif
 #ifdef USE_OTA_STATE_LISTENER
   ota::get_global_ota_callback()->add_global_state_listener(this);
 #endif
@@ -1421,6 +1577,9 @@ void RidenWeb::setup() {
   this->init_history_();
 #ifdef USE_RIDEN_WEB_UPLOAD
   this->init_upload_();
+#endif
+#ifdef USE_UPDATE
+  this->init_update_();
 #endif
 #ifdef USE_OTA_STATE_LISTENER
   ota::get_global_ota_callback()->add_global_state_listener(this);
